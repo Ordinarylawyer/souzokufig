@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- 相続関係説明図等メーカーのアイコン：家系図（夫婦の二重線と子）を広げた巻物のキャラクターと、相続分（½）の札 -->
+  <rect width="512" height="512" rx="104" fill="#FDEFD8"/>
+  <g stroke="#5A3D2B" stroke-width="12" stroke-linejoin="round">
+    <rect x="96" y="96" width="320" height="300" rx="14" fill="#FFFDF6"/>
+    <rect x="72" y="76" width="368" height="44" rx="22" fill="#C98B52"/>
+    <rect x="72" y="374" width="368" height="44" rx="22" fill="#C98B52"/>
+  </g>
+  <!-- 家系図：夫婦の二重線と子 -->
+  <g stroke="#5A3D2B" stroke-width="9" stroke-linecap="round" fill="none">
+    <path d="M196 176 L196 222 M212 176 L212 222"/>
+    <path d="M204 199 L300 199 L300 168 M300 199 L300 262 M300 230 L332 230"/>
+  </g>
+  <g stroke="#5A3D2B" stroke-width="8">
+    <circle cx="204" cy="154" r="20" fill="#7DB8E8"/>
+    <circle cx="204" cy="246" r="20" fill="#F59AB0"/>
+    <circle cx="324" cy="150" r="17" fill="#8CCB6E"/>
+    <circle cx="354" cy="230" r="17" fill="#FFC83D"/>
+    <circle cx="324" cy="278" r="17" fill="#8CCB6E"/>
+  </g>
+  <!-- 顔 -->
+  <circle cx="214" cy="326" r="10" fill="#3B2A1E"/><circle cx="298" cy="326" r="10" fill="#3B2A1E"/>
+  <ellipse cx="186" cy="346" rx="15" ry="8" fill="#F59AB0" opacity="0.85"/><ellipse cx="326" cy="346" rx="15" ry="8" fill="#F59AB0" opacity="0.85"/>
+  <path d="M240 340 Q256 356 272 340" fill="none" stroke="#3B2A1E" stroke-width="7" stroke-linecap="round"/>
+  <!-- 相続分の札 -->
+  <g transform="translate(410 330) rotate(12)">
+    <rect x="-52" y="-38" width="104" height="76" rx="13" fill="#FFFFFF" stroke="#5A3D2B" stroke-width="9"/>
+    <text x="0" y="17" text-anchor="middle" font-family="Noto Sans CJK JP, sans-serif" font-weight="900" font-size="46" fill="#C0392B">½</text>
+  </g>
+  <g fill="#FFC83D" stroke="#5A3D2B" stroke-width="6" stroke-linejoin="round"><path d="M70 196 l9 22 l22 9 l-22 9 l-9 22 l-9 -22 l-22 -9 l22 -9 z"/></g>
+</svg>

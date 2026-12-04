@@ -1,0 +1,8 @@
+{
+  "name": "souzokufig",
+  "private": true,
+  "description": "相続関係説明図等メーカー：身分事象から相続人を判定し、相続関係説明図（法定相続分・具体的な取得割合の付記）と必要な戸籍の一覧を作る（Web 版）。ビルド不要の静的サイト。依存パッケージなし",
+  "scripts": {
+    "test": "node tests/run.mjs"
+  }
+}

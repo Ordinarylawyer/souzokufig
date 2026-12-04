@@ -1,0 +1,861 @@
+/* 相続関係説明図等メーカー 画面 */
+(function () {
+  'use strict';
+  const E = window.SouzokuEngine;
+  const $ = s => document.querySelector(s);
+  const $$ = s => [...document.querySelectorAll(s)];
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const uid = p => p + Math.random().toString(36).slice(2, 9);
+  // アラート・確認（サンドボックス内でも動くようページ内ダイアログで実装）
+  function notify(msg) {
+    const t = document.getElementById('toast'); t.textContent = msg; t.hidden = false;
+    clearTimeout(notify._t); notify._t = setTimeout(() => { t.hidden = true; }, 4000);
+  }
+  function ask(msg) {
+    return new Promise(res => {
+      const d = document.getElementById('cdlg'); document.getElementById('cdlg-msg').textContent = msg;
+      const done = v => { d.close(); res(v); };
+      document.getElementById('cdlg-ok').onclick = e => { e.preventDefault(); done(true); };
+      document.getElementById('cdlg-no').onclick = e => { e.preventDefault(); done(false); };
+      d.showModal();
+    });
+  }
+
+  // ===== 日付（和暦） =====
+  const ERAS = [
+    { n: '令和', a: 'R', from: '2019-05-01', base: 2018 },
+    { n: '平成', a: 'H', from: '1989-01-08', base: 1988 },
+    { n: '昭和', a: 'S', from: '1926-12-25', base: 1925 },
+    { n: '大正', a: 'T', from: '1912-07-30', base: 1911 },
+    { n: '明治', a: 'M', from: '1868-01-01', base: 1867 },
+  ];
+  function z2h(s) { return String(s || '').replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/[．／－ー]/g, m => ({ '．': '.', '／': '/', '－': '-', 'ー': '-' }[m])).trim(); }
+  function pad(n) { return String(n).padStart(2, '0'); }
+  function validIso(y, m, d) { const dt = new Date(Date.UTC(y, m - 1, d)); return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d; }
+  function parseDate(str) {
+    const s = z2h(str);
+    if (!s) return '';
+    let m = s.match(/^(\d{4})[-\/.年](\d{1,2})[-\/.月](\d{1,2})日?$/);
+    if (m) { const y = +m[1], mo = +m[2], d = +m[3]; return validIso(y, mo, d) ? `${y}-${pad(mo)}-${pad(d)}` : null; }
+    m = s.match(/^(明治|大正|昭和|平成|令和|[MTSHRmtshr])\s*(元|\d{1,2})\s*[年.\-\/]\s*(\d{1,2})\s*[月.\-\/]\s*(\d{1,2})\s*日?$/);
+    if (m) {
+      const era = ERAS.find(e => e.n === m[1] || e.a === m[1].toUpperCase());
+      const y = era.base + (m[2] === '元' ? 1 : +m[2]), mo = +m[3], d = +m[4];
+      return validIso(y, mo, d) ? `${y}-${pad(mo)}-${pad(d)}` : null;
+    }
+    m = s.match(/^(\d{4})(\d{2})(\d{2})$/);
+    if (m) { const y = +m[1], mo = +m[2], d = +m[3]; return validIso(y, mo, d) ? `${y}-${pad(mo)}-${pad(d)}` : null; }
+    return null;
+  }
+  function wa(iso) {
+    if (!iso) return '';
+    const era = ERAS.find(e => iso >= e.from);
+    const [y, m, d] = iso.split('-').map(Number);
+    if (!era) return `${y}年${m}月${d}日`;
+    const ey = y - era.base;
+    return `${era.n}${ey === 1 ? '元' : ey}年${m}月${d}日`;
+  }
+  const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+
+  // ===== 状態 =====
+  function emptyState() {
+    return { version: 1, persons: [], events: [], rootId: null, opts: { baseDate: '', illegit2001: 'equal' }, koseki: {}, adjust: {}, view: { resultMode: 'legal', adjDec: '' }, doc: { author: '', created: '' }, diagram: { share: 'legal', addr: true, honseki: false, frame: true } };
+  }
+  // 入力はメモリ上にだけ置く（ブラウザの保存領域は使わない）。続きは JSON で保存・読込
+  let state = emptyState();
+  if (state.diagram.share === 'final') state.diagram.share = 'legal';
+  state.adjust = state.adjust || {}; state.view = Object.assign({ resultMode: 'legal', adjDec: '' }, state.view || {});
+  function save() { /* 保存はしない（JSON に保存で手元に残す） */ }
+  const P = id => state.persons.find(p => p.id === id);
+  const nm = id => (P(id) || {}).name || '（未選択）';
+  const birthEv = id => state.events.find(e => e.type === 'birth' && e.child === id);
+  const deathEv = id => state.events.find(e => e.type === 'death' && e.person === id);
+
+  // ===== タブ =====
+  let tab = 'input';
+  function setTab(t) {
+    tab = t; document.body.dataset.tab = t;
+    $$('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+    $$('.pane').forEach(p => p.hidden = p.id !== 'pane-' + t);
+    renderPane();
+  }
+
+  // ===== 計算（キャッシュ） =====
+  function compute(mode) {
+    if (!state.rootId || !P(state.rootId)) return null;
+    try { return E.computeAll(state, state.rootId, { baseDate: state.opts.baseDate || today(), illegit2001: state.opts.illegit2001, concrete: mode === 'concrete', today: today() }); }
+    catch (e) { console.error(e); return { error: String(e) }; }
+  }
+
+  // ===== 入力タブ =====
+  const EV_LABEL = { birth: '出生', death: '死亡', marriage: '婚姻', divorce: '離婚', ninchi: '認知', adoption: '養子縁組', rien: '離縁', houki: '相続放棄', shikkaku: '欠格・廃除' };
+  function personOptions(sel, allowEmpty = true, exclude) {
+    const list = state.persons.slice().sort((a, b) => (birthEv(a.id)?.date || '9') < (birthEv(b.id)?.date || '9') ? -1 : 1);
+    return (allowEmpty ? '<option value="">（なし）</option>' : '') + list.filter(p => p.id !== exclude).map(p => `<option value="${p.id}" ${p.id === sel ? 'selected' : ''}>${esc(p.name)}${birthEv(p.id)?.date ? '（' + wa(birthEv(p.id).date) + '生）' : ''}</option>`).join('');
+  }
+  function evSummary(e) {
+    switch (e.type) {
+      case 'birth': return `${nm(e.child)} 出生` + (e.father || e.mother ? `（父 ${e.father ? nm(e.father) : '―'}・母 ${e.mother ? nm(e.mother) : '―'}${e.legit === 'N' ? '・嫡出でない子' : e.legit === 'L' ? '・嫡出子' : ''}）` : '') + (e.fetal ? '［胎児扱い］' : '');
+      case 'death': return `${nm(e.person)} 死亡${e.time ? ' ' + e.time : ''}${e.koshu ? '（戸主・家督相続人 ' + nm(e.kadokuHeir) + '）' : ''}`;
+      case 'marriage': return `${nm(e.a)} と ${nm(e.b)} 婚姻`;
+      case 'divorce': return `${nm(e.a)} と ${nm(e.b)} 離婚`;
+      case 'ninchi': return `${nm(e.parent)} が ${nm(e.child)} を認知`;
+      case 'adoption': return `${(e.parents || []).filter(Boolean).map(nm).join('・')} が ${nm(e.child)} と${e.special ? '特別' : ''}養子縁組`;
+      case 'rien': return `${(e.parents || []).filter(Boolean).map(nm).join('・')} と ${nm(e.child)} 離縁`;
+      case 'houki': return `${nm(e.person)} が 亡${nm(e.decedent)} の相続を放棄`;
+      case 'shikkaku': return `${nm(e.person)} が 亡${nm(e.decedent)} の相続につき${e.kind || '欠格・廃除'}`;
+    }
+    return e.type;
+  }
+  function renderInput() {
+    $('#rootSel').innerHTML = '<option value="">（被相続人を選択）</option>' + personOptions(state.rootId, false);
+    $('#rootSel').value = state.rootId || '';
+    const root = P(state.rootId);
+    const alive = root && !deathEv(root.id);
+    $('#baseDateWrap').hidden = !alive;
+    $('#baseDate').value = state.opts.baseDate ? wa(state.opts.baseDate) : '';
+    $('#ill2001').value = state.opts.illegit2001 || 'equal';
+    // 人物
+    const ps = state.persons.slice().sort((a, b) => (birthEv(a.id)?.date || '9') < (birthEv(b.id)?.date || '9') ? -1 : 1);
+    $('#personList').innerHTML = ps.length ? ps.map(p => {
+      const b = birthEv(p.id), d = deathEv(p.id);
+      const sps = state.events.filter(e => e.type === 'marriage' && (e.a === p.id || e.b === p.id)).map(e => nm(e.a === p.id ? e.b : e.a));
+      return `<div class="card ${p.id === state.rootId ? 'root' : ''}">
+        <div class="card-h"><b>${esc(p.name)}</b> <span class="muted">${p.sex === 'M' ? '男' : p.sex === 'F' ? '女' : ''}${p.zokugara ? ' ' + esc(p.zokugara) : ''}</span>${p.id === state.rootId ? ' <span class="tag">被相続人</span>' : ''}${p.third ? ' <span class="tag">第三者</span>' : ''}</div>
+        <div class="card-b">
+          ${b && b.date ? `<div>出生 ${wa(b.date)}${b.father || b.mother ? `（父 ${esc(b.father ? nm(b.father) : '―')}／母 ${esc(b.mother ? nm(b.mother) : '―')}）` : ''}</div>` : '<div class="muted">出生日未入力</div>'}
+          ${d ? `<div>死亡 ${wa(d.date)}${d.time ? ' ' + d.time : ''}</div>` : ''}
+          ${sps.length ? `<div>婚姻 ${sps.map(esc).join('、')}</div>` : ''}
+          ${p.honseki ? `<div class="muted">本籍 ${esc(p.honseki)}</div>` : ''}
+          ${p.address ? `<div class="muted">住所 ${esc(p.address)}</div>` : ''}
+        </div>
+        <div class="card-a">
+          <button data-act="edit" data-id="${p.id}">編集</button>
+          <button data-act="child" data-id="${p.id}">＋子</button>
+          <button data-act="spouse" data-id="${p.id}">＋配偶者</button>
+          <button data-act="parent" data-id="${p.id}">＋父母</button>
+          <button data-act="ev" data-id="${p.id}">＋事象</button>
+        </div></div>`;
+    }).join('') : '<p class="muted">人物がまだ登録されていません。「人物を追加」から被相続人を登録するか、「データ」タブでサンプルを読み込んでください。</p>';
+    // 事象
+    const evs = state.events.slice().sort((a, b) => (a.date || '') < (b.date || '') ? -1 : (a.date || '') > (b.date || '') ? 1 : 0);
+    $('#eventList').innerHTML = evs.length ? `<table class="tbl"><thead><tr><th>年月日</th><th>種別</th><th>内容</th><th></th></tr></thead><tbody>` + evs.map(e => `<tr>
+      <td class="nowrap">${e.date ? wa(e.date) : '<span class="warn-t">日付なし</span>'}</td><td class="nowrap">${EV_LABEL[e.type]}</td><td>${esc(evSummary(e))}</td>
+      <td class="nowrap"><button class="sm" data-act="editEv" data-id="${e.id}">編集</button></td></tr>`).join('') + '</tbody></table>' : '<p class="muted">事象がありません。</p>';
+  }
+
+  // ===== 人物ダイアログ =====
+  let pdlg = null; // {id, mode, rel}
+  function openPerson(id, mode, rel) {
+    pdlg = { id, mode, rel };
+    const p = id ? P(id) : { name: '', sex: '', zokugara: '', honseki: '', address: '', toukiAddress: '', honsekiHist: '', note: '' };
+    const b = id ? birthEv(id) : null, d = id ? deathEv(id) : null;
+    let father = b?.father || '', mother = b?.mother || '';
+    let title = id ? `${esc(p.name)} を編集` : '人物を追加';
+    let relHtml = '';
+    if (mode === 'child') {
+      const par = P(rel);
+      const sp = E.makeFacts(state).spouseAt(rel, today());
+      if (par.sex === 'F') { mother = rel; father = sp || ''; } else { father = rel; mother = sp || ''; }
+      title = `${esc(par.name)} の子を追加`;
+    } else if (mode === 'spouse') {
+      title = `${esc(P(rel).name)} の配偶者を追加`;
+      relHtml = `<label>婚姻日<input id="f-mdate" placeholder="例 S30.4.1 / 1955-04-01"></label><small class="hint" id="h-mdate"></small>`;
+    } else if (mode === 'parent') {
+      title = `${esc(P(rel).name)} の父母を追加`;
+      relHtml = `<label>続柄<select id="f-prole"><option value="father">父</option><option value="mother">母</option><option value="adopt">養親（養子縁組）</option></select></label>
+        <label>（養親の場合）縁組日<input id="f-adate" placeholder="例 H2.3.1"></label>`;
+    }
+    $('#pdlg-title').innerHTML = title;
+    $('#pdlg-body').innerHTML = `
+      <div class="grid2">
+        <label>氏名<input id="f-name" value="${esc(p.name)}" required></label>
+        <label>性別（任意）<select id="f-sex"><option value="">―</option><option value="M" ${p.sex === 'M' ? 'selected' : ''}>男</option><option value="F" ${p.sex === 'F' ? 'selected' : ''}>女</option></select></label>
+        <label>続柄の表示（任意）<input id="f-zoku" value="${esc(p.zokugara)}" placeholder="長男・二女・養子 等"></label>
+        <label class="chk"><input type="checkbox" id="f-third" ${p.third ? 'checked' : ''}> 親族関係のない第三者（受遺者・譲受人。法人可）</label>
+      </div><small class="hint">性別は続柄の自動表示（夫・妻・父・母等）と、昭和22年5月2日以前の家督相続の判定にのみ使います。</small>
+      ${relHtml}
+      <fieldset><legend>出生</legend><div class="grid2">
+        <label>出生日<input id="f-bdate" value="${esc(b?.date ? wa(b.date) : '')}" placeholder="例 昭和5年3月1日 / S5.3.1"></label><small class="hint" id="h-bdate"></small>
+        <label>父<select id="f-father">${personOptions(father, true, id)}</select></label>
+        <label>母<select id="f-mother">${personOptions(mother, true, id)}</select></label>
+        <label>嫡出の別<select id="f-legit">
+          <option value="auto" ${!b || b.legit === 'auto' || !b.legit ? 'selected' : ''}>自動（父母の婚姻・認知から判定）</option>
+          <option value="L" ${b?.legit === 'L' ? 'selected' : ''}>嫡出子</option>
+          <option value="N" ${b?.legit === 'N' ? 'selected' : ''}>嫡出でない子</option></select></label>
+        <label class="chk"><input type="checkbox" id="f-fetal" ${b?.fetal ? 'checked' : ''}> 相続開始時に胎児（886条）</label>
+      </div><small class="hint">父母の一方のみ入力した場合は嫡出子として扱います。父母が婚姻していない場合、父は「認知」の事象（又は嫡出の別）で親子関係が生じます。</small></fieldset>
+      <fieldset><legend>死亡</legend><div class="grid2">
+        <label>死亡日<input id="f-ddate" value="${esc(d?.date ? wa(d.date) : '')}" placeholder="生存中は空欄"></label><small class="hint" id="h-ddate"></small>
+        <label>時刻（同日死亡の先後）<input id="f-dtime" type="time" value="${esc(d?.time || '')}"></label>
+      </div>
+      <div id="koshuWrap" class="grid2">
+        <label class="chk"><input type="checkbox" id="f-koshu" ${d?.koshu ? 'checked' : ''}> 戸主として死亡（家督相続）</label>
+        <label>家督相続人（空欄なら自動判定）<select id="f-kadoku">${personOptions(d?.kadokuHeir || '', true, id)}</select></label>
+        <small class="hint span-all">昭和22年5月2日以前の死亡のみ。家督相続人を空欄にすると明治民法970条・974条により第一種法定家督相続人を自動判定します（直系卑属の性別の入力が必要）。</small>
+      </div><small class="hint">同日に死亡し先後が不明なときは時刻を空欄に（同時死亡の推定・32条の2）。</small></fieldset>
+      <fieldset><legend>本籍・住所</legend>
+        <label>本籍（最後の本籍）<input id="f-honseki" value="${esc(p.honseki)}"></label>
+        <label>住所（死亡者は最後の住所）<input id="f-addr" value="${esc(p.address)}"></label>
+        <label>登記簿上の住所（任意）<input id="f-touki" value="${esc(p.toukiAddress)}"></label>
+        <label>本籍の変遷・戸籍の所在（任意、1行1件）<textarea id="f-hist" rows="3" placeholder="例：大阪市北区○○町1番 筆頭者 甲野一郎（改製原戸籍）">${esc(p.honsekiHist)}</textarea></label>
+        <label>メモ<input id="f-note" value="${esc(p.note)}"></label>
+      </fieldset>`;
+    const live = (inp, hint) => { const f = () => { const v = $(inp).value; const r = parseDate(v); $(hint).textContent = !v ? '' : r ? '→ ' + wa(r) + '（' + r + '）' : '日付を読み取れません'; $(hint).className = 'hint' + (v && !r ? ' warn-t' : ''); }; $(inp).addEventListener('input', f); f(); };
+    live('#f-bdate', '#h-bdate'); live('#f-ddate', '#h-ddate');
+    const kt = () => { const r = parseDate($('#f-ddate').value); $('#koshuWrap').hidden = !(r && r < '1947-05-03'); };
+    $('#f-ddate').addEventListener('input', kt); kt(); if ($('#f-mdate')) live('#f-mdate', '#h-mdate');
+    $('#pdlg-del').hidden = !id;
+    $('#pdlg').showModal();
+  }
+  function savePerson() {
+    const name = $('#f-name').value.trim();
+    if (!name) { notify('氏名を入力してください'); return false; }
+    const bdate = parseDate($('#f-bdate').value), ddate = parseDate($('#f-ddate').value);
+    if (bdate === null || ddate === null) { notify('日付を読み取れません'); return false; }
+    let id = pdlg.id, p;
+    if (!id) { id = uid('p'); p = { id }; state.persons.push(p); } else p = P(id);
+    Object.assign(p, { name, third: $('#f-third').checked, sex: $('#f-sex').value, zokugara: $('#f-zoku').value.trim(), honseki: $('#f-honseki').value.trim(), address: $('#f-addr').value.trim(), toukiAddress: $('#f-touki').value.trim(), honsekiHist: $('#f-hist').value, note: $('#f-note').value.trim() });
+    // 出生
+    let b = birthEv(id);
+    const bf = { date: bdate || '', father: $('#f-father').value || '', mother: $('#f-mother').value || '', legit: $('#f-legit').value, fetal: $('#f-fetal').checked };
+    if (pdlg.mode === 'parent') {
+      const role = $('#f-prole').value; const cb = birthEv(pdlg.rel) || (() => { const e = { id: uid('e'), type: 'birth', child: pdlg.rel, date: '', father: '', mother: '', legit: 'auto' }; state.events.push(e); return e; })();
+      if (role === 'father') { cb.father = id; if (!p.sex) p.sex = 'M'; }
+      else if (role === 'mother') { cb.mother = id; if (!p.sex) p.sex = 'F'; }
+      else { const ad = parseDate($('#f-adate').value); state.events.push({ id: uid('e'), type: 'adoption', date: ad || '', child: pdlg.rel, parents: [id], special: false }); }
+    }
+    if (b) Object.assign(b, bf); else if (bf.date || bf.father || bf.mother) state.events.push(Object.assign({ id: uid('e'), type: 'birth', child: id }, bf));
+    // 死亡
+    let d = deathEv(id);
+    if (ddate) {
+      const kadokuEra = ddate < '1947-05-03'; // 応急措置法7条1項：同法施行（昭和22年5月3日）後は家督相続の規定を適用しない
+      const df = { date: ddate, time: $('#f-dtime').value || '', koshu: kadokuEra && $('#f-koshu').checked, kadokuHeir: kadokuEra ? ($('#f-kadoku').value || '') : '' };
+      if (d) Object.assign(d, df); else state.events.push(Object.assign({ id: uid('e'), type: 'death', person: id }, df));
+    } else if (d) state.events = state.events.filter(e => e !== d);
+    if (pdlg.mode === 'spouse') {
+      const md = parseDate($('#f-mdate').value);
+      state.events.push({ id: uid('e'), type: 'marriage', date: md || '', a: pdlg.rel, b: id });
+    }
+    if (!state.rootId) state.rootId = id;
+    save(); return true;
+  }
+  async function deletePerson(id) {
+    if (!(await ask(`${nm(id)} と関係する事象を削除しますか？`))) return;
+    state.persons = state.persons.filter(p => p.id !== id);
+    state.events = state.events.filter(e => ![e.child, e.person, e.a, e.b, e.decedent].includes(id) && !(e.parents || []).includes(id));
+    state.events.forEach(e => { if (e.father === id) e.father = ''; if (e.mother === id) e.mother = ''; if (e.kadokuHeir === id) e.kadokuHeir = ''; });
+    if (state.rootId === id) state.rootId = null;
+    save();
+  }
+
+  // ===== 事象ダイアログ =====
+  let edlg = null;
+  function openEvent(id, presetPerson, presetType, presetDec) {
+    const e = id ? state.events.find(x => x.id === id) : { type: presetType || 'marriage', date: '', decedent: presetDec };
+    edlg = { id };
+    $('#edlg-title').textContent = id ? '事象を編集' : '事象を追加';
+    const types = ['marriage', 'divorce', 'ninchi', 'adoption', 'rien', 'houki', 'shikkaku'].concat(id && ['birth', 'death'].includes(e.type) ? [e.type] : []);
+    $('#edlg-body').innerHTML = `<label>種別<select id="g-type" ${id ? 'disabled' : ''}>${types.map(t => `<option value="${t}" ${t === e.type ? 'selected' : ''}>${EV_LABEL[t]}</option>`).join('')}</select></label>
+      <label>年月日<input id="g-date" value="${esc(e.date ? wa(e.date) : '')}" placeholder="例 平成2年3月1日"></label><small class="hint" id="h-gdate"></small>
+      <div id="g-fields"></div>`;
+    const draw = () => {
+      const t = $('#g-type').value, pp = presetPerson || '';
+      let h = '';
+      const sel = (lab, idn, v) => `<label>${lab}<select id="${idn}">${personOptions(v, true)}</select></label>`;
+      if (t === 'marriage' || t === 'divorce') h = sel('当事者1', 'g-a', e.a || pp) + sel('当事者2', 'g-b', e.b);
+      else if (t === 'ninchi') h = sel('認知した親', 'g-parent', e.parent || pp) + sel('子', 'g-child', e.child);
+      else if (t === 'adoption' || t === 'rien') h = sel('養子', 'g-child', e.child) + sel('養親1', 'g-p1', (e.parents || [])[0] || pp) + sel('養親2（夫婦共同縁組の場合）', 'g-p2', (e.parents || [])[1]) + (t === 'adoption' ? `<label class="chk"><input type="checkbox" id="g-special" ${e.special ? 'checked' : ''}> 特別養子縁組（実方との親族関係終了・817条の9）</label>` : '') + '<small class="hint">離縁後に再び縁組した場合（出戻り）は、縁組・離縁・縁組の順に事象を登録してください。</small>';
+      else if (t === 'houki') h = sel('放棄した者', 'g-person', e.person || pp) + sel('被相続人（どの相続を放棄したか）', 'g-dec', e.decedent || state.rootId);
+      else if (t === 'shikkaku') h = sel('対象者', 'g-person', e.person || pp) + sel('被相続人', 'g-dec', e.decedent || state.rootId) + `<label>区分<select id="g-kind"><option ${e.kind === '欠格' ? 'selected' : ''}>欠格</option><option ${e.kind === '廃除' ? 'selected' : ''}>廃除</option></select></label>`;
+      else h = '<p class="muted">出生・死亡は人物の編集画面で変更してください（日付のみここで変更できます）。</p>';
+      $('#g-fields').innerHTML = h;
+    };
+    $('#g-type').onchange = draw; draw();
+    const f = () => { const v = $('#g-date').value, r = parseDate(v); $('#h-gdate').textContent = !v ? '' : r ? '→ ' + wa(r) : '日付を読み取れません'; };
+    $('#g-date').oninput = f; f();
+    $('#edlg-del').hidden = !id;
+    $('#edlg').showModal();
+  }
+  function saveEvent() {
+    const t = $('#g-type').value; const date = parseDate($('#g-date').value);
+    if (date === null) { notify('日付を読み取れません'); return false; }
+    let e = edlg.id ? state.events.find(x => x.id === edlg.id) : null;
+    const v = s => ($(s) ? $(s).value : '');
+    const f = { date: date || '' };
+    if (t === 'marriage' || t === 'divorce') Object.assign(f, { a: v('#g-a'), b: v('#g-b') });
+    else if (t === 'ninchi') Object.assign(f, { parent: v('#g-parent'), child: v('#g-child') });
+    else if (t === 'adoption' || t === 'rien') Object.assign(f, { child: v('#g-child'), parents: [v('#g-p1'), v('#g-p2')].filter(Boolean), special: t === 'adoption' && $('#g-special').checked });
+    else if (t === 'houki') Object.assign(f, { person: v('#g-person'), decedent: v('#g-dec') });
+    else if (t === 'shikkaku') Object.assign(f, { person: v('#g-person'), decedent: v('#g-dec'), kind: v('#g-kind') });
+    const need = { marriage: ['a', 'b'], divorce: ['a', 'b'], ninchi: ['parent', 'child'], adoption: ['child'], rien: ['child'], houki: ['person', 'decedent'], shikkaku: ['person', 'decedent'] }[t] || [];
+    if (need.some(k => !f[k]) || ((t === 'adoption' || t === 'rien') && !f.parents.length)) { notify('当事者を選択してください'); return false; }
+    if (e) Object.assign(e, f); else state.events.push(Object.assign({ id: uid('e'), type: t }, f));
+    save(); return true;
+  }
+
+  // ===== 結果タブ =====
+  const KIND_ORDER = { spouse: 0, child: 1, daishu: 2, ascendant: 3, sibling: 4, nephew: 5, kadoku: 0, legatee: 6, transferee: 7, other: 8 };
+  function orderLabel(o) { return { 1: '第1順位（子・直系卑属）', 2: '第2順位（直系尊属）', 3: '第3順位（兄弟姉妹）', S: '配偶者のみ', kadoku: '家督相続' }[o] || '相続人なし'; }
+  function concreteBlock(est) {
+    const c = est.concrete; if (!c) return '';
+    let h = '';
+    if (c.steps.length) h += `<div class="note">${c.steps.map(x => '・' + esc(x)).join('<br>')}</div>`;
+    else h += '<p class="muted">この相続について取得割合の入力はありません（法定相続分のとおり）。</p>';
+    c.warns.forEach(w => h += `<p class="warn">⚠ ${esc(w)}</p>`);
+    if (c.notes && c.notes.length) h += `<p><b>注記</b><br>${c.notes.map(esc).join('<br>')}</p>`;
+    return h;
+  }
+  function renderResult() {
+    const el = $('#resultBody');
+    const mode = state.view.resultMode || 'legal';
+    $$('#resMode button').forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
+    const res = compute(mode);
+    if (!res) { el.innerHTML = '<p class="muted">入力タブで被相続人を選択してください。</p>'; return; }
+    if (res.error) { el.innerHTML = `<p class="warn">計算エラー：${esc(res.error)}</p>`; return; }
+    let h = '';
+    const shareHead = mode === 'concrete' ? '具体的な相続分' : '法定相続分';
+    res.estates.forEach((est, i) => {
+      const dec = P(est.decId);
+      h += `<section class="estate"><h3>${i === 0 ? (est.presumptive ? '推定相続人' : '第1次相続') : `第${i + 1}次相続（数次相続）`}　被相続人 ${esc(dec.name)}</h3>
+        <div class="meta">${est.presumptive ? `基準日 ${wa(est.T.date)}（生存中：推定相続人）` : `相続開始 ${wa(est.T.date)}${est.T.time ? ' ' + est.T.time : ''}`}　適用法令：<b>${esc(est.period.name)}</b>　${orderLabel(est.order)}${i > 0 ? `　<span class="muted">（この遺産は第1次の被相続人の遺産の ${est.frac.toJa()}）</span>` : ''}</div>`;
+      if (mode === 'concrete') h += concreteBlock(est);
+      if (est.heirs.length) {
+        h += `<table class="tbl"><thead><tr><th>取得者</th><th>資格</th>${mode === 'concrete' ? '<th>法定相続分</th>' : ''}<th>${shareHead}</th><th>第1次遺産に対する割合</th><th>備考</th></tr></thead><tbody>`;
+        est.heirs.slice().sort((a, b) => (KIND_ORDER[a.kind] ?? 9) - (KIND_ORDER[b.kind] ?? 9)).forEach(x => {
+          const via = (x.paths || []).filter(p => p.length > 2).map(p => p.slice(1, -1).map(nm).join('→')).join('、');
+          const lg = mode === 'concrete' ? (est.legalHeirs || []).find(y => y.id === x.id) : null;
+          h += `<tr><td><b>${esc(nm(x.id))}</b></td><td>${esc(x.role)}${via ? `<br><small class="muted">被代襲者：${esc(via)}</small>` : ''}</td>${mode === 'concrete' ? `<td class="num">${lg ? lg.share.toJa() : '―'}</td>` : ''}<td class="num">${x.share.toJa()}${x.label && mode === 'concrete' ? `<br><small class="muted">${esc(x.label)}${x.memo ? '（' + esc(x.memo) + '）' : ''}</small>` : ''}</td><td class="num">${x.portion ? x.portion.toJa() : ''}</td>
+            <td>${x.subsequent ? `<span class="tag">数次</span> ${wa(deathEv(x.id)?.date)}死亡 → 次の相続へ` : ''}${x.accrued ? `<small>放棄者の相続分の帰属前 ${x.before.toJa()}</small>` : ''}</td></tr>`;
+        });
+        if (mode === 'concrete' && est.concrete && est.concrete.zero.length) est.concrete.zero.forEach(x => { h += `<tr class="muted"><td>${esc(nm(x.id))}</td><td>${esc(x.role)}</td><td class="num">${((est.legalHeirs || []).find(y => y.id === x.id)?.share || E.Fr.of(0)).toJa()}</td><td class="num">0</td><td></td><td></td></tr>`; });
+        h += '</tbody></table>';
+      }
+      if (est.excluded.length) h += `<details open><summary>相続人とならない者</summary><ul>${[...new Map(est.excluded.map(x => [x.id + x.reason, x])).values()].map(x => `<li>${esc(nm(x.id))}：${esc(x.reason)}</li>`).join('')}</ul></details>`;
+      est.warnings.forEach(w => h += `<p class="warn">⚠ ${esc(w)}</p>`);
+      est.notes.forEach(w => h += `<p class="note">ℹ ${esc(w)}</p>`);
+      h += `<details><summary>根拠</summary>${est.basis.map(b => `<p class="basis">${esc(b)}</p>`).join('')}</details></section>`;
+    });
+    if (res.estates.length > 1 || res.final.length) {
+      h += `<section class="estate final"><h3>最終的な取得割合（数次相続を通算${mode === 'concrete' ? '・具体的事情を反映' : ''}）</h3><table class="tbl"><thead><tr><th>氏名</th><th>取得割合</th><th>経路</th></tr></thead><tbody>`;
+      res.final.slice().sort((a, b) => Number(b.share.n * 1000000n / b.share.d) - Number(a.share.n * 1000000n / a.share.d)).forEach(f => {
+        h += `<tr><td><b>${esc(nm(f.id))}</b>${f.noHeir ? ' <span class="warn-t">（死亡・相続人なし）</span>' : ''}</td><td class="num">${f.share.toJa()}</td><td><small>${f.routes.map(r => r.route.map(x => '亡' + nm(x)).join('→') + ' から ' + r.portion.toJa()).map(esc).join('<br>')}</small></td></tr>`;
+      });
+      h += `</tbody><tfoot><tr><td>合計</td><td class="num">${res.total.eq(E.Fr.of(1)) ? "1" : res.total.toJa()}</td><td>${res.total.eq(E.Fr.of(1)) ? '✓' : '<span class="warn-t">1にならない（相続人不存在の遺産等があります）</span>'}</td></tr></tfoot></table></section>`;
+    }
+    el.innerHTML = h;
+    updateReportLink();
+  }
+
+  // ===== 具体的事情タブ =====
+  const BASIS_OPTS = [['heir', '相続人'], ['shitei', '指定相続分（遺言）'], ['hokatsu', '包括受遺者（遺言）'], ['joto', '相続分の譲受人'], ['kyogi', '遺産分割協議'], ['chotei', '遺産分割調停'], ['shinpan', '遺産分割審判'], ['gutai', '具体的相続分'], ['other', 'その他']];
+  function adjOf(dec) { const a = state.adjust[dec] = state.adjust[dec] || {}; if (!Array.isArray(a.items)) a.items = []; if (!Array.isArray(a.notes)) a.notes = []; return a; }
+  function renderAdjust() {
+    const el = $('#adjustBody');
+    const deads = state.persons.filter(p => deathEv(p.id));
+    if (!deads.length) { el.innerHTML = '<p class="muted">死亡した人物がいません。</p>'; return; }
+    let dec = state.view.adjDec;
+    if (!dec || !deathEv(dec)) dec = state.view.adjDec = (deathEv(state.rootId) ? state.rootId : deads[0].id);
+    const a = adjOf(dec);
+    const F = E.makeFacts(state);
+    const opts = { baseDate: state.opts.baseDate || today(), illegit2001: state.opts.illegit2001, today: today() };
+    const est = E.computeEstate(state, dec, opts, F);
+    const c = E.applyConcrete(est, a, F);
+    const sel = (arr, v) => arr.map(([k, l]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${l}</option>`).join('');
+    let h = `<div class="panel"><div class="row"><label>どの相続についての事情か（被相続人）<select id="adjDec">${deads.map(p => `<option value="${p.id}" ${p.id === dec ? 'selected' : ''}>亡${esc(p.name)}（${wa(deathEv(p.id).date)}死亡）</option>`).join('')}</select></label></div>
+      <p class="hint">法定相続分（${esc(est.period.name)}）：${est.heirs.map(x => `${esc(nm(x.id))} ${x.share.toJa()}`).join('、') || '相続人なし'}</p>
+      <p class="hint">欠格・廃除・相続放棄は身分事象として入力すると、相続人の範囲（法定相続分）の段階で反映されます。 <button class="sm" data-act="addShikkaku" data-id="${dec}">欠格・廃除を追加</button> <button class="sm" data-act="addHouki" data-id="${dec}">相続放棄を追加</button></p></div>`;
+    h += `<div class="panel"><div class="row between"><h2>取得割合（入力値）</h2><span><button class="sm" data-adj="legal">法定相続分を取り込む</button> <button class="sm" data-adj="add" data-sec="items">＋ 追加</button></span></div>
+      <p class="hint">遺言（相続分の指定・包括遺贈）、相続分の譲渡・放棄、遺産分割（協議・調停・審判）、別途算定した具体的相続分などから導いた結論の割合を、遺産全体に対する割合で入力してください（例：1/3、3分の1、全部）。このアプリは入力値を所与として説明図(3)と最終取得割合に反映し、割合自体の算定はしません。相続人以外（第三者・法人）も取得者にできます。空欄のときは法定相続分のとおりです。</p>
+      ${a.items.length ? `<table class="tbl"><thead><tr><th>取得者</th><th>割合</th><th>根拠</th><th>メモ</th><th></th></tr></thead><tbody>${a.items.map((x, i) => `<tr>
+        <td><select data-sec="items" data-i="${i}" data-f="person">${personOptions(x.person, true)}</select></td>
+        <td><input data-sec="items" data-i="${i}" data-f="share" value="${esc(x.share || '')}" size="8" placeholder="1/3"></td>
+        <td><select data-sec="items" data-i="${i}" data-f="basis">${sel(BASIS_OPTS, x.basis || 'heir')}</select></td>
+        <td><input data-sec="items" data-i="${i}" data-f="memo" value="${esc(x.memo || '')}" placeholder="遺言日・成立日等"></td>
+        <td><button class="sm danger" data-adj="del" data-sec="items" data-i="${i}">削除</button></td></tr>`).join('')}</tbody></table>` : '<p class="muted">入力なし（法定相続分のとおり）</p>'}</div>`;
+    h += `<div class="panel"><div class="row between"><h2>注記（特定の財産など）</h2><button class="sm" data-adj="add" data-sec="notes">＋ 追加</button></div>
+      <p class="hint">特定遺贈・特定財産承継遺言（「○○を相続させる」）の対象財産など、割合に表れない事項を説明図(3)の欄外に注記します。</p>
+      ${a.notes.length ? a.notes.map((x, i) => `<div class="row nowrap-row"><input class="grow" data-sec="notes" data-i="${i}" data-f="_" value="${esc(x)}" placeholder="例：大阪市北区○○町1番の土地 → 甲野花子（特定財産承継遺言）"><button class="sm danger" data-adj="del" data-sec="notes" data-i="${i}">削除</button></div>`).join('') : '<p class="muted">なし</p>'}</div>`;
+    est.concrete = c; est.legalHeirs = est.heirs; est.heirs = c.heirs;
+    h += `<div class="panel"><h2>この相続の取得割合（確認）</h2>${concreteBlock(est)}
+      <table class="tbl"><thead><tr><th>取得者</th><th>資格・根拠</th><th>法定相続分</th><th>入力された割合</th></tr></thead><tbody>${c.heirs.concat(c.zero).map(x => `<tr><td>${esc(nm(x.id))}</td><td>${esc(x.role)}</td><td class="num">${((est.legalHeirs.find(y => y.id === x.id) || {}).share || E.Fr.of(0)).toJa()}</td><td class="num">${x.share.isZero() ? '0' : x.share.toJa()}</td></tr>`).join('')}</tbody></table></div>`;
+    el.innerHTML = h;
+  }
+  document.addEventListener('change', ev => {
+    const t = ev.target; if (!t.closest('#adjustBody')) return;
+    if (t.id === 'adjDec') { state.view.adjDec = t.value; save(); renderAdjust(); return; }
+    const sec = t.dataset.sec, f = t.dataset.f; if (!sec || !f) return;
+    const a = adjOf(state.view.adjDec);
+    if (sec === 'notes') a.notes[+t.dataset.i] = t.value;
+    else a.items[+t.dataset.i][f] = t.value;
+    save(); renderAdjust();
+  });
+  document.addEventListener('click', ev => {
+    const b = ev.target.closest('button[data-adj]'); if (!b) return;
+    const a = adjOf(state.view.adjDec);
+    if (b.dataset.adj === 'legal') {
+      const est = E.computeEstate(state, state.view.adjDec, { baseDate: state.opts.baseDate || today(), illegit2001: state.opts.illegit2001 });
+      a.items = est.heirs.map(h => ({ person: h.id, share: h.share.toString(), basis: 'heir', memo: '' }));
+    } else if (b.dataset.adj === 'add') { if (b.dataset.sec === 'notes') a.notes.push(''); else a.items.push({ person: '', share: '', basis: 'heir', memo: '' }); }
+    else (b.dataset.sec === 'notes' ? a.notes : a.items).splice(+b.dataset.i, 1);
+    save(); renderAdjust();
+  });
+
+  // ===== 説明図 =====
+  const LH = 17, BW = 215, COLW = 285, GAP = 22, PADX = 26;
+  function wrap(s, n) { const out = []; s = String(s || ''); while (s.length > n) { out.push(s.slice(0, n)); s = s.slice(n); } if (s) out.push(s); return out; }
+  function buildDiagram(res, opt) {
+    const F = res.F;
+    const rootId = state.rootId;
+    const R = new Set();
+    res.estates.forEach(est => est.involved.forEach(x => R.add(x)));
+    // 子の他方の親（配偶者・元配偶者）を補う
+    [...R].forEach(c => {
+      const pe = F.parentsEver(c).map(x => x.id);
+      pe.forEach(p => { if (!R.has(p) && pe.some(q => q !== p && R.has(q) && F.partnersEver(q).includes(p))) R.add(p); });
+    });
+    // 被相続人の配偶者（離婚した元配偶者で子が関係しない者は除く）
+    const heirMap = new Map(); // id -> [{est, h}]
+    res.estates.forEach(est => est.heirs.forEach(h => { if (!heirMap.has(h.id)) heirMap.set(h.id, []); heirMap.get(h.id).push({ est, h }); }));
+    const exclMap = new Map();
+    res.estates.forEach(est => est.excluded.forEach(x => { if (!exclMap.has(x.id)) exclMap.set(x.id, []); exclMap.get(x.id).push({ est, x }); }));
+    const finalMap = new Map(res.final.map(f => [f.id, f]));
+    const decIds = new Set(res.estates.map(e => e.decId));
+    const parentsInR = c => F.parentsEver(c).filter(x => R.has(x.id));
+    const order = [...R].sort((a, b) => (a === rootId ? -1 : b === rootId ? 1 : (F.birthDate(a) || '9') < (F.birthDate(b) || '9') ? -1 : 1));
+    // 夫婦の配置
+    const attachedTo = new Map(); const spousesOf = new Map();
+    const couples = [];
+    order.forEach(a => F.partnersEver(a).forEach(b => { if (R.has(b) && a < b) couples.push([a, b]); }));
+    const score = x => (x === rootId ? 1000 : 0) + (parentsInR(x).length ? 500 : 0) + F.partnersEver(x).filter(q => R.has(q)).length * 20 + (decIds.has(x) ? 10 : 0) - order.indexOf(x) / 1000;
+    couples.sort((x, y) => Math.max(score(y[0]), score(y[1])) - Math.max(score(x[0]), score(x[1])));
+    couples.forEach(([a, b]) => {
+      let head = score(a) >= score(b) ? a : b, sp = head === a ? b : a;
+      if (parentsInR(sp).length && parentsInR(head).length) return; // 双方に親がいる→別掲
+      if (attachedTo.has(sp) || spousesOf.has(sp)) { if (!attachedTo.has(head) && !spousesOf.has(head) && !parentsInR(head).length) { [head, sp] = [sp, head]; } else return; }
+      if (attachedTo.has(head)) return;
+      attachedTo.set(sp, head);
+      if (!spousesOf.has(head)) spousesOf.set(head, []);
+      spousesOf.get(head).push(sp);
+    });
+    spousesOf.forEach((arr, h) => arr.sort((x, y) => {
+      const mx = state.events.find(e => e.type === 'marriage' && ((e.a === h && e.b === x) || (e.b === h && e.a === x)))?.date || '';
+      const my = state.events.find(e => e.type === 'marriage' && ((e.a === h && e.b === y) || (e.b === h && e.a === y)))?.date || '';
+      return mx < my ? -1 : 1;
+    }));
+    // ブロック内容
+    function blockLines(id) {
+      const p = P(id); const L = [];
+      const roles = [];
+      if (id === rootId) roles.push(res.estates[0].presumptive ? '本人' : '被相続人');
+      const hs = heirMap.get(id) || [];
+      if (!R.has(id)) roles.push([...new Set(hs.map(x => x.h.role))].join('・'));
+      else if (hs.length) {
+        if (decIds.has(id) && id !== rootId) roles.push('相続人・数次相続の被相続人');
+        else if (res.estates[0].presumptive) roles.push('推定相続人');
+        else roles.push('相続人');
+      } else if (id !== rootId && res.estates.some(est => est.concrete && est.concrete.zero.some(z => z.id === id))) {
+        roles.push('相続人');
+      } else if (id !== rootId) {
+        const ex = exclMap.get(id) || [];
+        if (ex.some(x => /放棄/.test(x.x.reason))) roles.push('相続放棄');
+        else if (ex.some(x => /代襲原因/.test(x.x.reason))) roles.push('被代襲者');
+        else if (ex.some(x => /欠格|廃除/.test(x.x.reason))) roles.push(ex.find(x => /欠格|廃除/.test(x.x.reason)).x.reason.slice(0, 5));
+      }
+      const zoku = p.zokugara || autoZoku(id, F);
+      L.push({ t: roles.join('・') + (zoku ? (roles.length ? `（${zoku}）` : zoku) : ''), cls: 'role' });
+      L.push({ t: p.name, cls: 'name' });
+      const b = F.birthDate(id), d = F.death(id);
+      if (b) L.push({ t: '出生 ' + wa(b) });
+      if (d) L.push({ t: '死亡 ' + wa(d.date) });
+      if (opt.addr && p.address) wrap((d ? '最後の住所 ' : '住所 ') + p.address, 17).forEach(t => L.push({ t, cls: 'sub' }));
+      if ((opt.honseki || id === rootId) && p.honseki && id !== rootId) wrap('本籍 ' + p.honseki, 17).forEach(t => L.push({ t, cls: 'sub' }));
+      (exclMap.get(id) || []).filter(x => /放棄/.test(x.x.reason)).forEach(x => {
+        if (hs.length || x.est.decId !== rootId) L.push({ t: `亡${nm(x.est.decId)}の相続を放棄`, cls: 'sub' });
+      });
+      if (opt.share !== 'none') {
+        hs.forEach(({ est, h }) => {
+          let label;
+          if (opt.share === 'legal') label = est.decId === rootId ? (est.presumptive ? '推定相続分' : '法定相続分') : `亡${nm(est.decId)}の相続分`;
+          else label = (est.decId === rootId ? '' : `亡${nm(est.decId)}の`) + (h.label && h.label !== '法定相続分' ? h.label : '相続分');
+          L.push({ t: `${label} ${h.share.toJa()}`, cls: 'share' });
+        });
+        if (opt.share === 'concrete') res.estates.forEach(est => { if (est.concrete && est.concrete.zero.some(z => z.id === id)) L.push({ t: `${est.decId === rootId ? '' : '亡' + nm(est.decId) + 'の相続：'}取得なし（${est.concrete.zero.find(z => z.id === id).role}）`, cls: 'sub' }); });
+        const f = finalMap.get(id);
+        if (f && (res.estates.length > 1) && !(decIds.has(id) && id !== rootId)) L.push({ t: `取得割合 ${f.share.toJa()}`, cls: 'final' });
+      }
+      return L;
+    }
+    // レイアウト
+    const placed = new Set(); const nodes = []; const lines = []; const refs = [];
+    const blockH = L => L.length * LH + 10;
+    // 1単位＝本人（＋配偶者）。配偶者が2人以上なら1人目を上、2人目以降を下に置き、夫婦線は枠と枠のすき間だけに引く。
+    // 戻り値 {h: 高さ, ay: 親からの線を受ける本人の行のy}
+    function place(head, depth, y) {
+      if (placed.has(head)) { refs.push({ id: head, x: PADX + depth * COLW, y }); return { h: LH * 2 + 14, ay: y + 12 }; }
+      placed.add(head);
+      const x = PADX + depth * COLW, bx0 = x + 14, lx = bx0 + 18;
+      const sps = spousesOf.get(head) || [];
+      const orderIds = sps.length >= 2 ? [sps[0], head].concat(sps.slice(1)) : [head].concat(sps);
+      const blocks = [];
+      let cy = y;
+      orderIds.forEach(id => {
+        if (id !== head) placed.add(id);
+        const L = blockLines(id); const h = blockH(L);
+        blocks.push({ id, x: bx0, y: cy, h, L });
+        cy += h + GAP;
+      });
+      const unitH = cy - GAP - y;
+      blocks.forEach(b => nodes.push(b));
+      const hb = blocks.find(b => b.id === head);
+      const hi = blocks.indexOf(hb);
+      // 夫婦線（二重線）：本人と各配偶者の間のすき間
+      const gapY = {}; // 配偶者id -> 子の線の起点y
+      blocks.forEach((b, i) => {
+        if (b.id === head) return;
+        const upper = i < hi ? b : blocks[i - 1], lower = i < hi ? hb : b;
+        const y1 = upper.y + upper.h - 2, y2 = lower.y - 2;
+        if (i < hi || i === hi + 1) lines.push({ dbl: true, x1: lx, y1, x2: lx, y2 });
+        else lines.push({ dbl: true, x1: lx - 10, y1: hb.y + hb.h - 2, x2: lx - 10, y2, behind: true }); // 3人目以降：左寄りに引く
+        gapY[b.id] = (y1 + y2) / 2;
+        const dv = lastMarital(head, b.id);
+        if (dv) lines.push({ text: dv, x: lx + 10, y: gapY[b.id] - 4, small: true });
+      });
+      // 子のグループ
+      const psOf = c => parentsInR(c).map(q => q.id);
+      const free = c => !attachedTo.has(c) && c !== head && !sps.includes(c);
+      const groups = [];
+      { const ks = order.filter(c => free(c) && psOf(c).includes(head) && !psOf(c).some(q => sps.includes(q))); if (ks.length) groups.push({ oy: hb.y + 12, ox: bx0 + BW, kids: ks }); }
+      sps.forEach(sp => { const ks = order.filter(c => free(c) && psOf(c).includes(head) && psOf(c).includes(sp)); if (ks.length) groups.push({ oy: gapY[sp], ox: lx, kids: ks }); });
+      sps.forEach(sp => { const b = blocks.find(bb => bb.id === sp); const ks = order.filter(c => free(c) && psOf(c).includes(sp) && !psOf(c).includes(head)); if (ks.length) groups.push({ oy: b.y + 12, ox: bx0 + BW, kids: ks }); });
+      groups.sort((p, q) => p.oy - q.oy);
+      let ky = y;
+      const used = []; // [{x, y1, y2}]
+      groups.forEach(g => {
+        const mids = [];
+        g.kids.sort((p, q) => (F.birthDate(p) || '9') < (F.birthDate(q) || '9') ? -1 : 1).forEach(k => {
+          const adopt = parentsInR(k).find(pp => [head, ...sps].includes(pp.id) && pp.kind === 'adopt');
+          const r = place(k, depth + 1, ky);
+          mids.push({ y: r.ay, adopt, k });
+          ky += r.h + 14;
+        });
+        const ys = mids.map(m => m.y).concat([g.oy]);
+        const y1 = Math.min(...ys), y2 = Math.max(...ys);
+        // 幹線は他のグループと縦に重なるときだけずらす
+        let bx = x + COLW - 22;
+        while (used.some(u => u.x === bx && !(y2 < u.y1 - 4 || y1 > u.y2 + 4))) bx -= 9;
+        used.push({ x: bx, y1, y2 });
+        lines.push({ x1: g.ox, y1: g.oy, x2: bx, y2: g.oy });
+        if (y2 > y1) lines.push({ x1: bx, y1, x2: bx, y2 });
+        mids.forEach(m => {
+          lines.push({ x1: bx, y1: m.y, x2: x + COLW + 14, y2: m.y, dash: !!m.adopt });
+          if (m.adopt) lines.push({ text: m.adopt.rien ? '養子（離縁）' : m.adopt.special ? '特別養子' : '養子', x: bx + 4, y: m.y - 4, small: true });
+        });
+      });
+      return { h: Math.max(unitH, ky - y - 14), ay: hb.y + 12 };
+    }
+    const roots = order.filter(id => !attachedTo.has(id) && !parentsInR(id).length);
+    // 被相続人を含む系統を先頭に
+    const anc = id => { let cur = id, g = 0; while (g < 8) { const ps = parentsInR(cur); if (!ps.length) break; cur = ps[0].id; g++; } return attachedTo.get(cur) || cur; };
+    const rr = anc(rootId);
+    roots.sort((a, b) => (a === rr ? -1 : b === rr ? 1 : 0));
+    let y = 120;
+    roots.forEach(r => { if (!placed.has(r)) { const h = place(r, 0, y).h; y += h + 30; } });
+    order.forEach(id => { if (!placed.has(id)) { const h = place(id, 0, y).h; y += h + 30; } });
+    // 相続人以外の取得者
+    const others = [...heirMap.keys()].filter(id => !R.has(id));
+    const extraText = [];
+    if (others.length) {
+      extraText.push({ t: '相続人以外の取得者（受遺者・譲受人等）', x: PADX, y: y + 6, b: true });
+      let ox = 0, oy = y + 18, rowH = 0;
+      others.forEach(id => { const L = blockLines(id); const hh = blockH(L); if (ox > 2) { ox = 0; oy += rowH + 14; rowH = 0; } nodes.push({ id, x: PADX + 14 + ox * COLW, y: oy, h: hh, L }); rowH = Math.max(rowH, hh); ox++; });
+      y = oy + rowH + 24;
+    }
+    const tok = []; res.estates.forEach(est => (est.concrete?.notes || []).forEach(t => tok.push({ est, t })));
+    if (opt.share === 'concrete' && tok.length) {
+      extraText.push({ t: '注記', x: PADX, y: y + 4, b: true }); y += 22;
+      tok.forEach(({ est, t }) => { wrap(`亡${nm(est.decId)}の相続：${t}`, 60).forEach(line => { extraText.push({ t: line, x: PADX + 10, y }); y += 17; }); });
+      y += 10;
+    }
+    // 描画
+    const maxX = Math.max(...nodes.map(n => n.x + BW), 600) + PADX;
+    const maxY = Math.max(y, ...nodes.map(n => n.y + n.h)) + 60;
+    const root = P(rootId); const rd = F.death(rootId);
+    let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${maxX} ${maxY}" width="${maxX}" height="${maxY}" font-family="'Noto Serif JP','Yu Mincho','Hiragino Mincho ProN',serif" font-size="12.5">`;
+    s += `<rect width="100%" height="100%" fill="#fff"/>`;
+    s += `<text x="${PADX}" y="34" font-size="20" font-weight="700">${esc(res.estates[0].presumptive ? '推定相続人関係図' : '被相続人 ' + root.name + ' 相続関係説明図')}${opt.share === 'legal' ? '（法定相続分付）' : opt.share === 'concrete' ? '（具体的事情を踏まえた取得割合付）' : ''}</text>`;
+    const hdr = [];
+    if (root.address) hdr.push((rd ? '最後の住所　' : '住所　') + root.address);
+    if (root.honseki) hdr.push((rd ? '最後の本籍　' : '本籍　') + root.honseki);
+    if (root.toukiAddress) hdr.push('登記簿上の住所　' + root.toukiAddress);
+    hdr.forEach((t, i) => s += `<text x="${PADX}" y="${60 + i * 18}">${esc(t)}</text>`);
+    lines.forEach(l => {
+      if (l.text) { s += `<text x="${l.x}" y="${l.y}" font-size="${l.small ? 10 : 10.5}" fill="#444">${esc(l.text)}</text>`; return; }
+      if (l.dbl) {
+        const o = 1.6;
+        if (l.h) s += `<line x1="${l.x1}" y1="${l.y1 - o}" x2="${l.x2}" y2="${l.y2 - o}" stroke="#000"/><line x1="${l.x1}" y1="${l.y1 + o}" x2="${l.x2}" y2="${l.y2 + o}" stroke="#000"/>`;
+        else s += `<line x1="${l.x1 - o}" y1="${l.y1}" x2="${l.x2 - o}" y2="${l.y2}" stroke="#000"/><line x1="${l.x1 + o}" y1="${l.y1}" x2="${l.x2 + o}" y2="${l.y2}" stroke="#000"/>`;
+        return;
+      }
+      s += `<line x1="${l.x1}" y1="${l.y1}" x2="${l.x2}" y2="${l.y2}" stroke="#000" ${l.dash ? 'stroke-dasharray="5 3"' : ''}/>`;
+    });
+    nodes.forEach(n => {
+      if (opt.frame) s += `<rect x="${n.x}" y="${n.y - 2}" width="${BW}" height="${n.h}" fill="#fff" stroke="#999" stroke-width="0.6" rx="2"/>`;
+      else s += `<rect x="${n.x}" y="${n.y - 2}" width="${BW}" height="${n.h}" fill="#fff"/>`;
+      n.L.forEach((ln, i) => {
+        const yy = n.y + 12 + i * LH;
+        const st = ln.cls === 'name' ? 'font-size="15" font-weight="700"' : ln.cls === 'role' ? 'font-size="11.5" fill="#333"' : ln.cls === 'sub' ? 'font-size="11" fill="#333"' : ln.cls === 'share' ? 'font-weight="700" fill="#8a1c1c"' : ln.cls === 'final' ? 'font-weight="700" fill="#0b4f8a"' : '';
+        s += `<text x="${n.x + 7}" y="${yy}" ${st}>${esc(ln.t)}</text>`;
+      });
+    });
+    refs.forEach(r => { s += `<text x="${r.x + 21}" y="${r.y + 14}" font-size="12">${esc(nm(r.id))}（再掲）</text>`; });
+    extraText.forEach(e => { s += `<text x="${e.x}" y="${e.y}" font-size="${e.b ? 13 : 12}" ${e.b ? 'font-weight="700"' : ''}>${esc(e.t)}</text>`; });
+    s += `<text x="${PADX}" y="${maxY - 22}" font-size="11">${esc('作成日　' + (state.doc.created ? wa(parseDate(state.doc.created) || '') || state.doc.created : wa(today())) + (state.doc.author ? '　　作成者　' + state.doc.author : ''))}</text>`;
+    s += '</svg>';
+    return s;
+  }
+  function lastMarital(a, b) {
+    const evs = state.events.filter(e => (e.type === 'marriage' || e.type === 'divorce') && ((e.a === a && e.b === b) || (e.a === b && e.b === a))).sort((x, y) => (x.date || '') < (y.date || '') ? -1 : 1);
+    const last = evs[evs.length - 1];
+    const ms = evs.filter(e => e.type === 'marriage').length;
+    if (last && last.type === 'divorce') return '離婚' + (last.date ? `（${wa(last.date)}）` : '');
+    if (ms > 1) return '再婚';
+    return '';
+  }
+  function autoZoku(id, F) {
+    const r = state.rootId; if (id === r) return '';
+    const T = (F.death(r) || {}).date || state.opts.baseDate || today();
+    if (F.partnersEver(r).includes(id)) { const p = P(id); return p.sex === 'F' ? '妻' : p.sex === 'M' ? '夫' : '配偶者'; }
+    const pl = F.parentsEver(id).find(x => x.id === r);
+    if (pl) return pl.kind === 'adopt' ? '養子' : (P(id).sex === 'M' ? '男' : P(id).sex === 'F' ? '女' : '子');
+    const mine = F.parentsEver(r).find(x => x.id === id);
+    if (mine) return mine.kind === 'adopt' ? (P(id).sex === 'F' ? '養母' : '養父') : (P(id).sex === 'F' ? '母' : P(id).sex === 'M' ? '父' : '親');
+    return '';
+  }
+  function renderDiagram() {
+    const res = compute(state.diagram.share === 'concrete' ? 'concrete' : 'legal');
+    const el = $('#diagramBox');
+    $('#dg-share').value = state.diagram.share; $('#dg-addr').checked = state.diagram.addr; $('#dg-honseki').checked = state.diagram.honseki; $('#dg-frame').checked = state.diagram.frame;
+    $('#dg-author').value = state.doc.author || ''; $('#dg-created').value = state.doc.created || '';
+    if (!res || res.error) { el.innerHTML = '<p class="muted">被相続人を選択してください。</p>'; return; }
+    el.innerHTML = buildDiagram(res, state.diagram);
+  }
+
+  // ===== 戸籍一覧 =====
+  function buildKoseki(res, resC) {
+    const F = res.F; const items = []; const seen = new Set();
+    const add = (key, pid, title, purpose, extra) => { if (seen.has(key)) { const it = items.find(i => i.key === key); if (it && purpose && !it.purposes.includes(purpose)) it.purposes.push(purpose); return; } seen.add(key); items.push(Object.assign({ key, pid, title, purposes: purpose ? [purpose] : [] }, extra || {})); };
+    res.estates.forEach((est, i) => {
+      const X = est.decId, xn = nm(X);
+      const tag = i === 0 ? '' : `（第${i + 1}次相続）`;
+      if (est.presumptive) add(`${X}:b2now`, X, `${xn}の出生から現在までの戸籍（除籍・改製原戸籍）謄本`, '推定相続人（子・配偶者等）の確定');
+      else add(`${X}:b2d`, X, `${xn}の出生から死亡までの連続した戸籍（除籍・改製原戸籍）謄本`, `被相続人${tag}の相続人（子・配偶者）の確定`, { b2d: true });
+      if (i === 0 && !est.presumptive) add(`${X}:jumin`, X, `${xn}の住民票の除票又は戸籍の附票の写し`, '最後の住所（登記簿上の住所との同一性）の確認');
+      est.excluded.forEach(x => {
+        if (/代襲原因/.test(x.reason)) add(`${x.id}:b2d`, x.id, `${nm(x.id)}の出生から死亡までの戸籍（除籍・改製原戸籍）謄本`, `被代襲者${nm(x.id)}の代襲相続人（子）の確定${tag}`, { b2d: true });
+        else if (/先に死亡|同時死亡|開始前に死亡/.test(x.reason)) add(`${x.id}:death`, x.id, `${nm(x.id)}の死亡の記載のある戸籍（除籍）謄本`, `${nm(x.id)}が相続開始前に死亡していることの確認${tag}`);
+        if (/放棄/.test(x.reason)) add(`${x.id}:houki:${X}`, x.id, `${nm(x.id)}の相続放棄申述受理証明書（亡${xn}の相続）`, '相続放棄の確認（家庭裁判所で取得）', { court: true });
+        if (/欠格/.test(x.reason)) add(`${x.id}:kesshaku:${X}`, x.id, `${nm(x.id)}の相続欠格を証する書面（確定判決謄本又は欠格者作成の証明書等）`, '欠格事由の確認', { court: true });
+        if (/廃除/.test(x.reason)) add(`${x.id}:haijo:${X}`, x.id, `${nm(x.id)}の廃除の記載のある戸籍謄本`, '推定相続人の廃除の確認');
+      });
+      if (est.order === 2 || est.order === 3) {
+        // 先順位者不存在の確認
+        F.parentsAt(X, est.T.date).forEach(pp => {
+          if (est.order === 3) add(`${pp.id}:b2d`, pp.id, `${nm(pp.id)}（${pp.kind === 'adopt' ? '養親' : P(pp.id)?.sex === 'F' ? '母' : P(pp.id)?.sex === 'M' ? '父' : '親'}）の出生から死亡までの戸籍（除籍・改製原戸籍）謄本`, `兄弟姉妹の確定${tag}`, { b2d: true });
+          if (F.relDeath(pp.id, est.T) !== 1) add(`${pp.id}:death`, pp.id, `${nm(pp.id)}の死亡の記載のある戸籍（除籍）謄本`, `直系尊属の死亡の確認${tag}`);
+        });
+        if (est.order === 3) add(`${X}:gp`, X, `${xn}の祖父母（直系尊属）の死亡の記載のある戸籍（除籍）謄本`, `第2順位の相続人がいないことの確認${tag}（祖父母を入力していない場合も要確認）`);
+      }
+    });
+    if (resC && !resC.error) resC.estates.forEach(est => {
+      const c = est.concrete; if (!c) return;
+      const X = est.decId, xn = nm(X);
+      c.docs.forEach(d => {
+        if (d === 'will') add(`${X}:will`, X, `亡${xn}の遺言書（公正証書遺言の正本・謄本、法務局保管の遺言書情報証明書、又は検認を経た自筆証書遺言）`, '遺言による相続分の指定・遺贈等の確認', { court: false, doc: true });
+        if (d === 'final:gutai') add(`${X}:gutai`, X, `亡${xn}の相続に関する特別受益・寄与分の資料（贈与の資料、寄与分の協議書又は審判書等）`, '具体的相続分の確認', { doc: true });
+        if (d === 'joto') add(`${X}:joto`, X, `亡${xn}の相続に関する相続分譲渡証書及び譲渡人の印鑑証明書`, '相続分の譲渡の確認', { doc: true });
+        if (d === 'final:kyogi') add(`${X}:kyogi`, X, `亡${xn}の遺産分割協議書（共同相続人全員の記名押印）及び各人の印鑑証明書`, '遺産分割による取得の確認', { doc: true });
+        if (d === 'final:chotei') add(`${X}:chotei`, X, `亡${xn}の遺産分割調停調書の謄本`, '遺産分割による取得の確認', { court: true, doc: true });
+        if (d === 'final:shinpan') add(`${X}:shinpan`, X, `亡${xn}の遺産分割審判書の謄本及び確定証明書`, '遺産分割による取得の確認', { court: true, doc: true });
+      });
+    });
+    const legalFinal = new Set(res.final.map(f => f.id));
+    if (resC && !resC.error) resC.final.forEach(f => { if (!legalFinal.has(f.id) && !f.noHeir) add(`${f.id}:jumin`, f.id, `${nm(f.id)}の住民票の写し（法人の場合は登記事項証明書）`, '相続人以外の取得者（受遺者・譲受人等）の住所等の証明'); });
+    res.final.forEach(f => {
+      if (f.noHeir) return;
+      add(`${f.id}:current`, f.id, `${nm(f.id)}の現在の戸籍謄本（又は抄本）`, '相続人であること・相続開始時に生存していたことの確認');
+      add(`${f.id}:jumin`, f.id, `${nm(f.id)}の住民票の写し（又は戸籍の附票）`, '不動産を取得する相続人の住所の証明');
+    });
+    return items;
+  }
+  const KS = { todo: '未取得', got: '取得済', haiki: '廃棄（交付不能）', na: '不要' };
+  function renderKoseki() {
+    const res = compute('legal'); const el = $('#kosekiBody');
+    if (!res || res.error) { el.innerHTML = '<p class="muted">被相続人を選択してください。</p>'; return; }
+    const items = buildKoseki(res, compute('concrete'));
+    const cnt = { todo: 0, got: 0, haiki: 0, na: 0 };
+    items.forEach(it => { const st = (state.koseki[it.key] || {}).status || 'todo'; cnt[st]++; });
+    let h = `<p class="summary">全${items.length}件：未取得 ${cnt.todo}／取得済 ${cnt.got}／廃棄 ${cnt.haiki}／不要 ${cnt.na}</p>`;
+    h += `<table class="tbl koseki"><thead><tr><th>書類</th><th>目的</th><th>本籍等</th><th>状況・メモ</th></tr></thead><tbody>`;
+    items.forEach(it => {
+      const p = P(it.pid) || {}; const k = state.koseki[it.key] || {};
+      const st = k.status || 'todo';
+      const bd = birthEvFrom(it.pid);
+      const old = it.b2d && bd && bd < '1926-12-25';
+      h += `<tr class="st-${st}"><td>${esc(it.title)}${it.court ? '<br><small class="muted">（市区町村ではなく家庭裁判所・判決等）</small>' : ''}${old && st !== 'haiki' ? '<br><small class="hint">古い除籍・改製原戸籍は保存期間の経過により廃棄されている場合があります。</small>' : ''}</td>
+        <td><small>${it.purposes.map(esc).join('<br>')}</small></td>
+        <td><small>${p.honseki ? '本籍 ' + esc(p.honseki) : ''}${p.honsekiHist ? '<br>' + esc(p.honsekiHist).replace(/\n/g, '<br>') : ''}</small></td>
+        <td><select data-k="${esc(it.key)}" class="ks">${Object.entries(KS).map(([v, l]) => `<option value="${v}" ${v === st ? 'selected' : ''}>${l}</option>`).join('')}</select>
+          <input class="km" data-k="${esc(it.key)}" value="${esc(k.memo || '')}" placeholder="メモ（請求先・取得日等）">
+          ${st === 'haiki' ? `<div class="haiki">市区町村長の「除籍等の謄本を交付することができない」旨の証明書（いわゆる廃棄証明書・告知書）を取得してください。相続登記では、戸籍・残存する除籍等の謄本に加えこの証明書があれば足り、「他に相続人はない」旨の相続人全員の証明書は不要です（平成28年3月11日法務省民二第219号通達。明治5年式戸籍（壬申戸籍）を除く）。</div>` : ''}</td></tr>`;
+    });
+    h += '</tbody></table>';
+    h += `<div class="note">ℹ 除籍簿の保存期間は当該年度の翌年から150年（戸籍法施行規則5条4項）。廃棄済みの部分は、残存する戸籍・除籍等で相続人を確定できるかを確認し、廃棄証明書を添付します。戸籍に記載されている者又はその配偶者・直系尊属・直系卑属は、磁気ディスクで調製された戸籍・除籍の謄本を本籍地以外の指定市町村長にも請求できます（戸籍法120条の2第1項1号・10条1項）。</div>`;
+    el.innerHTML = h;
+    $$('.ks').forEach(s => s.onchange = () => { state.koseki[s.dataset.k] = Object.assign(state.koseki[s.dataset.k] || {}, { status: s.value }); save(); renderKoseki(); });
+    $$('.km').forEach(s => s.onchange = () => { state.koseki[s.dataset.k] = Object.assign(state.koseki[s.dataset.k] || {}, { memo: s.value }); save(); });
+  }
+  function birthEvFrom(id) { return birthEv(id)?.date || ''; }
+
+  // ===== 時期別ルール =====
+  function renderRules() {
+    const rows = [
+      ['明治31.7.16〜昭和22.5.2', '明治民法', '戸主の死亡：家督相続（単独。第一種法定家督相続人は970条の順序：親等→男→嫡出→嫡出・庶子は私生子に先んずる→年長）／家族の死亡：遺産相続 直系卑属→配偶者→直系尊属→戸主（994条・996条）', '直系卑属がいないとき単独（996条）', '2分の1（庶子・私生子。1004条）', '（兄弟姉妹は遺産相続人でない）', '遺産相続：直系卑属が代襲（995条・1005条）／家督相続：974条', '放棄分は他の相続人の相続分に応じて帰属（1039条2項）。法定家督相続人は放棄不可（1020条）'],
+      ['昭和22.5.3〜昭和22.12.31', '応急措置法', '直系卑属→直系尊属→兄弟姉妹、配偶者は常に（8条）', '1/3・1/2・2/3', '2分の1（7条2項→明治民法1004条）', '区別なし', '直系卑属のみ（兄弟姉妹の代襲なし：最判昭43.11.22）', '他の相続人の相続分に応じて帰属（7条2項→明治民法1039条2項）'],
+      ['昭和23.1.1〜昭和37.6.30', '昭和22年改正民法', '同上', '1/3・1/2・2/3', '2分の1', '2分の1', '子・兄弟姉妹とも直系卑属が代襲（再代襲あり）', '放棄分は他の相続人の相続分に応じて帰属（旧939条2項・最判昭42.5.30）'],
+      ['昭和37.7.1〜昭和55.12.31', '昭和37年改正民法', '子→直系尊属→兄弟姉妹、配偶者は常に', '1/3・1/2・2/3', '2分の1', '2分の1', '子：代襲・再代襲（被相続人の直系卑属に限る）／兄弟姉妹：再代襲あり', '初めから相続人とならなかったものとみなす（939条）'],
+      ['昭和56.1.1〜平成25.9.4', '昭和55年改正民法', '同上', '1/2・2/3・3/4', '2分の1（平成13.7.1以後開始分は最大決平25.9.4により同等として扱われ得る）', '2分の1', '兄弟姉妹の代襲は子（甥姪）まで', '同上'],
+      ['平成25.9.5〜', '平成25年改正後（現行）', '同上', '1/2・2/3・3/4', '同等', '2分の1', '同上', '同上'],
+    ];
+    $('#rulesBody').innerHTML = `<table class="tbl rules"><thead><tr><th>相続開始日</th><th>適用法令</th><th>相続人</th><th>配偶者の相続分<br><small>（卑属・尊属・兄弟姉妹と共同）</small></th><th>嫡出でない子</th><th>半血兄弟姉妹</th><th>代襲相続</th><th>相続放棄</th></tr></thead><tbody>${rows.map(r => `<tr>${r.map((c, i) => `<td${i === 0 ? ' class="nowrap"' : ''}>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>
+      <h4>根拠（一次資料）</h4><ul class="src">
+      ${['P1', 'P1K', 'P2', 'P3', 'P4', 'P5', 'P6', 'P5X'].map(k => `<li>${esc(E.BASIS[k])}</li>`).join('')}
+      <li>同時死亡の推定（32条の2）、代襲（887条2項・3項）、配偶者（890条）、相続分（900条・901条）、放棄（939条）、特別養子（817条の9）、縁組・離縁（727条・729条・809条）は現行民法の条文による。</li>
+      <li>戸籍の廃棄：除籍簿の保存期間150年（戸籍法施行規則5条4項）。除籍等が滅失等している場合の相続登記（平成28年3月11日法務省民二第219号通達）。</li></ul>
+      <p class="muted">条文の出典：現行法は e-Gov 法令検索（Lawzilla 経由で確認）。改正法・附則は衆議院「制定法律」掲載の公布時本文（昭和22年法律第222号、昭和37年法律第40号、昭和55年法律第51号）、平成25年法律第94号は法務省掲載の法律本文。応急措置法は同法本文（昭和22年法律第74号）。明治民法（明治31年法律第9号）は名古屋大学「日本研究のための歴史情報 法令データベース」掲載の公布時本文（原本は国立公文書館所蔵の御署名原本）。判例は裁判所ウェブサイト掲載の裁判要旨・本文。</p>`;
+  }
+
+  // ===== データ =====
+  function sample() {
+    const s = emptyState();
+    const add = (name, sex, o = {}) => { const id = uid('p'); s.persons.push(Object.assign({ id, name, sex, zokugara: '', honseki: '', address: '', toukiAddress: '', honsekiHist: '', note: '' }, o)); return id; };
+    const ev = (type, date, o) => s.events.push(Object.assign({ id: uid('e'), type, date }, o));
+    const taro = add('甲野太郎', 'M', { honseki: '大阪府大阪市北区西天満二丁目1番', address: '大阪府大阪市北区西天満二丁目1番10号', honsekiHist: '大阪府大阪市北区西天満二丁目1番 筆頭者 甲野太郎（除籍）\n大阪府大阪市北区西天満二丁目1番 筆頭者 甲野太郎（改製原戸籍）\n兵庫県神戸市中央区○○町3番 筆頭者 甲野一（除籍）' });
+    const hana = add('甲野花子', 'F', { address: '大阪府大阪市北区西天満二丁目1番10号', honseki: '大阪府大阪市北区西天満二丁目1番' });
+    const ichi = add('甲野一郎', 'M', { zokugara: '長男', address: '大阪府豊中市○○町1番1号' });
+    const yoshi = add('甲野良子', 'F');
+    const ita = add('甲野一太', 'M', { address: '大阪府豊中市○○町1番1号', honseki: '大阪府豊中市○○町1番' });
+    const misa = add('甲野美咲', 'F', { address: '東京都千代田区○○一丁目2番3号', honseki: '大阪府豊中市○○町1番' });
+    const haru = add('乙山春子', 'F', { zokugara: '長女', address: '京都府京都市左京区○○町5番地', honseki: '京都府京都市左京区○○町5番地' });
+    const ume = add('丙川梅子', 'F');
+    const jiro = add('丙川次郎', 'M', { zokugara: '男', address: '奈良県奈良市○○町2番地', honseki: '奈良県奈良市○○町2番地' });
+    const sabu = add('甲野三郎', 'M', { zokugara: '養子', address: '大阪府大阪市北区西天満二丁目1番10号', honseki: '大阪府大阪市北区西天満二丁目1番' });
+    ev('birth', '1930-03-01', { child: taro, legit: 'auto' }); ev('birth', '1933-04-02', { child: hana, legit: 'auto' });
+    ev('marriage', '1955-04-01', { a: taro, b: hana });
+    ev('birth', '1956-06-01', { child: ichi, father: taro, mother: hana, legit: 'auto' });
+    ev('birth', '1959-08-15', { child: haru, father: taro, mother: hana, legit: 'auto' });
+    ev('birth', '1940-02-01', { child: ume, legit: 'auto' });
+    ev('birth', '1965-05-05', { child: jiro, father: taro, mother: ume, legit: 'auto' });
+    ev('ninchi', '1965-06-01', { child: jiro, parent: taro });
+    ev('birth', '1970-01-20', { child: sabu, legit: 'auto' });
+    ev('adoption', '1990-03-01', { child: sabu, parents: [taro, hana], special: false });
+    ev('birth', '1958-01-10', { child: yoshi, legit: 'auto' });
+    ev('marriage', '1983-10-10', { a: ichi, b: yoshi });
+    ev('birth', '1985-02-02', { child: ita, father: ichi, mother: yoshi, legit: 'auto' });
+    ev('birth', '1987-07-07', { child: misa, father: ichi, mother: yoshi, legit: 'auto' });
+    ev('death', '1993-08-01', { person: ichi });
+    ev('death', '1998-05-20', { person: taro });
+    ev('houki', '1998-07-01', { person: haru, decedent: taro });
+    ev('death', '2021-02-10', { person: hana });
+    const hikari = add('社会福祉法人ひかり会', '', { third: true, address: '大阪府大阪市中央区○○一丁目1番1号' });
+    s.rootId = taro;
+    s.adjust[taro] = { items: [{ person: hana, share: '9/20', basis: 'heir', memo: '' }, { person: ita, share: '9/100', basis: 'heir', memo: '' }, { person: misa, share: '9/100', basis: 'heir', memo: '' }, { person: jiro, share: '9/100', basis: 'heir', memo: '' }, { person: sabu, share: '9/50', basis: 'heir', memo: '' }, { person: hikari, share: '1/10', basis: 'hokatsu', memo: '平成9年1月10日付け公正証書遺言' }], notes: ['大阪市北区西天満二丁目1番の土地・建物 → 甲野花子（特定財産承継遺言）'] };
+    s.doc = { author: '', created: '' };
+    return s;
+  }
+  function download(name, text, type) {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  }
+
+  // ===== 描画 =====
+  function renderPane() {
+    if (tab === 'input') renderInput();
+    else if (tab === 'result') renderResult();
+    else if (tab === 'adjust') renderAdjust();
+    else if (tab === 'diagram') renderDiagram();
+    else if (tab === 'koseki') renderKoseki();
+    else if (tab === 'rules') renderRules();
+  }
+
+  // ===== イベント =====
+  document.addEventListener('click', ev => {
+    const b = ev.target.closest('button'); if (!b) return;
+    const act = b.dataset.act, id = b.dataset.id;
+    if (b.dataset.tab) { setTab(b.dataset.tab); return; }
+    if (act === 'edit') openPerson(id);
+    else if (act === 'child') openPerson(null, 'child', id);
+    else if (act === 'spouse') openPerson(null, 'spouse', id);
+    else if (act === 'parent') openPerson(null, 'parent', id);
+    else if (act === 'ev') openEvent(null, id);
+    else if (act === 'editEv') openEvent(id);
+    else if (act === 'addShikkaku') openEvent(null, '', 'shikkaku', id);
+    else if (act === 'addHouki') openEvent(null, '', 'houki', id);
+  });
+  $$('#resMode button').forEach(b => b.onclick = () => { state.view.resultMode = b.dataset.mode; save(); renderResult(); });
+  $('#addPerson').onclick = () => openPerson(null);
+  $('#addEvent').onclick = () => openEvent(null);
+  $('#pdlg-ok').onclick = e => { e.preventDefault(); if (savePerson()) { $('#pdlg').close(); renderPane(); } };
+  $('#pdlg-cancel').onclick = e => { e.preventDefault(); $('#pdlg').close(); };
+  $('#pdlg-del').onclick = async e => { e.preventDefault(); $('#pdlg').close(); await deletePerson(pdlg.id); renderPane(); };
+  $('#edlg-ok').onclick = e => { e.preventDefault(); if (saveEvent()) { $('#edlg').close(); renderPane(); } };
+  $('#edlg-cancel').onclick = e => { e.preventDefault(); $('#edlg').close(); };
+  $('#edlg-del').onclick = async e => { e.preventDefault(); $('#edlg').close(); if (await ask('この事象を削除しますか？')) { state.events = state.events.filter(x => x.id !== edlg.id); save(); } renderPane(); };
+  $('#rootSel').onchange = () => { state.rootId = $('#rootSel').value || null; save(); renderPane(); };
+  $('#baseDate').onchange = () => { const r = parseDate($('#baseDate').value); state.opts.baseDate = r || ''; save(); renderPane(); };
+  $('#ill2001').onchange = () => { state.opts.illegit2001 = $('#ill2001').value; save(); };
+  ['#dg-share', '#dg-addr', '#dg-honseki', '#dg-frame'].forEach(s => $(s).onchange = () => {
+    state.diagram = { share: $('#dg-share').value, addr: $('#dg-addr').checked, honseki: $('#dg-honseki').checked, frame: $('#dg-frame').checked }; save(); renderDiagram();
+  });
+  $('#dg-author').onchange = () => { state.doc.author = $('#dg-author').value; save(); renderDiagram(); };
+  $('#dg-created').onchange = () => { state.doc.created = $('#dg-created').value; save(); renderDiagram(); };
+  function doPrint() { try { window.print(); } catch (e) { notify('印刷できません'); } }
+  $('#dg-print').onclick = doPrint;
+  $('#dg-svg').onclick = () => { const svg = $('#diagramBox svg'); if (svg) download(`相続関係説明図_${nm(state.rootId)}.svg`, svg.outerHTML, 'image/svg+xml'); };
+  $('#kosekiPrint').onclick = doPrint;
+  function anonymized() {
+    const s2 = JSON.parse(JSON.stringify(state));
+    const map = new Map();
+    s2.persons.forEach((p, i) => { map.set(p.id, '人物' + (i + 1)); p.name = '人物' + (i + 1); ['honseki', 'address', 'toukiAddress', 'honsekiHist', 'note'].forEach(k => { if (p[k]) p[k] = ''; }); });
+    Object.values(s2.koseki || {}).forEach(k => { if (k.memo) k.memo = ''; });
+    Object.values(s2.adjust || {}).forEach(a => { (a.items || []).forEach(x => { x.memo = ''; }); a.notes = (a.notes || []).map(() => '（注記）'); });
+    s2.doc = { author: '', created: '' };
+    return s2;
+  }
+  const saveJson = () => download(`相続関係_${nm(state.rootId)}_${today()}.json`, JSON.stringify(state, null, 2), 'application/json');
+  const saveAnon = () => download(`相続関係_匿名_${today()}.json`, JSON.stringify(anonymized(), null, 2), 'application/json');
+  function loadText(t) { try { const s2 = JSON.parse(t); if (!Array.isArray(s2.persons)) throw new Error('形式が違います'); state = Object.assign(emptyState(), s2); state.adjust = state.adjust || {}; state.view = Object.assign({ resultMode: 'legal', adjDec: '' }, state.view || {}); setTab('input'); notify('読み込みました'); } catch (e) { notify('読み込めません：' + e.message); } }
+  $('#hdrSave').onclick = saveJson; $('#hdrAnon').onclick = saveAnon; $('#exportAnon').onclick = saveAnon;
+  $('#hdrLoad').onclick = () => $('#hdrFile').click();
+  $('#hdrFile').onchange = ev => { const f = ev.target.files[0]; if (f) f.text().then(loadText); ev.target.value = ''; };
+  $('#hdrSample').onclick = () => $('#loadSample').click();
+  $('#hdrClear').onclick = () => $('#clearAll').click();
+  // 誤りの報告：Issue のフォームの「対象」欄に、時期・順位・人数を入れて開く（氏名等は入れない）
+  function updateReportLink() {
+    const a = $('#reportLink'); if (!a) return;
+    const base = a.getAttribute('href').split('&')[0];
+    const res = compute(state.view.resultMode || 'legal');
+    let target = '';
+    if (res && !res.error) target = res.estates.map((e, i) => `第${i + 1}次：相続開始 ${e.T.date}（${e.period.name}）・${orderLabel(e.order)}・取得者${e.heirs.length}人`).join('\n') + `\n表示：${state.view.resultMode === 'concrete' ? '具体的事情を反映' : '法定相続分'}`;
+    a.setAttribute('href', base + '&target=' + encodeURIComponent(target));
+  }
+  $('#exportJson').onclick = saveJson;
+  $('#importJson').onchange = ev => { const f = ev.target.files[0]; if (f) f.text().then(loadText); ev.target.value = ''; };
+  $('#loadSample').onclick = async () => { if (state.persons.length && !(await ask('現在のデータを消去してサンプルを読み込みますか？'))) return; state = sample(); save(); setTab('input'); };
+  $('#clearAll').onclick = async () => { if (!(await ask('すべてのデータを消去しますか？'))) return; state = emptyState(); save(); setTab('input'); };
+  $('#copyJson').onclick = () => { navigator.clipboard.writeText(JSON.stringify(state, null, 2)).then(() => notify('JSONをコピーしました'), () => notify('コピーできませんでした')); };
+  $('#pasteJsonBtn').onclick = () => loadText($('#pasteJson').value);
+
+  // 初めはサンプルを表示する（「すべて消す」で空にして入力を始める）
+  state = sample();
+  setTab('input');
+})();

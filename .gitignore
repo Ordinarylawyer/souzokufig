@@ -1,0 +1,6 @@
+# 手元だけで使う資料と、実在の事件のデータは入れない
+reference/
+tests/local/
+*.pdf
+node_modules/
+.DS_Store

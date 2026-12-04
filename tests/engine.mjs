@@ -1,0 +1,150 @@
+// 計算エンジンのテスト：時期別の相続人・法定相続分、代襲・数次相続・家督相続、具体的事情（入力値）
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const E = require('../site/js/engine/souzoku.js');
+let n = 0, fail = 0;
+function mk() {
+  const st = { persons: [], events: [] }; let id = 0;
+  const P = (name, birth, opts = {}) => { const pid = name; st.persons.push({ id: pid, name }); if (birth !== null) st.events.push({ id: 'e' + (++id), type: 'birth', child: pid, date: birth, father: opts.f, mother: opts.m, legit: opts.legit || 'auto', fetal: opts.fetal }); return pid; };
+  const ev = (type, date, o) => st.events.push(Object.assign({ id: 'e' + (++id), type, date }, o));
+  return { st, P, ev, die: (p, d, o = {}) => ev('death', d, Object.assign({ person: p }, o)), marry: (a, b, d) => ev('marriage', d, { a, b }), divorce: (a, b, d) => ev('divorce', d, { a, b }), adopt: (c, ps, d, sp) => ev('adoption', d, { child: c, parents: ps, special: !!sp }), rien: (c, ps, d) => ev('rien', d, { child: c, parents: ps }), houki: (p, dec, d) => ev('houki', d, { person: p, decedent: dec }), ninchi: (c, p, d) => ev('ninchi', d, { child: c, parent: p }) };
+}
+function check(label, est, expect) {
+  n++;
+  const got = Object.fromEntries(est.heirs.map(h => [h.id, h.share.toString()]));
+  const ok = JSON.stringify(Object.keys(got).sort().map(k => [k, got[k]])) === JSON.stringify(Object.keys(expect).sort().map(k => [k, expect[k]]));
+  if (!ok) { fail++; console.log('  NG  ', label, 'got', got, 'expect', expect, est.warnings, est.notes); } else console.log('  ok  ', label);
+}
+function checkFinal(label, res, expect) {
+  n++;
+  const got = Object.fromEntries(res.final.map(f => [f.id, f.share.toString()]));
+  const ok = JSON.stringify(Object.keys(got).sort().map(k => [k, got[k]])) === JSON.stringify(Object.keys(expect).sort().map(k => [k, expect[k]]));
+  if (!ok) { fail++; console.log('  NG  ', label, 'got', got, 'expect', expect); } else console.log('  ok  ', label);
+}
+
+// 1 現行：配偶者＋子2（一方非嫡出）
+{ const t = mk(); const D = t.P('D', '1930-01-01'); const W = t.P('W', '1932-01-01'); t.marry(D, W, '1955-01-01');
+  const A = t.P('A', '1956-01-01', { f: D, m: W }); const X = t.P('X', '1940-01-01'); const B = t.P('B', '1960-01-01', { f: D, m: X }); t.ninchi(B, D, '1960-02-01');
+  t.die(D, '2020-01-01');
+  check('現行 配偶者+嫡出子+非嫡出子', E.computeEstate(t.st, D), { W: '1/2', A: '1/4', B: '1/4' });
+  t.st.events.find(e => e.type === 'death').date = '2005-01-01';
+  check('平成17年 違憲決定の趣旨（同等）', E.computeEstate(t.st, D), { W: '1/2', A: '1/4', B: '1/4' });
+  check('平成17年 確定済（1/2）', E.computeEstate(t.st, D, { illegit2001: 'half' }), { W: '1/2', A: '1/3', B: '1/6' });
+  t.st.events.find(e => e.type === 'death').date = '1990-01-01';
+  check('昭和55年法 非嫡出1/2', E.computeEstate(t.st, D), { W: '1/2', A: '1/3', B: '1/6' });
+  t.st.events.find(e => e.type === 'death').date = '1970-01-01';
+  check('昭和37年法 配偶者1/3', E.computeEstate(t.st, D), { W: '1/3', A: '4/9', B: '2/9' });
+}
+// 2 代襲・再代襲
+{ const t = mk(); const D = t.P('D', '1930-01-01'); const A = t.P('A', '1955-01-01', { f: D }); const B = t.P('B', '1957-01-01', { f: D });
+  const a1 = t.P('a1', '1980-01-01', { f: A }); const a2 = t.P('a2', '1982-01-01', { f: A }); const a2x = t.P('a2x', '2005-01-01', { f: a2 });
+  t.die(A, '2000-01-01'); t.die(a2, '2010-01-01'); t.die(D, '2020-01-01');
+  check('代襲・再代襲', E.computeEstate(t.st, D), { B: '1/2', a1: '1/4', a2x: '1/4' });
+}
+// 3 兄弟姉妹（半血・代襲）現行 vs 昭和50年（再代襲）
+{ const t = mk(); const F = t.P('F', '1900-01-01'); const M = t.P('M', '1902-01-01'); const M2 = t.P('M2', '1905-01-01');
+  t.marry(F, M, '1925-01-01'); const D = t.P('D', '1930-01-01', { f: F, m: M }); const S1 = t.P('S1', '1932-01-01', { f: F, m: M });
+  t.divorce(F, M, '1935-01-01'); t.marry(F, M2, '1936-01-01'); const H = t.P('H', '1937-01-01', { f: F, m: M2 });
+  const n1 = t.P('n1', '1955-01-01', { f: S1 }); const gn = t.P('gn', '1975-01-01', { f: n1 });
+  t.die(F, '1960-01-01'); t.die(M, '1965-01-01'); t.die(M2, '1966-01-01');
+  t.die(S1, '1968-01-01'); t.die(n1, '1972-01-01');
+  const W = t.P('W', '1931-01-01'); t.marry(D, W, '1955-01-01');
+  t.die(D, '2020-01-01');
+  check('現行 配偶者+兄弟（甥代襲・再代襲なし）', E.computeEstate(t.st, D), { W: '3/4', H: '1/4' });
+  t.st.events.find(e => e.type === 'death' && e.person === 'D').date = '1978-01-01';
+  check('昭和37年法 兄弟の再代襲あり・半血1/2', E.computeEstate(t.st, D), { W: '2/3', gn: '2/9', H: '1/9' });
+}
+{ const t = mk(); const F = t.P('F', '1880-01-01'); const M = t.P('M', '1882-01-01'); t.marry(F, M, '1900-01-01');
+  const D = t.P('D', '1905-01-01', { f: F, m: M }); const S1 = t.P('S1', '1907-01-01', { f: F, m: M }); const S2 = t.P('S2', '1909-01-01', { f: F, m: M }); const n0 = t.P('n0', '1930-01-01', { f: S1 });
+  const W = t.P('W', '1906-01-01'); t.marry(D, W, '1930-01-01');
+  t.die(F, '1940-01-01'); t.die(M, '1941-01-01'); t.die(S1, '1946-01-01'); t.die(D, '1947-08-01');
+  check('応急措置法 兄弟の代襲なし', E.computeEstate(t.st, D), { W: '2/3', S2: '1/3' });
+  t.st.events.find(e => e.type === 'death' && e.person === 'D').date = '1950-08-01';
+  check('昭和22年法 兄弟の代襲あり', E.computeEstate(t.st, D), { W: '2/3', S2: '1/6', n0: '1/6' });
+}
+// 4 放棄 昭和37年前後（最判昭42.5.30）
+{ const t = mk(); const D = t.P('D', '1900-01-01'); const W = t.P('W', '1905-01-01'); t.marry(D, W, '1925-01-01');
+  const A = t.P('A', '1926-01-01', { f: D, m: W }); const B = t.P('B', '1928-01-01', { f: D, m: W }); const P = t.P('P', '1870-01-01');
+  t.ev('birth', '1900-01-01', {}); // dummy
+  t.st.events.find(e => e.child === 'D').mother = 'P';
+  t.die(D, '1955-01-01'); t.houki(A, D, '1955-03-01');
+  check('昭和22年法 子1人放棄→配偶者と他の子に按分', E.computeEstate(t.st, D), { W: '1/2', B: '1/2' });
+  t.houki(B, D, '1955-03-01');
+  check('昭和22年法 子全員放棄→配偶者単独', E.computeEstate(t.st, D), { W: '1' });
+  t.st.events.find(e => e.type === 'death' && e.person === 'D').date = '1965-01-01';
+  check('昭和37年法 子全員放棄→配偶者と直系尊属', E.computeEstate(t.st, D), { W: '1/2', P: '1/2' });
+}
+// 5 数次相続
+{ const t = mk(); const D = t.P('D', '1940-01-01'); const W = t.P('W', '1942-01-01'); t.marry(D, W, '1965-01-01');
+  const A = t.P('A', '1966-01-01', { f: D, m: W }); const B = t.P('B', '1968-01-01', { f: D, m: W });
+  const Aw = t.P('Aw', '1968-01-01'); t.marry(A, Aw, '1995-01-01'); const ac = t.P('ac', '1996-01-01', { f: A, m: Aw });
+  t.die(D, '2015-01-01'); t.die(A, '2018-01-01');
+  const r = E.computeAll(t.st, D);
+  checkFinal('数次相続', r, { W: '1/2', B: '1/4', Aw: '1/8', ac: '1/8' });
+}
+// 6 養子：縁組前の子は代襲しない（昭和37年以降）、離縁、特別養子
+{ const t = mk(); const D = t.P('D', '1930-01-01'); const A = t.P('A', '1950-01-01'); const a0 = t.P('a0', '1972-01-01', { f: A });
+  t.adopt(A, [D], '1975-01-01'); const a1 = t.P('a1', '1978-01-01', { f: A }); const C = t.P('C', '1955-01-01', { f: D });
+  t.die(A, '2000-01-01'); t.die(D, '2020-01-01');
+  check('養子の縁組前の子は代襲しない', E.computeEstate(t.st, D), { C: '1/2', a1: '1/2' });
+  t.rien(A, [D], '1990-01-01');
+  check('離縁後は相続人でない', E.computeEstate(t.st, D), { C: '1' });
+  t.adopt(A, [D], '1995-01-01');
+  check('再縁組（出戻り）：前縁組中の子は再縁組前の子なので代襲しない', E.computeEstate(t.st, D), { C: '1' });
+}
+{ const t = mk(); const BF = t.P('BF', '1950-01-01'); const K = t.P('K', '1990-01-01', { f: BF, legit: 'L' }); const AP = t.P('AP', '1960-01-01');
+  t.adopt(K, [AP], '1993-01-01', true); t.die(BF, '2020-01-01');
+  check('特別養子→実父の相続人でない', E.computeEstate(t.st, BF), {});
+}
+// 7 再婚（同一人との出戻り婚）
+{ const t = mk(); const D = t.P('D', '1950-01-01'); const W = t.P('W', '1952-01-01');
+  t.marry(D, W, '1975-01-01'); t.divorce(D, W, '1985-01-01'); t.marry(D, W, '1995-01-01'); const M = t.P('M', '1920-01-01'); t.st.events.find(e => e.child === 'D').mother = 'M';
+  t.die(D, '2020-01-01');
+  check('同一人と再婚→配偶者', E.computeEstate(t.st, D), { W: '2/3', M: '1/3' });
+}
+// 8 孫養子（二重資格）
+{ const t = mk(); const D = t.P('D', '1930-01-01'); const A = t.P('A', '1955-01-01', { f: D }); const B = t.P('B', '1957-01-01', { f: D }); const g = t.P('g', '1980-01-01', { f: A });
+  t.adopt(g, [D], '1990-01-01'); t.die(A, '2000-01-01'); t.die(D, '2020-01-01');
+  check('孫養子（子＋代襲）', E.computeEstate(t.st, D), { B: '1/3', g: '2/3' });
+}
+// 9 同時死亡（現行は代襲）
+{ const t = mk(); const D = t.P('D', '1930-01-01'); const A = t.P('A', '1955-01-01', { f: D }); const a = t.P('a', '1980-01-01', { f: A });
+  t.die(A, '2020-01-01'); t.die(D, '2020-01-01');
+  check('同時死亡→代襲', E.computeEstate(t.st, D), { a: '1' });
+}
+// 10 旧民法 遺産相続
+{ const t = mk(); const D = t.P('D', '1880-01-01'); const W = t.P('W', '1885-01-01'); t.marry(D, W, '1905-01-01'); const A = t.P('A', '1906-01-01', { f: D, m: W }); const B = t.P('B', '1910-01-01', { m: 'X' }); t.ninchi(B, D, '1911-01-01');
+  t.die(D, '1940-01-01');
+  check('旧民法 遺産相続（庶子1/2、配偶者は相続人でない）', E.computeEstate(t.st, D), { A: '2/3', B: '1/3' });
+}
+// 11 数次相続：同一人が複数の遺産から承継し、その後死亡
+{ const t = mk(); const D = t.P('D', '1930-01-01'); const W = t.P('W', '1932-01-01'); t.marry(D, W, '1955-01-01');
+  const A = t.P('A', '1956-01-01', { f: D, m: W }); const B = t.P('B', '1958-01-01', { f: D, m: W }); const a = t.P('a', '1985-01-01', { f: A });
+  t.die(D, '2000-01-01'); t.die(W, '2010-01-01'); t.die(A, '2020-01-01');
+  checkFinal('数次相続の重畳', E.computeAll(t.st, D), { B: '1/2', a: '1/2' });
+}
+// 12 家督相続（970条・974条）
+{ const t = mk(); const D = t.P('D', '1870-01-01'); t.st.persons.find(p=>p.id==='D').sex='M'; const W = t.P('W', '1875-01-01'); t.marry(D, W, '1895-01-01');
+  const sx = (id, s) => { t.st.persons.find(p => p.id === id).sex = s; };
+  const G = t.P('G', '1896-01-01', { f: D, m: W }); sx('G', 'F');
+  const X = t.P('X', '1880-01-01'); const Sho = t.P('Sho', '1897-01-01', { f: D, m: X }); sx('Sho', 'M'); t.ninchi(Sho, D, '1897-02-01');
+  const Son = t.P('Son', '1899-01-01', { f: D, m: W }); sx('Son', 'M');
+  t.die(D, '1940-01-01', { koshu: true });
+  check('家督：嫡出の男子', E.computeEstate(t.st, D), { Son: '1' });
+  t.die(Son, '1930-01-01');
+  const gd = t.P('gd', '1925-01-01', { f: Son }); sx('gd', 'F');
+  check('家督：974条代襲（嫡出男子の子）', E.computeEstate(t.st, D), { gd: '1' });
+  t.st.events = t.st.events.filter(e => e.child !== 'gd');
+  check('家督：男の庶子が嫡出の女子に先んずる', E.computeEstate(t.st, D), { Sho: '1' });
+}
+// 13 具体的事情
+{ const t = mk(); const D = t.P('D', '1940-01-01'); const W = t.P('W', '1942-01-01'); t.marry(D, W, '1965-01-01');
+  const A = t.P('A', '1966-01-01', { f: D, m: W }); const B = t.P('B', '1968-01-01', { f: D, m: W }); const X = t.P('X', null);
+  t.die(D, '2024-01-01');
+  const run = adj => { t.st.adjust = { D: adj }; return E.computeAll(t.st, D, { concrete: true, today: '2026-12-04' }); };
+  checkFinal('入力なし→法定相続分', run({}), { W: '1/2', A: '1/4', B: '1/4' });
+  checkFinal('入力値を所与（包括遺贈・第三者）', run({ items: [{ person: 'W', share: '3/8' }, { person: 'A', share: '3/16' }, { person: 'B', share: '3/16' }, { person: 'X', share: '1/4', basis: 'hokatsu' }] }), { W: '3/8', A: '3/16', B: '3/16', X: '1/4' });
+  checkFinal('遺産分割協議（W全部）', run({ items: [{ person: 'W', share: '全部', basis: 'kyogi' }] }), { W: '1' });
+}
+console.log(`engine: ${n - fail} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

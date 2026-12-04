@@ -1,0 +1,24 @@
+name: 改善の提案
+description: 対応する場面の追加、説明図・戸籍の一覧・画面・印刷の改善などを提案する
+title: "[提案] "
+labels: ["機能追加"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        実在の人の氏名・本籍・住所など、個別の事件を特定できる情報は書かないでください。
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 提案の内容
+    validations:
+      required: true
+  - type: textarea
+    id: reason
+    attributes:
+      label: 理由・使う場面
+  - type: textarea
+    id: source
+    attributes:
+      label: 根拠（判定・相続分の規則にかかわるとき）
+      description: 条文（当時のもの）・判例・先例・文献（頁）などと、確認した日

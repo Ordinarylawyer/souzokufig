@@ -1,0 +1,33 @@
+name: 計算の誤りの報告
+description: 相続人の判定・法定相続分・説明図・戸籍の一覧などの誤りを報告する
+title: "[報告] "
+labels: ["報告"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        アプリの「この計算の誤りを報告」から開くと、対象（相続開始日・適用法令・順位・人数）が入った状態になります。
+        実在の人の氏名・本籍・住所など、個別の事件を特定できる情報は書かないでください。入力を添えるときは、アプリの「名前等を消した JSON を保存」で保存したファイルを、中身を確かめてから添付してください。
+  - type: textarea
+    id: target
+    attributes:
+      label: 対象
+      description: 相続開始日・適用法令・順位・取得者の人数（アプリから開くと自動で入ります）
+    validations:
+      required: true
+  - type: textarea
+    id: detail
+    attributes:
+      label: 誤りの内容と、正しいと考える結果
+      description: 誰の相続分・判定・図の記載がどう違うか。正しいと考える相続人・相続分や筋道があれば書いてください
+    validations:
+      required: true
+  - type: textarea
+    id: source
+    attributes:
+      label: 根拠
+      description: 条文（当時のもの）・判例・先例・文献（頁）などと、確認した日
+  - type: input
+    id: note
+    attributes:
+      label: 補足（任意）
