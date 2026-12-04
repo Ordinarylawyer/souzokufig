@@ -427,7 +427,23 @@
     const attachedTo = new Map(); const spousesOf = new Map();
     const couples = [];
     order.forEach(a => F.partnersEver(a).forEach(b => { if (R.has(b) && a < b) couples.push([a, b]); }));
-    const score = x => (x === rootId ? 1000 : 0) + (parentsInR(x).length ? 500 : 0) + F.partnersEver(x).filter(q => R.has(q)).length * 20 + (decIds.has(x) ? 10 : 0) - order.indexOf(x) / 1000;
+    // 婚姻していない父母（認知した父と母など）も、共通の子がいれば同じ単位にまとめる（子を2か所に描かないため）
+    const nonMarital = new Set(); const pairKey = (a, b) => a < b ? a + '|' + b : b + '|' + a;
+    const coBirth = new Map();
+    order.forEach(c => {
+      const ps = parentsInR(c).map(x => x.id);
+      for (let i = 0; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) {
+        const a = ps[i], b = ps[j];
+        if (F.partnersEver(a).includes(b)) continue;
+        const k = pairKey(a, b);
+        if (!nonMarital.has(k)) { nonMarital.add(k); couples.push(a < b ? [a, b] : [b, a]); }
+        const bd = F.birthDate(c) || '9999';
+        if (!coBirth.has(k) || bd < coBirth.get(k)) coBirth.set(k, bd);
+      }
+    });
+    const isNonMarital = (a, b) => nonMarital.has(pairKey(a, b));
+    const partnerCount = x => F.partnersEver(x).filter(q => R.has(q)).length + [...nonMarital].filter(k => k.split('|').includes(x)).length;
+    const score = x => (x === rootId ? 1000 : 0) + (parentsInR(x).length ? 500 : 0) + partnerCount(x) * 20 + (decIds.has(x) ? 10 : 0) - order.indexOf(x) / 1000;
     couples.sort((x, y) => Math.max(score(y[0]), score(y[1])) - Math.max(score(x[0]), score(x[1])));
     couples.forEach(([a, b]) => {
       let head = score(a) >= score(b) ? a : b, sp = head === a ? b : a;
@@ -438,11 +454,9 @@
       if (!spousesOf.has(head)) spousesOf.set(head, []);
       spousesOf.get(head).push(sp);
     });
-    spousesOf.forEach((arr, h) => arr.sort((x, y) => {
-      const mx = state.events.find(e => e.type === 'marriage' && ((e.a === h && e.b === x) || (e.b === h && e.a === x)))?.date || '';
-      const my = state.events.find(e => e.type === 'marriage' && ((e.a === h && e.b === y) || (e.b === h && e.a === y)))?.date || '';
-      return mx < my ? -1 : 1;
-    }));
+    // 配偶者の並び：婚姻日順。婚姻していない父母は、共通の子のうち最も早い出生日を基準にする
+    const relDate = (h, x) => isNonMarital(h, x) ? (coBirth.get(pairKey(h, x)) || '9999') : (state.events.find(e => e.type === 'marriage' && ((e.a === h && e.b === x) || (e.b === h && e.a === x)))?.date || '');
+    spousesOf.forEach((arr, h) => arr.sort((x, y) => relDate(h, x) < relDate(h, y) ? -1 : 1));
     // ブロック内容
     function blockLines(id) {
       const p = P(id); const L = [];
@@ -497,15 +511,22 @@
       const x = PADX + depth * COLW, bx0 = x + 14, lx = bx0 + 18;
       const sps = spousesOf.get(head) || [];
       const orderIds = sps.length >= 2 ? [sps[0], head].concat(sps.slice(1)) : [head].concat(sps);
+      // 夫婦（父母）の間の表示：離婚・再婚・婚姻外。表示があるすき間は広げ、上に文字、下に線を通す
+      const pairLabel = id => isNonMarital(head, id) ? '婚姻外' : lastMarital(head, id);
       const blocks = [];
       let cy = y;
-      orderIds.forEach(id => {
+      orderIds.forEach((id, i) => {
         if (id !== head) placed.add(id);
         const L = blockLines(id); const h = blockH(L);
+        if (i > 0) {
+          const prev = orderIds[i - 1];
+          const lab = pairLabel(id === head ? prev : id);
+          cy += lab ? GAP + 14 : GAP;
+        }
         blocks.push({ id, x: bx0, y: cy, h, L });
-        cy += h + GAP;
+        cy += h;
       });
-      const unitH = cy - GAP - y;
+      const unitH = cy - y;
       blocks.forEach(b => nodes.push(b));
       const hb = blocks.find(b => b.id === head);
       const hi = blocks.indexOf(hb);
@@ -515,11 +536,12 @@
         if (b.id === head) return;
         const upper = i < hi ? b : blocks[i - 1], lower = i < hi ? hb : b;
         const y1 = upper.y + upper.h - 2, y2 = lower.y - 2;
-        if (i < hi || i === hi + 1) lines.push({ dbl: true, x1: lx, y1, x2: lx, y2 });
-        else lines.push({ dbl: true, x1: lx - 10, y1: hb.y + hb.h - 2, x2: lx - 10, y2, behind: true }); // 3人目以降：左寄りに引く
-        gapY[b.id] = (y1 + y2) / 2;
-        const dv = lastMarital(head, b.id);
-        if (dv) lines.push({ text: dv, x: lx + 10, y: gapY[b.id] - 4, small: true });
+        const dbl = !isNonMarital(head, b.id); // 婚姻は二重線、婚姻外の父母は一本線
+        if (i < hi || i === hi + 1) lines.push({ dbl, x1: lx, y1, x2: lx, y2 });
+        else lines.push({ dbl, x1: lx - 10, y1: hb.y + hb.h - 2, x2: lx - 10, y2, behind: true }); // 3人目以降：左寄りに引く
+        const dv = pairLabel(b.id);
+        gapY[b.id] = dv ? y2 - 9 : (y1 + y2) / 2;
+        if (dv) lines.push({ text: dv, x: lx + 8, y: y1 + 13, small: true });
       });
       // 子のグループ
       const psOf = c => parentsInR(c).map(q => q.id);
