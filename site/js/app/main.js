@@ -824,10 +824,10 @@
     const heirs = est.heirs.slice();
     const spouses = heirs.filter(h => (h.multi || [h.kind]).includes('spouse'));
     const others = heirs.filter(h => !spouses.includes(h));
-    const lineOf = (h) => {
+    const lineOf = (h, tree) => {
       const L = [];
       L.push({ t: `（${ichiranZoku(h, dec, F, opt.zoku)}）`, cls: 'role' });
-      hidaishuLines(h, F).forEach(t => L.push({ t, cls: 'sub' }));
+      if (!tree) hidaishuLines(h, F).forEach(t => L.push({ t, cls: 'sub' }));
       if (h.kind === 'sibling' && h.full === false) L.push({ t: '（父母の一方のみを同じくする）', cls: 'sub' });
       const p = P(h.id) || {};
       if (opt.addr && p.address) wrap('住所　' + p.address, 18).forEach(t => L.push({ t, cls: 'sub' }));
@@ -859,8 +859,46 @@
     } else {
       const order = est.order;
       const x0 = IPAD, x1 = IPAD + ICOL;
-      const stack = (x, y, list) => list.map(h => { const L = lineOf(h); const n = { x, y, L, w: IBW, h }; nodes.push(n); y += bh(L) + 16; return n; });
+      const stack = (x, y, list) => list.map(h => { const L = lineOf(h, true); const n = { x, y, L, w: IBW, h }; nodes.push(n); y += bh(L) + 16; return n; });
       const firstLineY = n => n.y + 12 - 4;
+      // 相続人の経路（被相続人→被代襲者→代襲者）から、被代襲者を枠として挟んだ木を作る
+      const buildItems = list => {
+        const top = [], topMap = new Map();
+        list.forEach(h => {
+          const path = h.path && h.path.length >= 2 ? h.path : [dec, h.id];
+          let level = top, lvMap = topMap;
+          for (let i = 1; i < path.length; i++) {
+            const id = path[i];
+            if (!lvMap.has(id)) { const it = { id, h: null, kids: [], kmap: new Map() }; lvMap.set(id, it); level.push(it); }
+            const it = lvMap.get(id);
+            if (i === path.length - 1) it.h = h;
+            level = it.kids; lvMap = it.kmap;
+          }
+        });
+        const sortRec = arr => { arr.sort((a, b) => (F.birthDate(a.id) || '9') < (F.birthDate(b.id) || '9') ? -1 : 1); arr.forEach(x => sortRec(x.kids)); };
+        sortRec(top);
+        return top;
+      };
+      const HBW = 215, HCOL = 245; // 被代襲者の枠
+      function placeItem(it, x, y) {
+        let L, w;
+        if (it.h) { L = lineOf(it.h, true); w = IBW; }
+        else { const d = F.death(it.id); L = [{ t: d && d.date ? `被代襲者（${wa(d.date)}死亡）` : '被代襲者', cls: 'sub' }]; w = Math.min(HBW, 8 + [...L[0].t].reduce((v, ch) => v + (ch.charCodeAt(0) < 256 ? 6.2 : 11.5), 0)); }
+        const n = { x, y, L, w, h: it.h }; nodes.push(n);
+        let bottom = y + bh(L);
+        if (it.kids.length) {
+          const cx = x + (it.h ? ICOL : HCOL);
+          let ky = y; const kn = [];
+          it.kids.forEach(k => { const r = placeItem(k, cx, ky); kn.push(r.n); ky = r.bottom + 16; bottom = Math.max(bottom, r.bottom); });
+          const tx = cx - 20, oy = firstLineY(n) + 4;
+          const ys = kn.map(m => firstLineY(m) + 4).concat([oy]);
+          lines.push({ x1: x + (it.h ? IBW : w + 2), y1: oy, x2: tx, y2: oy });
+          lines.push({ x1: tx, y1: Math.min(...ys), x2: tx, y2: Math.max(...ys) });
+          kn.forEach(m => lines.push({ x1: tx, y1: firstLineY(m) + 4, x2: cx, y2: firstLineY(m) + 4 }));
+        }
+        return { n, bottom };
+      }
+      const placeItems = (x, y, items) => { const out = []; items.forEach(it => { const r = placeItem(it, x, y); out.push(r); y = r.bottom + 16; }); return out; };
       const placeCouple = (x, y) => {
         const dl = decLines(); const dn = { x, y, L: dl, w: IBW }; nodes.push(dn);
         let cy = y + bh(dl);
@@ -886,12 +924,11 @@
         maxY = Math.max(c.bottom, ...asc.map(n => n.y + bh(n.L)));
       } else if (order === 3) {
         // 兄弟姉妹：被相続人と兄弟姉妹（甥姪）を出生順に同じ列に並べて左の線で結び、配偶者は被相続人の右に置く
-        const bd = h => F.birthDate((h.path || [])[1] || h.id) || '9';
         const decB = F.birthDate(dec) || '9';
-        const sorted = others.slice().sort((p, q) => bd(p) < bd(q) ? -1 : 1);
-        const before = sorted.filter(h => bd(h) < decB), after = sorted.filter(h => !(bd(h) < decB));
-        let yy = top; const sib = [];
-        stack(x1, yy, before).forEach(n => { sib.push(n); yy = n.y + bh(n.L) + 16; });
+        const items = buildItems(others);
+        const before = items.filter(it => (F.birthDate(it.id) || '9') < decB), after = items.filter(it => !((F.birthDate(it.id) || '9') < decB));
+        let yy = top; const sib = []; let sibBottom = top;
+        placeItems(x1, yy, before).forEach(r => { sib.push(r.n); yy = r.bottom + 16; sibBottom = r.bottom; });
         const dl = decLines(); const dn = { x: x1, y: yy, L: dl, w: IBW }; nodes.push(dn);
         let bottom = yy + bh(dl);
         const x2 = x1 + ICOL;
@@ -902,20 +939,22 @@
           lines.push({ dbl: true, h: true, x1: x1 + IBW - 8, y1: ly, x2: x2, y2: ly });
           sy = n.y + bh(L) + 12; bottom = Math.max(bottom, n.y + bh(L));
         });
-        stack(x1, bottom + 16, after).forEach(n => sib.push(n));
+        placeItems(x1, bottom + 16, after).forEach(r => { sib.push(r.n); sibBottom = Math.max(sibBottom, r.bottom); });
         const tx = x1 - 22;
         const ys = [firstLineY(dn) + 4].concat(sib.map(n => firstLineY(n) + 4));
         lines.push({ x1: tx, y1: Math.min(...ys), x2: tx, y2: Math.max(...ys) });
         ys.forEach(y => lines.push({ x1: tx, y1: y, x2: x1, y2: y }));
-        maxY = Math.max(bottom, ...sib.map(n => n.y + bh(n.L)));
+        maxY = Math.max(bottom, sibBottom);
       } else {
         // 子（代襲者を含む）・家督相続人・配偶者のみ
         const c = placeCouple(x0, top);
         // 被相続人だけの子（前婚の子・婚姻外の子等）を上に、配偶者との子をその下に並べ、線が交差しないようにする
-        const spOf = h => { const first = (h.path || [])[1]; return c.sps.find(s => first && F.parentsEver(first).some(x => x.id === s.h.id)) || null; };
-        const decOnly = others.filter(h => !spOf(h));
-        const bySp = c.sps.map(s => others.filter(h => spOf(h) === s));
-        const ks = stack(x1, top, decOnly.concat(...bySp));
+        const items = buildItems(others);
+        const spOf = it => c.sps.find(s => F.parentsEver(it.id).some(x => x.id === s.h.id)) || null;
+        const decOnly = items.filter(it => !spOf(it));
+        const bySp = c.sps.map(s => items.filter(it => spOf(it) === s));
+        const placed = placeItems(x1, top, decOnly.concat(...bySp));
+        const ks = placed.map(r => r.n);
         const tx = x1 - 22;
         const groups = [];
         if (decOnly.length) groups.push({ ox: x0 + IBW, oy: firstLineY(c.dn) + 4, kids: ks.slice(0, decOnly.length), bx: tx });
@@ -930,9 +969,9 @@
           const ys = g.kids.map(n => firstLineY(n) + 4).concat([g.oy]);
           lines.push({ x1: g.ox, y1: g.oy, x2: bx, y2: g.oy });
           lines.push({ x1: bx, y1: Math.min(...ys), x2: bx, y2: Math.max(...ys) });
-          g.kids.forEach(n => lines.push({ x1: bx, y1: firstLineY(n) + 4, x2: x1, y2: firstLineY(n) + 4, dash: n.h.kind === 'child' && F.parentsEver(n.h.id).some(x => x.id === dec && x.kind === 'adopt') }));
+          g.kids.forEach(n => lines.push({ x1: bx, y1: firstLineY(n) + 4, x2: x1, y2: firstLineY(n) + 4, dash: !!n.h && n.h.kind === 'child' && F.parentsEver(n.h.id).some(x => x.id === dec && x.kind === 'adopt') }));
         });
-        maxY = Math.max(c.bottom, ...ks.map(n => n.y + bh(n.L)));
+        maxY = Math.max(c.bottom, ...placed.map(r => r.bottom));
       }
     }
     const W = Math.max(IPAD * 2 + ICOL + IBW, ...nodes.map(n => n.x + (n.w || 0) + IPAD));
