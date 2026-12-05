@@ -126,3 +126,11 @@ legend{font-size:12px;color:var(--acc);font-weight:700}
 .koseki .kp-btns{margin:4px 0 2px}
 .koseki .kp-btns button{font-size:12px;padding:2px 8px}
 @media print{.koseki .kp-btns,.koseki .kp-del{display:none}.koseki,.kcat-legend{-webkit-print-color-adjust:exact;print-color-adjust:exact}.koseki tr.cat-legal>td{background:#e4eefa}.koseki tr.cat-concrete>td{background:#f8e7c6}}
+
+/* このアプリについて（ページ下部の静的な説明と、一覧サイトへのリンク） */
+.site-about { max-width: 60rem; margin: 32px auto 24px; padding: 16px 20px 4px; border-top: 1px solid rgba(127, 127, 127, 0.35); font-size: 13.5px; line-height: 1.8; }
+.site-about h2 { font-size: 15px; margin: 0 0 6px; }
+.site-about p, .site-about ul { margin: 6px 0; }
+.site-about ul { padding-left: 1.4em; }
+.site-about .site-about-more { margin-top: 10px; font-weight: bold; }
+@media print { .site-about { display: none !important; } }
