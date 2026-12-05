@@ -68,9 +68,19 @@ legend{font-size:12px;color:var(--acc);font-weight:700}
 @media (max-width:600px){.grid2{grid-template-columns:1fr}main{padding:10px}}
 #diagramBox{overflow:auto;background:#fff;border:1px solid var(--line);border-radius:6px;padding:6px}
 #diagramBox svg{display:block;max-width:none}
-.koseki tr.st-got td{background:#f3faf4}
-.koseki tr.st-haiki td{background:#fff8ef}
-.koseki tr.st-na td{color:var(--mut)}
+.koseki tr.cat-legal>td{background:#f1f6fc}
+.koseki tr.cat-concrete>td{background:#fbf3e4}
+.koseki>tbody>tr>td:first-child{border-left:5px solid #c7ccd6}
+.koseki>tbody>tr.st-got>td:first-child{border-left-color:#3a9d5d}
+.koseki>tbody>tr.st-haiki>td:first-child{border-left-color:#d9822b}
+.koseki>tbody>tr.st-na>td:first-child{border-left-style:dashed}
+.koseki tr.st-na>td{color:var(--mut)}
+.koseki tr.kcat-sep>td{font-size:12px;font-weight:700;color:#7a5a17;border-left:5px solid #e0b860!important;padding:5px 8px}
+.kcat-legend{font-size:12.5px;margin:4px 0 8px;line-height:2}
+.kcat-sw,.kcat-tag{display:inline-block;border-radius:4px;padding:0 6px;font-size:11px;font-weight:700;border:1px solid}
+.kcat-sw.cat-legal,.cat-legal .kcat-tag{background:#dce9f8;border-color:#8fb1d9;color:#24507f}
+.kcat-sw.cat-concrete,.cat-concrete .kcat-tag{background:#f6e2bb;border-color:#d9b46a;color:#7a5a17}
+.kcat-tag{margin-right:6px;vertical-align:1px}
 .koseki .km{width:100%;margin-top:4px;font-size:12px}
 .haiki{font-size:11.5px;color:var(--warn);margin-top:4px}
 .summary{font-weight:700}
@@ -105,12 +115,14 @@ legend{font-size:12px;color:var(--acc);font-weight:700}
 @page a3p{size:A3 portrait;margin:10mm}
 .koseki table.kparts{border-collapse:collapse;width:100%;margin:4px 0}
 .koseki table.kparts td{border:0;border-top:1px dashed var(--line);padding:3px 2px;vertical-align:top;background:transparent}
-.koseki table.kparts tr.st-got td{background:#eaf6ec}
-.koseki table.kparts tr.st-haiki td{background:#ffeedd}
+.koseki table.kparts tr td:first-child{border-left:3px solid #c7ccd6;padding-left:5px}
+.koseki table.kparts tr.st-got td:first-child{border-left-color:#3a9d5d}
+.koseki table.kparts tr.st-haiki td:first-child{border-left-color:#d9822b}
+.koseki table.kparts tr.st-haiki td{background:rgba(217,130,43,.10)}
 .koseki table.kparts tr.st-na td{color:var(--mut)}
 .koseki .kparts select,.koseki .kparts input{width:100%;font-size:12px;margin:1px 0}
 .koseki .kp-del{padding:1px 7px}
 .koseki .kp-sum{font-size:12px;font-weight:700}
 .koseki .kp-btns{margin:4px 0 2px}
 .koseki .kp-btns button{font-size:12px;padding:2px 8px}
-@media print{.koseki .kp-btns,.koseki .kp-del{display:none}}
+@media print{.koseki .kp-btns,.koseki .kp-del{display:none}.koseki,.kcat-legend{-webkit-print-color-adjust:exact;print-color-adjust:exact}.koseki tr.cat-legal>td{background:#e4eefa}.koseki tr.cat-concrete>td{background:#f8e7c6}}
