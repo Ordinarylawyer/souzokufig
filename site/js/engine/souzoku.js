@@ -239,15 +239,16 @@
     basis.push(BASIS[pk]);
 
     // 嫡出でない子の扱い
+    // 平成13年7月1日〜平成25年9月4日開始の相続は、確定的となった法律関係の有無が相続ごとに違うので、被相続人ごとの設定による（既定は同等）
     let halfIllegit = pn <= 4 || (pn === 5 && T.date < '2001-07-01');
-    if (pn === 5 && T.date >= '2001-07-01') {
-      basis.push(BASIS.P5X);
-      halfIllegit = opts.illegit2001 === 'half';
+    const illegitWindow = pn === 5 && T.date >= '2001-07-01';
+    if (illegitWindow) {
+      const sel = (opts.illegit2001ByDec || {})[decId] || opts.illegit2001 || 'equal';
+      halfIllegit = sel === 'half';
       out.illegitEqual = !halfIllegit;
-      notes.push(halfIllegit
-        ? '平成13年7月1日〜平成25年9月4日開始の相続：設定により嫡出でない子を2分の1として計算しています（確定的となった法律関係がある場合）。'
-        : '平成13年7月1日〜平成25年9月4日開始の相続：最大決平成25年9月4日の趣旨により嫡出でない子を嫡出子と同等として計算しています（遺産分割等で確定的となった法律関係があるときは2分の1）。');
     }
+    out.illegitWindow = illegitWindow;
+    let illegitSeen = false;
     const halfBlood = pn >= 3;
     const accrueMode = pn <= 3; // 放棄者の相続分は他の相続人に帰属
     const descCheck = pn >= 4;  // 被相続人の直系卑属でない者は代襲しない
@@ -390,7 +391,7 @@
       }
       return normalizeBranches(subs);
     }
-    function wOf(link) { return (halfIllegit && link && link.legit === false) ? Fr.of(1) : Fr.of(2); }
+    function wOf(link) { if (link && link.legit === false) illegitSeen = true; return (halfIllegit && link && link.legit === false) ? Fr.of(1) : Fr.of(2); }
     function normalizeBranches(subs) {
       const tot = sumFr(subs.map(s => s.w));
       const res = [];
@@ -554,6 +555,13 @@
     if (spouse && [...merged.values()].some(m => m.id === spouse.id && m.kind !== 'spouse')) warnings.push('配偶者が兄弟姉妹等の資格も併有しています。資格の重複の扱いは要確認です。');
 
     out.heirs = [...merged.values()].map(h => Object.assign(h, { role: roleLabel(h, F, decId, T, halfBlood) }));
+    out.illegitRelevant = illegitWindow && illegitSeen;
+    if (out.illegitRelevant) {
+      basis.push(BASIS.P5X);
+      notes.push(halfIllegit
+        ? 'この相続（平成13年7月1日〜平成25年9月4日開始）は、設定により嫡出でない子を2分の1として計算しています（遺産分割の審判・協議等により確定的となった法律関係がある場合）。'
+        : 'この相続（平成13年7月1日〜平成25年9月4日開始）は、最大決平成25年9月4日の趣旨により嫡出でない子を嫡出子と同等として計算しています。遺産分割の審判・協議等により確定的となった法律関係があるときは、この相続について「2分の1」を選んでください。');
+    }
     out.heirs.forEach(h => (h.paths || []).forEach(p => p.forEach(x => involved.add(x))));
     if (!out.heirs.length) warnings.push('相続人が見当たりません（' + (pn === 1 ? '明治民法996条1項により戸主が遺産相続人となります。戸主を確認してください。' : '相続人不存在。相続財産清算人の選任等を検討。') + '）');
 

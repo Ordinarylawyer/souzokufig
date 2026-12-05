@@ -146,5 +146,14 @@ function checkFinal(label, res, expect) {
   checkFinal('入力値を所与（包括遺贈・第三者）', run({ items: [{ person: 'W', share: '3/8' }, { person: 'A', share: '3/16' }, { person: 'B', share: '3/16' }, { person: 'X', share: '1/4', basis: 'hokatsu' }] }), { W: '3/8', A: '3/16', B: '3/16', X: '1/4' });
   checkFinal('遺産分割協議（W全部）', run({ items: [{ person: 'W', share: '全部', basis: 'kyogi' }] }), { W: '1' });
 }
+// 14 平成13年7月1日〜平成25年9月4日開始の相続：嫡出でない子の扱いを相続ごとに設定
+{ const t = mk(); const F = t.P('F', '1940-01-01'); const W = t.P('W', '1942-01-01'); t.marry(F, W, '1965-01-01');
+  const A = t.P('A', '1966-01-01', { f: F, m: W }); const X = t.P('X', '1945-01-01'); const B = t.P('B', '1970-01-01', { f: F, m: X }); t.ninchi(B, F, '1970-02-01');
+  const a1 = t.P('a1', '1990-01-01', { f: A, legit: 'L' }); const Y = t.P('Y', '1968-01-01'); const a2 = t.P('a2', '1992-01-01', { f: A, m: Y }); t.ninchi(a2, A, '1992-02-01');
+  t.die(W, '2000-01-01'); t.die(F, '2005-01-01'); t.die(A, '2008-01-01');
+  checkFinal('相続ごとの設定（Fの相続は2分の1・Aの相続は同等）', E.computeAll(t.st, F, { illegit2001ByDec: { F: 'half' } }), { B: '1/3', a1: '1/3', a2: '1/3' });
+  checkFinal('相続ごとの設定（既定はどちらも同等）', E.computeAll(t.st, F, {}), { B: '1/2', a1: '1/4', a2: '1/4' });
+  checkFinal('相続ごとの設定（Aの相続だけ2分の1）', E.computeAll(t.st, F, { illegit2001ByDec: { A: 'half' } }), { B: '1/2', a1: '1/3', a2: '1/6' });
+}
 console.log(`engine: ${n - fail} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
