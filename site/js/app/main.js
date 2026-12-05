@@ -59,7 +59,7 @@
 
   // ===== 状態 =====
   function emptyState() {
-    return { version: 1, persons: [], events: [], rootId: null, opts: { baseDate: '', illegit2001: 'equal', illegitByDec: {} }, koseki: {}, adjust: {}, view: { resultMode: 'legal', adjDec: '' }, doc: { author: '', created: '' }, diagram: { share: 'legal', addr: true, honseki: false, frame: true } };
+    return { version: 1, persons: [], events: [], rootId: null, opts: { baseDate: '', illegit2001: 'equal', illegitByDec: {} }, koseki: {}, adjust: {}, view: { resultMode: 'legal', adjDec: '' }, doc: { author: '', created: '' }, diagram: { share: 'legal', addr: true, honseki: false, frame: true, paper: 'auto', printMode: 'fit' } };
   }
   // 入力はメモリ上にだけ置く（ブラウザの保存領域は使わない）。続きは JSON で保存・読込
   let state = emptyState();
@@ -638,8 +638,57 @@
     extraText.forEach(e => { s += `<text x="${e.x}" y="${e.y}" font-size="${e.b ? 13 : 12}" ${e.b ? 'font-weight="700"' : ''}>${esc(e.t)}</text>`; });
     s += `<text x="${PADX}" y="${maxY - 22}" font-size="11">${esc('作成日　' + (state.doc.created ? wa(parseDate(state.doc.created) || '') || state.doc.created : wa(today())) + (state.doc.author ? '　　作成者　' + state.doc.author : ''))}</text>`;
     s += '</svg>';
+    // 印刷で改ページしてよい位置を決めるため、枠・文字の縦の範囲を残す
+    diagramInfo = { svg: s, W: maxX, H: maxY, boxes: nodes.map(n => [n.y - 2, n.y - 2 + n.h]).concat(refs.map(r => [r.y, r.y + 18]), extraText.map(e => [e.y - 14, e.y + 4]), [[0, 100]]) };
     return s;
   }
+  let diagramInfo = null;
+  // ===== 説明図の印刷 =====
+  // 1ページに収める（縮小。用紙の向きは自動で図に合わせる）か、等倍で複数ページ（枠の途中では切らず、枠と枠の間で改ページ）
+  const PAPERS = { a4l: { w: 277, h: 188, label: 'A4横' }, a4p: { w: 188, h: 275, label: 'A4縦' }, a3l: { w: 400, h: 275, label: 'A3横' }, a3p: { w: 275, h: 400, label: 'A3縦' } };
+  const MM = 25.4 / 96; // 1px（CSS）= 0.2646mm
+  function svgSlice(y0, h, wmm, hmm) {
+    return diagramInfo.svg.replace(/viewBox="[^"]*" width="[^"]*" height="[^"]*"/, `viewBox="0 ${y0} ${diagramInfo.W} ${h}" width="${wmm.toFixed(1)}mm" height="${hmm.toFixed(1)}mm"`);
+  }
+  function buildPrint() {
+    const pr = $('#diagramPrint'); const info = $('#dg-printinfo');
+    if (!diagramInfo) { pr.innerHTML = ''; info.textContent = ''; return; }
+    const { W, H, boxes } = diagramInfo;
+    const wmm = W * MM, hmm = H * MM;
+    const paper = state.diagram.paper || 'auto', mode = state.diagram.printMode || 'fit';
+    let html = '', key, msg;
+    if (mode === 'fit') {
+      const cands = paper === 'auto' ? ['a4l', 'a4p'] : [paper];
+      let best = null;
+      cands.forEach(k => { const sc = Math.min(1, PAPERS[k].w / wmm, PAPERS[k].h / hmm); if (!best || sc > best.sc) best = { k, sc }; });
+      key = best.k;
+      html = `<div class="pgslice">${svgSlice(0, H, wmm * best.sc, hmm * best.sc)}</div>`;
+      msg = `印刷：${PAPERS[key].label}・1ページ（${Math.round(best.sc * 100)}%）`;
+    } else {
+      key = paper === 'auto' ? (wmm <= PAPERS.a4p.w ? 'a4p' : 'a4l') : paper;
+      const sc = Math.min(1, PAPERS[key].w / wmm);
+      const pageH = PAPERS[key].h / (MM * sc);
+      const inside = y => boxes.some(([a, b]) => y > a && y < b);
+      const cuts = [...new Set(boxes.flatMap(([a, b]) => [a - 6, b + 6]))].filter(y => y > 0 && y < H && !inside(y)).sort((a, b) => a - b);
+      const slices = [];
+      let y0 = 0;
+      while (y0 < H - 1) {
+        const limit = y0 + pageH;
+        let end = H;
+        if (limit < H) {
+          const ok = cuts.filter(y => y > y0 + 40 && y <= limit);
+          end = ok.length ? ok[ok.length - 1] : limit; // 枠の間で切れないほど大きい枠は、やむを得ず途中で切る
+        }
+        slices.push([y0, end]); y0 = end;
+      }
+      html = slices.map(([a, b]) => `<div class="pgslice">${svgSlice(a, b - a, wmm * sc, (b - a) * MM * sc)}</div>`).join('');
+      msg = `印刷：${PAPERS[key].label}・${slices.length}ページ（${Math.round(sc * 100)}%）`;
+    }
+    pr.className = 'pg-' + key;
+    pr.innerHTML = html;
+    info.textContent = msg;
+  }
+  window.addEventListener('beforeprint', () => { if (tab === 'diagram') buildPrint(); });
   function lastMarital(a, b) {
     const evs = state.events.filter(e => (e.type === 'marriage' || e.type === 'divorce') && ((e.a === a && e.b === b) || (e.a === b && e.b === a))).sort((x, y) => (x.date || '') < (y.date || '') ? -1 : 1);
     const last = evs[evs.length - 1];
@@ -663,8 +712,10 @@
     const el = $('#diagramBox');
     $('#dg-share').value = state.diagram.share; $('#dg-addr').checked = state.diagram.addr; $('#dg-honseki').checked = state.diagram.honseki; $('#dg-frame').checked = state.diagram.frame;
     $('#dg-author').value = state.doc.author || ''; $('#dg-created').value = state.doc.created || '';
-    if (!res || res.error) { el.innerHTML = '<p class="muted">被相続人を選択してください。</p>'; return; }
+    $('#dg-paper').value = state.diagram.paper || 'auto'; $('#dg-pmode').value = state.diagram.printMode || 'fit';
+    if (!res || res.error) { el.innerHTML = '<p class="muted">被相続人を選択してください。</p>'; diagramInfo = null; buildPrint(); return; }
     el.innerHTML = buildDiagram(res, state.diagram);
+    buildPrint();
   }
 
   // ===== 戸籍一覧 =====
@@ -838,8 +889,8 @@
   $('#edlg-del').onclick = async e => { e.preventDefault(); $('#edlg').close(); if (await ask('この事象を削除しますか？')) { state.events = state.events.filter(x => x.id !== edlg.id); save(); } renderPane(); };
   $('#rootSel').onchange = () => { state.rootId = $('#rootSel').value || null; save(); renderPane(); };
   $('#baseDate').onchange = () => { const r = parseDate($('#baseDate').value); state.opts.baseDate = r || ''; save(); renderPane(); };
-  ['#dg-share', '#dg-addr', '#dg-honseki', '#dg-frame'].forEach(s => $(s).onchange = () => {
-    state.diagram = { share: $('#dg-share').value, addr: $('#dg-addr').checked, honseki: $('#dg-honseki').checked, frame: $('#dg-frame').checked }; save(); renderDiagram();
+  ['#dg-share', '#dg-addr', '#dg-honseki', '#dg-frame', '#dg-paper', '#dg-pmode'].forEach(s => $(s).onchange = () => {
+    state.diagram = { share: $('#dg-share').value, addr: $('#dg-addr').checked, honseki: $('#dg-honseki').checked, frame: $('#dg-frame').checked, paper: $('#dg-paper').value, printMode: $('#dg-pmode').value }; save(); renderDiagram();
   });
   $('#dg-author').onchange = () => { state.doc.author = $('#dg-author').value; save(); renderDiagram(); };
   $('#dg-created').onchange = () => { state.doc.created = $('#dg-created').value; save(); renderDiagram(); };
@@ -902,7 +953,7 @@
       koseki, adjust,
       view: { resultMode: pick(sv.resultMode, ['legal', 'concrete'], 'legal'), adjDec: mid(sv.adjDec) },
       doc: { author: str(doc.author, 100), created: str(doc.created, 40) },
-      diagram: { share: pick(sd.share === 'final' ? 'legal' : sd.share, ['none', 'legal', 'concrete'], 'legal'), addr: sd.addr !== false, honseki: !!sd.honseki, frame: sd.frame !== false },
+      diagram: { share: pick(sd.share === 'final' ? 'legal' : sd.share, ['none', 'legal', 'concrete'], 'legal'), addr: sd.addr !== false, honseki: !!sd.honseki, frame: sd.frame !== false, paper: pick(sd.paper, ['auto', 'a4l', 'a4p', 'a3l', 'a3p'], 'auto'), printMode: pick(sd.printMode, ['fit', 'split'], 'fit') },
     });
   }
   function loadText(t) { try { const s2 = JSON.parse(t); if (!s2 || !Array.isArray(s2.persons)) throw new Error('形式が違います'); state = normalizeState(s2); setTab('input'); notify('読み込みました'); } catch (e) { notify('読み込めません：' + e.message); } }

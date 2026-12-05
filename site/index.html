@@ -85,11 +85,15 @@
       <label class="chk"><input type="checkbox" id="dg-frame"> 枠線</label>
       <label>作成日<input id="dg-created" placeholder="空欄なら今日" size="12"></label>
       <label>作成者<input id="dg-author" size="14"></label>
+      <label>用紙<select id="dg-paper"><option value="auto">自動（A4・向きは図に合わせる）</option><option value="a4l">A4横</option><option value="a4p">A4縦</option><option value="a3l">A3横</option><option value="a3p">A3縦</option></select></label>
+      <label>印刷のしかた<select id="dg-pmode"><option value="fit">1ページに収める（縮小）</option><option value="split">複数ページ（枠の間で改ページ）</option></select></label>
       <button id="dg-print" class="pri">印刷・PDF</button>
       <button id="dg-svg">SVG保存</button>
+      <span id="dg-printinfo" class="hint"></span>
     </div>
   </div>
   <div id="diagramBox"></div>
+  <div id="diagramPrint"></div>
 </section>
 <section class="pane" id="pane-koseki" hidden>
   <div class="panel noprint"><div class="row between"><h2>必要な戸籍等の一覧（確認用）</h2><button id="kosekiPrint">印刷</button></div>
