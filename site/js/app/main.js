@@ -766,7 +766,8 @@
   // ===== 戸籍一覧 =====
   function buildKoseki(res, resC) {
     const F = res.F; const items = []; const seen = new Set();
-    const add = (key, pid, title, purpose, extra) => { if (seen.has(key)) { const it = items.find(i => i.key === key); if (it && purpose && !it.purposes.includes(purpose)) it.purposes.push(purpose); return; } seen.add(key); items.push(Object.assign({ key, pid, title, purposes: purpose ? [purpose] : [] }, extra || {})); };
+    let cat = 'legal'; // legal：法定相続分の確認に必要／concrete：具体的事情を踏まえる場合に追加で必要
+    const add = (key, pid, title, purpose, extra) => { extra = Object.assign({ cat }, extra || {}); if (seen.has(key)) { const it = items.find(i => i.key === key); if (it && purpose && !it.purposes.includes(purpose)) it.purposes.push(purpose); return; } seen.add(key); items.push(Object.assign({ key, pid, title, purposes: purpose ? [purpose] : [] }, extra || {})); };
     res.estates.forEach((est, i) => {
       const X = est.decId, xn = nm(X);
       const tag = i === 0 ? '' : `（第${i + 1}次相続）`;
@@ -796,6 +797,17 @@
         if (est.order === 3) add(`${X}:gp`, X, `${xn}の祖父母（直系尊属）の死亡の記載のある戸籍（除籍）謄本`, `第2順位の相続人がいないことの確認${tag}（祖父母を入力していない場合も要確認）`);
       }
     });
+    res.final.forEach(f => {
+      if (f.noHeir) return;
+      add(`${f.id}:current`, f.id, `${nm(f.id)}の現在の戸籍謄本（又は抄本）`, '相続人であること・相続開始時に生存していたことの確認');
+      add(`${f.id}:jumin`, f.id, `${nm(f.id)}の住民票の写し（又は戸籍の附票）`, '不動産を取得する相続人の住所の証明');
+    });
+    // ここから下は、具体的事情（遺言・遺産分割等）を踏まえる場合に追加で必要になるもの
+    cat = 'concrete';
+    const legalDec = new Set(res.estates.map(e => e.decId));
+    if (resC && !resC.error) resC.estates.forEach(est => {
+      if (!legalDec.has(est.decId) && !est.presumptive) add(`${est.decId}:b2d`, est.decId, `${nm(est.decId)}の出生から死亡までの連続した戸籍（除籍・改製原戸籍）謄本`, `${nm(est.decId)}の相続人の確定（具体的事情を踏まえると${nm(est.decId)}が取得者となるため）`, { b2d: true });
+    });
     if (resC && !resC.error) resC.estates.forEach(est => {
       const c = est.concrete; if (!c) return;
       const X = est.decId, xn = nm(X);
@@ -810,12 +822,7 @@
     });
     const legalFinal = new Set(res.final.map(f => f.id));
     if (resC && !resC.error) resC.final.forEach(f => { if (!legalFinal.has(f.id) && !f.noHeir) add(`${f.id}:jumin`, f.id, `${nm(f.id)}の住民票の写し（法人の場合は登記事項証明書）`, '相続人以外の取得者（受遺者・譲受人等）の住所等の証明'); });
-    res.final.forEach(f => {
-      if (f.noHeir) return;
-      add(`${f.id}:current`, f.id, `${nm(f.id)}の現在の戸籍謄本（又は抄本）`, '相続人であること・相続開始時に生存していたことの確認');
-      add(`${f.id}:jumin`, f.id, `${nm(f.id)}の住民票の写し（又は戸籍の附票）`, '不動産を取得する相続人の住所の証明');
-    });
-    return items;
+    return items.map((it, i) => Object.assign(it, { i })).sort((a, b) => (a.cat === b.cat ? a.i - b.i : a.cat === 'legal' ? -1 : 1));
   }
   const KS = { todo: '未取得', got: '取得済', haiki: '廃棄・滅失（交付不能）', na: '不要' };
   // 連続した戸籍の1通ごとの種類
@@ -846,9 +853,14 @@
     const items = buildKoseki(res, compute('concrete'));
     const cnt = { todo: 0, got: 0, haiki: 0, na: 0 };
     items.forEach(it => { cnt[kosekiStatus(state.koseki[it.key])]++; });
+    const nCat = { legal: 0, concrete: 0 }; items.forEach(it => nCat[it.cat]++);
+    const CAT = { legal: '法定相続分', concrete: '具体的事情' };
     let h = `<p class="summary">全${items.length}件：未取得 ${cnt.todo}／取得済 ${cnt.got}／廃棄・滅失あり ${cnt.haiki}／不要 ${cnt.na}</p>`;
+    h += `<div class="kcat-legend"><span class="kcat-sw cat-legal">${esc(CAT.legal)}</span> 法定相続分（相続人の範囲と割合）の確認に必要なもの ${nCat.legal}件　<span class="kcat-sw cat-concrete">${esc(CAT.concrete)}</span> 具体的事情（遺言・遺産分割・相続分の譲渡等）を踏まえて取得者を確認する場合に追加で必要なもの ${nCat.concrete}件<br><small class="muted">左端の線は取得状況（灰：未取得、緑：取得済、橙：廃棄・滅失あり、点線：不要）</small></div>`;
+    if (!nCat.concrete) h += '<p class="muted"><small>「具体的事情」タブで遺言・遺産分割等を入力すると、追加で必要な書類を色分けして表示します。</small></p>';
     h += `<table class="tbl koseki"><thead><tr><th>書類</th><th>目的</th><th>本籍等</th><th>状況・メモ</th></tr></thead><tbody>`;
-    items.forEach(it => {
+    items.forEach((it, idx) => {
+      if (idx > 0 && it.cat !== items[idx - 1].cat) h += `<tr class="kcat-sep cat-${esc(it.cat)}"><td colspan="4">ここから下は、具体的事情を踏まえる場合に追加で必要なもの</td></tr>`;
       const p = P(it.pid) || {}; const k = state.koseki[it.key] || {};
       const parts = k.parts || [];
       const st = kosekiStatus(k);
@@ -870,9 +882,9 @@
       }
       if (chain) stat += `<div class="kp-btns"><button type="button" class="kp-add" data-k="${esc(it.key)}">＋ 戸籍を1通追加</button>${p.honsekiHist ? ` <button type="button" class="kp-hist" data-k="${esc(it.key)}">本籍の変遷から取り込む</button>` : ''}</div>`
         + (parts.length ? '' : '<small class="muted">一部の除籍・改製原戸籍だけが廃棄・滅失しているときは、1通ずつ入力して状況を付けてください。</small>');
-      h += `<tr class="st-${esc(st)}"><td>${esc(it.title)}${it.court ? '<br><small class="muted">（市区町村ではなく家庭裁判所・判決等）</small>' : ''}${old && st !== 'haiki' ? '<br><small class="hint">古い除籍・改製原戸籍は保存期間の経過により廃棄されている場合があります。</small>' : ''}</td>
+      h += `<tr class="st-${esc(st)} cat-${esc(it.cat)}"><td><span class="kcat-tag">${esc(CAT[it.cat])}</span>${esc(it.title)}${it.court ? '<br><small class="muted">（市区町村ではなく家庭裁判所・判決等）</small>' : ''}${old && st !== 'haiki' ? '<br><small class="hint">古い除籍・改製原戸籍は保存期間の経過により廃棄されている場合があります。</small>' : ''}</td>
         <td><small>${it.purposes.map(esc).join('<br>')}</small></td>
-        <td><small>${p.honseki ? '本籍 ' + esc(p.honseki) : ''}${p.honsekiHist && !parts.length ? '<br>' + esc(p.honsekiHist).replace(/\n/g, '<br>') : ''}</small></td>
+        <td><small>${it.doc ? '' : (p.honseki ? '本籍 ' + esc(p.honseki) : '') + (p.honsekiHist && !parts.length ? '<br>' + esc(p.honsekiHist).replace(/\n/g, '<br>') : '')}</small></td>
         <td>${stat}
           <input class="km" data-k="${esc(it.key)}" value="${esc(k.memo || '')}" placeholder="${esc(parts.length ? 'この書類全体のメモ' : 'メモ（請求先・取得日等）')}">
           ${st === 'haiki' ? `<div class="haiki">${parts.length ? '廃棄・滅失により交付を受けられない除籍・改製原戸籍について、' : ''}市区町村長の「除籍等の謄本を交付することができない」旨の証明書（いわゆる廃棄証明書・告知書）を取得してください。相続登記では、戸籍・残存する除籍等の謄本に加えこの証明書があれば足り、「他に相続人はない」旨の相続人全員の証明書は不要です（平成28年3月11日法務省民二第219号通達。明治5年式戸籍（壬申戸籍）を除く）。</div>` : ''}</td></tr>`;
