@@ -8,6 +8,12 @@ const site = path.join(path.dirname(fileURLToPath(import.meta.url)), '../site');
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL', m); } };
 const html = fs.readFileSync(path.join(site, 'index.html'), 'utf8');
+// 読み込む CSS・JS には中身のハッシュ（?v=）を付ける（古いファイルがキャッシュに残らないように。node tools/stamp.mjs で更新）
+{ const { hashOf } = await import('../tools/stamp.mjs');
+  const refs = [...html.matchAll(/(?:src|href)="((?:css|js)\/[^"?]+\.(?:css|js))(?:\?v=([0-9a-f]*))?"/g)];
+  ok(refs.length >= 3, 'CSS・JS の読み込みがある');
+  refs.forEach(m => ok(m[2] === hashOf(m[1]), `${m[1]} の ?v= が中身のハッシュと一致（node tools/stamp.mjs を実行）`));
+}
 const csp = (html.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/) || [])[1] || '';
 for (const d of ["default-src 'self'", "connect-src 'none'", "form-action 'none'", "script-src 'self'", "object-src 'none'", "base-uri 'none'"]) ok(csp.includes(d), 'CSP に ' + d);
 ok(!/unsafe-(inline|eval)/.test(csp), 'CSP に unsafe-inline／unsafe-eval が無い');

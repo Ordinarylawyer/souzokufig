@@ -824,24 +824,26 @@
     const heirs = est.heirs.slice();
     const spouses = heirs.filter(h => (h.multi || [h.kind]).includes('spouse'));
     const others = heirs.filter(h => !spouses.includes(h));
-    const lineOf = (h) => {
+    const lineOf = (h, tree) => {
+      // 法務局の記載例の順：住所・出生・（続柄）・氏名（申出人は「（申出人）」を併記）。代襲者は続柄を「（孫・代襲者）」とする
       const L = [];
-      L.push({ t: `（${ichiranZoku(h, dec, F, opt.zoku)}）`, cls: 'role' });
-      hidaishuLines(h, F).forEach(t => L.push({ t, cls: 'sub' }));
-      if (h.kind === 'sibling' && h.full === false) L.push({ t: '（父母の一方のみを同じくする）', cls: 'sub' });
+      if (!tree) hidaishuLines(h, F).forEach(t => L.push({ t, cls: 'sub' }));
       const p = P(h.id) || {};
       if (opt.addr && p.address) wrap('住所　' + p.address, 18).forEach(t => L.push({ t, cls: 'sub' }));
       const b = F.birthDate(h.id); if (b) L.push({ t: '出生　' + wa(b) });
-      const marks = (h.id === opt.applicant ? '（申出人）' : '') + ((h.kind === 'daishu' || h.kind === 'nephew') ? '（代襲者）' : '');
-      L.push({ t: p.name + marks, cls: 'name' });
+      if (h.kind === 'sibling' && h.full === false) L.push({ t: '（父母の一方のみを同じくする）', cls: 'sub' });
+      const daishu = h.kind === 'daishu' || h.kind === 'nephew';
+      L.push({ t: `（${ichiranZoku(h, dec, F, opt.zoku)}${daishu ? '・代襲者' : ''}）`, cls: 'role' });
+      L.push({ t: p.name + (h.id === opt.applicant ? '（申出人）' : ''), cls: 'name' });
       return L;
     };
     const decLines = () => {
-      const L = [{ t: '（被相続人）', cls: 'role' }];
-      if (dp.address) wrap('最後の住所　' + dp.address, 18).forEach(t => L.push({ t, cls: 'sub' }));
-      if (opt.honseki && dp.honseki) wrap('最後の本籍　' + dp.honseki, 18).forEach(t => L.push({ t, cls: 'sub' }));
+      const L = [];
+      if (dp.address) { L.push({ t: '最後の住所', cls: 'sub' }); wrap(dp.address, 18).forEach(t => L.push({ t, cls: 'sub' })); }
+      if (opt.honseki && dp.honseki) { L.push({ t: '最後の本籍', cls: 'sub' }); wrap(dp.honseki, 18).forEach(t => L.push({ t, cls: 'sub' })); }
       const b = F.birthDate(dec); if (b) L.push({ t: '出生　' + wa(b) });
       const d = F.death(dec); if (d) L.push({ t: '死亡　' + wa(d.date) });
+      L.push({ t: '（被相続人）', cls: 'role' });
       L.push({ t: dp.name, cls: 'name' });
       return L;
     };
@@ -859,8 +861,51 @@
     } else {
       const order = est.order;
       const x0 = IPAD, x1 = IPAD + ICOL;
-      const stack = (x, y, list) => list.map(h => { const L = lineOf(h); const n = { x, y, L, w: IBW, h }; nodes.push(n); y += bh(L) + 16; return n; });
+      const stack = (x, y, list) => list.map(h => { const L = lineOf(h, true); const n = { x, y, L, w: IBW, h }; nodes.push(n); y += bh(L) + 16; return n; });
       const firstLineY = n => n.y + 12 - 4;
+      // 相続人の経路（被相続人→被代襲者→代襲者）から、被代襲者を枠として挟んだ木を作る
+      const buildItems = list => {
+        const top = [], topMap = new Map();
+        list.forEach(h => {
+          const path = h.path && h.path.length >= 2 ? h.path : [dec, h.id];
+          let level = top, lvMap = topMap;
+          for (let i = 1; i < path.length; i++) {
+            const id = path[i];
+            if (!lvMap.has(id)) { const it = { id, h: null, kids: [], kmap: new Map() }; lvMap.set(id, it); level.push(it); }
+            const it = lvMap.get(id);
+            if (i === path.length - 1) it.h = h;
+            level = it.kids; lvMap = it.kmap;
+          }
+        });
+        const sortRec = arr => { arr.sort((a, b) => (F.birthDate(a.id) || '9') < (F.birthDate(b.id) || '9') ? -1 : 1); arr.forEach(x => sortRec(x.kids)); };
+        sortRec(top);
+        return top;
+      };
+      const HBW = 215, HCOL = 245; // 被代襲者の枠
+      function placeItem(it, x, y) {
+        let L, w;
+        if (it.h) { L = lineOf(it.h, true); w = IBW; }
+        else {
+          // 被代襲者：氏名は書かず「被代襲者」「（年月日死亡）」の2行（廃除による代襲は死亡日がない）
+          const d = F.death(it.id);
+          L = [{ t: '被代襲者' }].concat(d && d.date ? [{ t: `（${wa(d.date)}死亡）` }] : []);
+          w = Math.min(HBW, 8 + Math.max(...L.map(l => [...l.t].reduce((v, ch) => v + (ch.charCodeAt(0) < 256 ? 7 : 12.5), 0))));
+        }
+        const n = { x, y, L, w, h: it.h }; nodes.push(n);
+        let bottom = y + bh(L);
+        if (it.kids.length) {
+          const cx = x + (it.h ? ICOL : HCOL);
+          let ky = y; const kn = [];
+          it.kids.forEach(k => { const r = placeItem(k, cx, ky); kn.push(r.n); ky = r.bottom + 16; bottom = Math.max(bottom, r.bottom); });
+          const tx = cx - 20, oy = firstLineY(n) + 4;
+          const ys = kn.map(m => firstLineY(m) + 4).concat([oy]);
+          lines.push({ x1: x + (it.h ? IBW : w + 2), y1: oy, x2: tx, y2: oy });
+          lines.push({ x1: tx, y1: Math.min(...ys), x2: tx, y2: Math.max(...ys) });
+          kn.forEach(m => lines.push({ x1: tx, y1: firstLineY(m) + 4, x2: cx, y2: firstLineY(m) + 4 }));
+        }
+        return { n, bottom };
+      }
+      const placeItems = (x, y, items) => { const out = []; items.forEach(it => { const r = placeItem(it, x, y); out.push(r); y = r.bottom + 16; }); return out; };
       const placeCouple = (x, y) => {
         const dl = decLines(); const dn = { x, y, L: dl, w: IBW }; nodes.push(dn);
         let cy = y + bh(dl);
@@ -886,12 +931,11 @@
         maxY = Math.max(c.bottom, ...asc.map(n => n.y + bh(n.L)));
       } else if (order === 3) {
         // 兄弟姉妹：被相続人と兄弟姉妹（甥姪）を出生順に同じ列に並べて左の線で結び、配偶者は被相続人の右に置く
-        const bd = h => F.birthDate((h.path || [])[1] || h.id) || '9';
         const decB = F.birthDate(dec) || '9';
-        const sorted = others.slice().sort((p, q) => bd(p) < bd(q) ? -1 : 1);
-        const before = sorted.filter(h => bd(h) < decB), after = sorted.filter(h => !(bd(h) < decB));
-        let yy = top; const sib = [];
-        stack(x1, yy, before).forEach(n => { sib.push(n); yy = n.y + bh(n.L) + 16; });
+        const items = buildItems(others);
+        const before = items.filter(it => (F.birthDate(it.id) || '9') < decB), after = items.filter(it => !((F.birthDate(it.id) || '9') < decB));
+        let yy = top; const sib = []; let sibBottom = top;
+        placeItems(x1, yy, before).forEach(r => { sib.push(r.n); yy = r.bottom + 16; sibBottom = r.bottom; });
         const dl = decLines(); const dn = { x: x1, y: yy, L: dl, w: IBW }; nodes.push(dn);
         let bottom = yy + bh(dl);
         const x2 = x1 + ICOL;
@@ -902,20 +946,22 @@
           lines.push({ dbl: true, h: true, x1: x1 + IBW - 8, y1: ly, x2: x2, y2: ly });
           sy = n.y + bh(L) + 12; bottom = Math.max(bottom, n.y + bh(L));
         });
-        stack(x1, bottom + 16, after).forEach(n => sib.push(n));
+        placeItems(x1, bottom + 16, after).forEach(r => { sib.push(r.n); sibBottom = Math.max(sibBottom, r.bottom); });
         const tx = x1 - 22;
         const ys = [firstLineY(dn) + 4].concat(sib.map(n => firstLineY(n) + 4));
         lines.push({ x1: tx, y1: Math.min(...ys), x2: tx, y2: Math.max(...ys) });
         ys.forEach(y => lines.push({ x1: tx, y1: y, x2: x1, y2: y }));
-        maxY = Math.max(bottom, ...sib.map(n => n.y + bh(n.L)));
+        maxY = Math.max(bottom, sibBottom);
       } else {
         // 子（代襲者を含む）・家督相続人・配偶者のみ
         const c = placeCouple(x0, top);
         // 被相続人だけの子（前婚の子・婚姻外の子等）を上に、配偶者との子をその下に並べ、線が交差しないようにする
-        const spOf = h => { const first = (h.path || [])[1]; return c.sps.find(s => first && F.parentsEver(first).some(x => x.id === s.h.id)) || null; };
-        const decOnly = others.filter(h => !spOf(h));
-        const bySp = c.sps.map(s => others.filter(h => spOf(h) === s));
-        const ks = stack(x1, top, decOnly.concat(...bySp));
+        const items = buildItems(others);
+        const spOf = it => c.sps.find(s => F.parentsEver(it.id).some(x => x.id === s.h.id)) || null;
+        const decOnly = items.filter(it => !spOf(it));
+        const bySp = c.sps.map(s => items.filter(it => spOf(it) === s));
+        const placed = placeItems(x1, top, decOnly.concat(...bySp));
+        const ks = placed.map(r => r.n);
         const tx = x1 - 22;
         const groups = [];
         if (decOnly.length) groups.push({ ox: x0 + IBW, oy: firstLineY(c.dn) + 4, kids: ks.slice(0, decOnly.length), bx: tx });
@@ -930,9 +976,9 @@
           const ys = g.kids.map(n => firstLineY(n) + 4).concat([g.oy]);
           lines.push({ x1: g.ox, y1: g.oy, x2: bx, y2: g.oy });
           lines.push({ x1: bx, y1: Math.min(...ys), x2: bx, y2: Math.max(...ys) });
-          g.kids.forEach(n => lines.push({ x1: bx, y1: firstLineY(n) + 4, x2: x1, y2: firstLineY(n) + 4, dash: n.h.kind === 'child' && F.parentsEver(n.h.id).some(x => x.id === dec && x.kind === 'adopt') }));
+          g.kids.forEach(n => lines.push({ x1: bx, y1: firstLineY(n) + 4, x2: x1, y2: firstLineY(n) + 4, dash: !!n.h && n.h.kind === 'child' && F.parentsEver(n.h.id).some(x => x.id === dec && x.kind === 'adopt') }));
         });
-        maxY = Math.max(c.bottom, ...ks.map(n => n.y + bh(n.L)));
+        maxY = Math.max(c.bottom, ...placed.map(r => r.bottom));
       }
     }
     const W = Math.max(IPAD * 2 + ICOL + IBW, ...nodes.map(n => n.x + (n.w || 0) + IPAD));
@@ -942,8 +988,11 @@
     const created = state.doc.created ? (wa(parseDate(state.doc.created) || '') || state.doc.created) : wa(today());
     foot.push({ t: '作成日：' + created, x: IPAD, y }); y += 20;
     const au = ichiranAuthor(opt);
-    foot.push({ t: '作成者：' + au.name, x: IPAD, y }); y += 20;
-    if (au.addr) { wrap('（住所：' + au.addr + '）', 40).forEach(t => { foot.push({ t, x: IPAD + 56, y }); y += 18; }); }
+    // 記載例：「作成者：住所 …」の次の行に「氏名 …」
+    if (au.addr) {
+      wrap('住所　' + au.addr, 36).forEach((t, i) => { foot.push({ t: (i === 0 ? '作成者：' : '') + t, x: IPAD + (i === 0 ? 0 : 56), y }); y += 18; });
+      foot.push({ t: '氏名　' + au.name, x: IPAD + 56, y }); y += 20;
+    } else { foot.push({ t: '作成者：氏名　' + au.name, x: IPAD, y }); y += 20; }
     const H = y + 20;
     let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${esc(String(W))} ${esc(String(H))}" width="${esc(String(W))}" height="${esc(String(H))}" font-family="'Noto Serif JP','Yu Mincho','Hiragino Mincho ProN',serif" font-size="12.5">`;
     s += `<rect width="100%" height="100%" fill="#fff"/>`;
@@ -1011,6 +1060,7 @@
     if (!personOf(io.dec).address) lst.push('被相続人の最後の住所が入力されていません（一覧図の必要的記載事項です。不動産登記規則247条1項1号）。');
     if (io.selfAuthor && !io.applicant) lst.push('「作成者は申出人」にしていますが、申出人が選ばれていません。申出人を選ぶと、その氏名・住所を作成者欄に転記します。');
     else if (io.selfAuthor && !personOf(io.applicant).address) lst.push('申出人の住所が入力されていないため、作成者の住所は空欄です（人物の「住所」に入力すると転記されます）。');
+    if (!ichiranAuthor(io).addr) lst.push('作成者の住所が入力されていません。法務局の記載例では、作成者は作成した日を記載し、自身の住所を記載の上、記名します。');
     if (io.zoku === 'ko') lst.push('続柄を「子」「配偶者」等とした一覧図は、相続税の申告など利用できない手続があります。');
     else lst.push('続柄（長男・二女等）は、入力された出生日・性別・父母から自動で付けています。戸籍の記載と照合し、違うときは人物の「続柄（説明図用）」を入力してください（第1次相続の被相続人との続柄に限り反映します）。');
     (est.warnings || []).forEach(w => lst.push(w));
