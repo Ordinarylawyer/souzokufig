@@ -42,6 +42,7 @@
     <button data-tab="result">相続人・相続分</button>
     <button data-tab="adjust">具体的事情</button>
     <button data-tab="diagram">説明図</button>
+    <button data-tab="ichiran">法定相続情報一覧図</button>
     <button data-tab="koseki">戸籍一覧</button>
     <button data-tab="rules">時期別ルール</button>
     <button data-tab="data">データ</button>
@@ -95,6 +96,30 @@
   <div id="diagramBox"></div>
   <div id="diagramPrint"></div>
 </section>
+<section class="pane" id="pane-ichiran" hidden>
+  <div class="panel noprint">
+    <p class="hint">法務局の法定相続情報証明制度（不動産登記規則247条）に提出する一覧図の案です。一覧図は戸籍の記載だけに基づくため、相続放棄・欠格・遺言・遺産分割は反映せず、放棄した者も相続人として記載します（廃除は戸籍に記載されるので反映します）。被相続人1人ごとに作ります。</p>
+    <div class="row">
+      <label>被相続人<select id="ic-dec"></select></label>
+      <label>形式<select id="ic-style"><option value="tree">図（家系図形式）</option><option value="list">列挙形式</option></select></label>
+      <label>続柄<select id="ic-zoku"><option value="koseki">戸籍の続柄（長男・妻等）</option><option value="ko">「子」「配偶者」等</option></select></label>
+      <label class="chk"><input type="checkbox" id="ic-addr"> 相続人の住所</label>
+      <label class="chk"><input type="checkbox" id="ic-honseki"> 被相続人の最後の本籍</label>
+      <label>申出人<select id="ic-app"></select></label>
+    </div>
+    <div class="row">
+      <label>作成日<input id="ic-created" placeholder="空欄なら今日" size="12"></label>
+      <label>作成者<input id="ic-author" size="16" placeholder="例：弁護士 甲野太郎"></label>
+      <label>作成者の住所<input id="ic-aaddr" size="24" placeholder="資格者代理人の事務所等（任意）"></label>
+      <button id="ic-print" class="pri">印刷・PDF</button>
+      <button id="ic-svg">SVG保存</button>
+      <span id="ic-printinfo" class="hint"></span>
+    </div>
+    <div id="ichiranNotes"></div>
+  </div>
+  <div id="ichiranBox"></div>
+  <div id="ichiranPrint"></div>
+</section>
 <section class="pane" id="pane-koseki" hidden>
   <div class="panel noprint"><div class="row between"><h2>必要な戸籍等の一覧（確認用）</h2><button id="kosekiPrint">印刷</button></div>
   <p class="hint">入力された相続関係から、相続人の確定に必要な戸籍・除籍・改製原戸籍等を列挙します。法定相続分の確認に必要なもの（青）と、具体的事情（遺言・遺産分割等）を踏まえる場合に追加で必要なもの（黄）を色分けして表示します。出生から死亡までの戸籍は1通ずつ入力でき、一部の除籍・改製原戸籍を「廃棄・滅失（交付不能）」にすると、廃棄証明書による対応を表示します。</p></div>
@@ -127,6 +152,7 @@
     <li>明治民法（遺産相続・家督相続）、応急措置法、昭和22年・昭和37年・昭和55年・平成25年改正後の民法に対応します。</li>
     <li>代襲・再代襲、相続放棄・欠格・廃除、数次相続（各相続をその開始時の法令で判定し、最終の取得割合を通算）を扱います。</li>
     <li>相続関係説明図（法定相続分や、遺言・遺産分割等を踏まえた取得割合の付記も可）を印刷・PDF にできます。</li>
+    <li>法務局の法定相続情報一覧図（戸籍の記載に基づくもの。相続放棄は反映しない）の案を作れます。</li>
     <li>必要な戸籍等の一覧を作り、取得状況（戸籍の廃棄を含む）を管理できます。</li>
   </ul>
   <p>判定の考え方と使い方は <a href="https://github.com/Ordinarylawyer/souzokufig" target="_blank" rel="noopener noreferrer">GitHub のリポジトリ</a>にあります。入力した情報はブラウザの外に送りません。</p>

@@ -83,7 +83,9 @@
   function jdate(iso) { if (!iso) return ''; const e = ERAS_J.find(x => iso >= x[1]); const [y, m, d] = iso.split('-').map(Number); if (!e) return `${y}年${m}月${d}日`; const ey = y - e[2]; return `${e[0]}${ey === 1 ? '元' : ey}年${m}月${d}日`; }
 
   // ===== 事実の再構成 =====
-  function makeFacts(state) {
+  // fopts.kosekiOnly：戸籍の記載だけで判断する（法定相続情報一覧図用）。相続放棄・欠格は戸籍に記載されないので考慮せず、廃除（戸籍法97条）は考慮する
+  function makeFacts(state, fopts) {
+    const kosekiOnly = !!(fopts && fopts.kosekiOnly);
     const persons = new Map(state.persons.map(p => [p.id, p]));
     const evs = (state.events || []).slice().sort((a, b) => cmpDate(a.date || '', b.date || '') || ((a.time || '') < (b.time || '') ? -1 : 1));
     const by = t => evs.filter(e => e.type === t);
@@ -228,18 +230,18 @@
       res.sort((x, y) => cmpDate(birthDate(x.id) || '9999', birthDate(y.id) || '9999'));
       return res;
     }
-    function renounced(pid, dec) { return evs.some(e => e.type === 'houki' && e.person === pid && e.decedent === dec && !e.via); }
+    function renounced(pid, dec) { return !kosekiOnly && evs.some(e => e.type === 'houki' && e.person === pid && e.decedent === dec && !e.via); }
     // 再転相続人としての放棄（via の相続人として dec の相続を放棄）
-    function renouncedVia(dec, via) { return new Set(evs.filter(e => e.type === 'houki' && e.decedent === dec && e.via === via && e.person).map(e => e.person)); }
-    function saitenEvents(dec) { return evs.filter(e => e.type === 'houki' && e.decedent === dec && e.via && e.person); }
-    function disqualified(pid, dec) { return evs.find(e => e.type === 'shikkaku' && e.person === pid && e.decedent === dec) || null; }
+    function renouncedVia(dec, via) { if (kosekiOnly) return new Set(); return new Set(evs.filter(e => e.type === 'houki' && e.decedent === dec && e.via === via && e.person).map(e => e.person)); }
+    function saitenEvents(dec) { if (kosekiOnly) return []; return evs.filter(e => e.type === 'houki' && e.decedent === dec && e.via && e.person); }
+    function disqualified(pid, dec) { return evs.find(e => e.type === 'shikkaku' && e.person === pid && e.decedent === dec && (!kosekiOnly || e.kind === '廃除')) || null; }
 
     return { persons, evs, name, birthOf: id => births.get(id), birthDate, death, relDeath, aliveAt, bornBy, spouseAt, partnersEver, parentsAt, parentsEver, childrenAt, isLegit, renounced, renouncedVia, saitenEvents, disqualified, ninchiOf };
   }
 
   // ===== 遺産ごとの計算 =====
   function computeEstate(state, decId, opts, F, Tover) {
-    F = F || makeFacts(state);
+    F = F || makeFacts(state, { kosekiOnly: opts && opts.kosekiOnly });
     opts = opts || {};
     const warnings = [], notes = [];
     const d = F.death(decId);
@@ -683,7 +685,7 @@
   //      V が承継する X の相続分を、V の他の相続人にその相続分の割合に応じて帰属させる（要確認の警告を付す）
   function computeAll(state, rootId, opts) {
     opts = opts || {};
-    const F = makeFacts(state);
+    const F = makeFacts(state, { kosekiOnly: opts.kosekiOnly });
     const estates = [];
     const final = new Map(); // id -> {share, routes:[]}
     const cache = new Map();
