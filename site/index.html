@@ -68,8 +68,8 @@
   </div>
 </section>
 <section class="pane" id="pane-result" hidden>
-  <div class="panel noprint"><div class="seg" id="resMode"><button data-mode="legal">法定相続分</button><button data-mode="concrete">具体的事情を反映</button></div>
-  <p class="hint">「具体的事情を反映」は、具体的事情タブで入力した取得割合（遺言・遺産分割等から導いた結論の入力値）を所与として表示します。</p></div>
+  <div class="panel noprint"><div class="seg" id="resMode"><button data-mode="legal">すべて法定相続で計算</button><button data-mode="concrete">すべて具体的事情を考慮</button></div>
+  <p class="hint">相続ごとに「計算方法」を選べます（説明図と共通）。「具体的事情を考慮して計算」は、具体的事情タブで入力した取得割合（遺言・遺産分割等から導いた結論の入力値）を所与として計算します。具体的事情を入力していない相続は法定相続で計算します。上のボタンは全部の相続の一括切替です。</p></div>
   <div id="resultBody"></div>
   <p class="disclaimer">計算結果は入力された事実を前提とするものです。戸籍による確認、明治民法期・家督相続、資格の重複等は個別に検討してください。</p>
   <p class="noprint"><a id="reportLink" href="https://github.com/Ordinarylawyer/souzokufig/issues/new?template=report.yml" target="_blank" rel="noopener noreferrer">この計算の誤りを報告</a>（GitHub の Issue。個別の事件を特定できる情報は書かないでください）</p>
@@ -80,7 +80,7 @@
 <section class="pane" id="pane-diagram" hidden>
   <div class="panel noprint">
     <div class="row">
-      <label>表示<select id="dg-share"><option value="none">(1) 相続関係説明図</option><option value="legal">(2) 法定相続分を付記</option><option value="concrete">(3) 具体的事情を踏まえた取得割合を付記</option></select></label>
+      <label class="chk"><input type="checkbox" id="dg-show"> 相続分・取得割合を表示（外すと家系図のみ）</label>
       <label class="chk"><input type="checkbox" id="dg-addr"> 住所</label>
       <label class="chk"><input type="checkbox" id="dg-honseki"> 本籍（相続人）</label>
       <label class="chk"><input type="checkbox" id="dg-frame"> 枠線</label>
@@ -92,6 +92,7 @@
       <button id="dg-svg">SVG保存</button>
       <span id="dg-printinfo" class="hint"></span>
     </div>
+    <div class="row" id="dg-calc"></div>
   </div>
   <div id="diagramBox"></div>
   <div id="diagramPrint"></div>
@@ -166,7 +167,7 @@
 <dialog id="edlg"><form method="dialog"><div class="dlg-h" id="edlg-title"></div><div class="dlg-b" id="edlg-body"></div>
   <div class="dlg-f"><button id="edlg-del" class="danger">削除</button><button id="edlg-cancel">キャンセル</button><button id="edlg-ok" class="pri">保存</button></div></form></dialog>
 <input type="file" id="hdrFile" accept=".json,application/json" hidden>
-<script src="js/engine/souzoku.js?v=27e44fa51c"></script>
-<script src="js/app/main.js?v=643ba6f5b5"></script>
+<script src="js/engine/souzoku.js?v=207db65bc8"></script>
+<script src="js/app/main.js?v=d363d512d5"></script>
 </body>
 </html>
