@@ -59,7 +59,7 @@
 
   // ===== 状態 =====
   function emptyState() {
-    return { version: 1, persons: [], events: [], rootId: null, opts: { baseDate: '', illegit2001: 'equal' }, koseki: {}, adjust: {}, view: { resultMode: 'legal', adjDec: '' }, doc: { author: '', created: '' }, diagram: { share: 'legal', addr: true, honseki: false, frame: true } };
+    return { version: 1, persons: [], events: [], rootId: null, opts: { baseDate: '', illegit2001: 'equal', illegitByDec: {} }, koseki: {}, adjust: {}, view: { resultMode: 'legal', adjDec: '' }, doc: { author: '', created: '' }, diagram: { share: 'legal', addr: true, honseki: false, frame: true } };
   }
   // 入力はメモリ上にだけ置く（ブラウザの保存領域は使わない）。続きは JSON で保存・読込
   let state = emptyState();
@@ -83,7 +83,7 @@
   // ===== 計算（キャッシュ） =====
   function compute(mode) {
     if (!state.rootId || !P(state.rootId)) return null;
-    try { return E.computeAll(state, state.rootId, { baseDate: state.opts.baseDate || today(), illegit2001: state.opts.illegit2001, concrete: mode === 'concrete', today: today() }); }
+    try { return E.computeAll(state, state.rootId, { baseDate: state.opts.baseDate || today(), illegit2001: state.opts.illegit2001, illegit2001ByDec: state.opts.illegitByDec || {}, concrete: mode === 'concrete', today: today() }); }
     catch (e) { console.error(e); return { error: String(e) }; }
   }
 
@@ -114,7 +114,6 @@
     const alive = root && !deathEv(root.id);
     $('#baseDateWrap').hidden = !alive;
     $('#baseDate').value = state.opts.baseDate ? wa(state.opts.baseDate) : '';
-    $('#ill2001').value = state.opts.illegit2001 || 'equal';
     // 人物
     const ps = state.persons.slice().sort((a, b) => (birthEv(a.id)?.date || '9') < (birthEv(b.id)?.date || '9') ? -1 : 1);
     $('#personList').innerHTML = ps.length ? ps.map(p => {
@@ -319,6 +318,10 @@
       const dec = P(est.decId);
       h += `<section class="estate"><h3>${i === 0 ? (est.presumptive ? '推定相続人' : '第1次相続') : `第${i + 1}次相続（数次相続）`}　被相続人 ${esc(dec.name)}</h3>
         <div class="meta">${est.presumptive ? `基準日 ${wa(est.T.date)}（生存中：推定相続人）` : `相続開始 ${wa(est.T.date)}${est.T.time ? ' ' + est.T.time : ''}`}　適用法令：<b>${esc(est.period.name)}</b>　${orderLabel(est.order)}${i > 0 ? `　<span class="muted">（この遺産は第1次の被相続人の遺産の ${est.frac.toJa()}）</span>` : ''}</div>`;
+      if (est.illegitRelevant) {
+        const v = (state.opts.illegitByDec || {})[est.decId] || state.opts.illegit2001 || 'equal';
+        h += `<div class="row noprint"><label>この相続の嫡出でない子（平成13年7月1日〜平成25年9月4日開始）<select class="ill-dec" data-dec="${est.decId}"><option value="equal" ${v === 'equal' ? 'selected' : ''}>嫡出子と同等（最大決平25.9.4の趣旨）</option><option value="half" ${v === 'half' ? 'selected' : ''}>2分の1（遺産分割等で確定的となった法律関係がある）</option></select></label></div>`;
+      }
       if (mode === 'concrete') h += concreteBlock(est);
       if (est.heirs.length) {
         h += `<table class="tbl"><thead><tr><th>取得者</th><th>資格</th>${mode === 'concrete' ? '<th>法定相続分</th>' : ''}<th>${shareHead}</th><th>第1次遺産に対する割合</th><th>備考</th></tr></thead><tbody>`;
@@ -344,6 +347,7 @@
       h += `</tbody><tfoot><tr><td>合計</td><td class="num">${res.total.eq(E.Fr.of(1)) ? "1" : res.total.toJa()}</td><td>${res.total.eq(E.Fr.of(1)) ? '✓' : '<span class="warn-t">1にならない（相続人不存在の遺産等があります）</span>'}</td></tr></tfoot></table></section>`;
     }
     el.innerHTML = h;
+    $$('.ill-dec').forEach(sel => sel.onchange = () => { state.opts.illegitByDec = Object.assign({}, state.opts.illegitByDec, { [sel.dataset.dec]: sel.value }); renderResult(); });
     updateReportLink();
   }
 
@@ -358,7 +362,7 @@
     if (!dec || !deathEv(dec)) dec = state.view.adjDec = (deathEv(state.rootId) ? state.rootId : deads[0].id);
     const a = adjOf(dec);
     const F = E.makeFacts(state);
-    const opts = { baseDate: state.opts.baseDate || today(), illegit2001: state.opts.illegit2001, today: today() };
+    const opts = { baseDate: state.opts.baseDate || today(), illegit2001: state.opts.illegit2001, illegit2001ByDec: state.opts.illegitByDec || {}, today: today() };
     const est = E.computeEstate(state, dec, opts, F);
     const c = E.applyConcrete(est, a, F);
     const sel = (arr, v) => arr.map(([k, l]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${l}</option>`).join('');
@@ -394,7 +398,7 @@
     const b = ev.target.closest('button[data-adj]'); if (!b) return;
     const a = adjOf(state.view.adjDec);
     if (b.dataset.adj === 'legal') {
-      const est = E.computeEstate(state, state.view.adjDec, { baseDate: state.opts.baseDate || today(), illegit2001: state.opts.illegit2001 });
+      const est = E.computeEstate(state, state.view.adjDec, { baseDate: state.opts.baseDate || today(), illegit2001: state.opts.illegit2001, illegit2001ByDec: state.opts.illegitByDec || {} });
       a.items = est.heirs.map(h => ({ person: h.id, share: h.share.toString(), basis: 'heir', memo: '' }));
     } else if (b.dataset.adj === 'add') { if (b.dataset.sec === 'notes') a.notes.push(''); else a.items.push({ person: '', share: '', basis: 'heir', memo: '' }); }
     else (b.dataset.sec === 'notes' ? a.notes : a.items).splice(+b.dataset.i, 1);
@@ -834,7 +838,6 @@
   $('#edlg-del').onclick = async e => { e.preventDefault(); $('#edlg').close(); if (await ask('この事象を削除しますか？')) { state.events = state.events.filter(x => x.id !== edlg.id); save(); } renderPane(); };
   $('#rootSel').onchange = () => { state.rootId = $('#rootSel').value || null; save(); renderPane(); };
   $('#baseDate').onchange = () => { const r = parseDate($('#baseDate').value); state.opts.baseDate = r || ''; save(); renderPane(); };
-  $('#ill2001').onchange = () => { state.opts.illegit2001 = $('#ill2001').value; save(); };
   ['#dg-share', '#dg-addr', '#dg-honseki', '#dg-frame'].forEach(s => $(s).onchange = () => {
     state.diagram = { share: $('#dg-share').value, addr: $('#dg-addr').checked, honseki: $('#dg-honseki').checked, frame: $('#dg-frame').checked }; save(); renderDiagram();
   });
@@ -855,7 +858,7 @@
   }
   const saveJson = () => download(`相続関係_${nm(state.rootId)}_${today()}.json`, JSON.stringify(state, null, 2), 'application/json');
   const saveAnon = () => download(`相続関係_匿名_${today()}.json`, JSON.stringify(anonymized(), null, 2), 'application/json');
-  function loadText(t) { try { const s2 = JSON.parse(t); if (!Array.isArray(s2.persons)) throw new Error('形式が違います'); state = Object.assign(emptyState(), s2); state.adjust = state.adjust || {}; state.view = Object.assign({ resultMode: 'legal', adjDec: '' }, state.view || {}); setTab('input'); notify('読み込みました'); } catch (e) { notify('読み込めません：' + e.message); } }
+  function loadText(t) { try { const s2 = JSON.parse(t); if (!Array.isArray(s2.persons)) throw new Error('形式が違います'); state = Object.assign(emptyState(), s2); state.opts = Object.assign({ baseDate: '', illegit2001: 'equal', illegitByDec: {} }, state.opts || {}); state.adjust = state.adjust || {}; state.view = Object.assign({ resultMode: 'legal', adjDec: '' }, state.view || {}); setTab('input'); notify('読み込みました'); } catch (e) { notify('読み込めません：' + e.message); } }
   $('#hdrSave').onclick = saveJson; $('#hdrAnon').onclick = saveAnon; $('#exportAnon').onclick = saveAnon;
   $('#hdrLoad').onclick = () => $('#hdrFile').click();
   $('#hdrFile').onchange = ev => { const f = ev.target.files[0]; if (f) f.text().then(loadText); ev.target.value = ''; };
