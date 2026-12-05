@@ -206,5 +206,16 @@ function checkFinal(label, res, expect) {
   t = base(); t.st.events.find(e => e.type === 'death' && e.person === 'B').date = '2022-01-01'; t.saiten('W');
   r = E.computeAll(t.st, 'A'); checkFinal('Bが先に死亡：再転相続人としての放棄は考慮しない（代襲）', r, { C1: '1/4', C2: '1/4', X: '1/2' });
 }
+// 18 法定相続情報一覧図（戸籍の記載だけで判断：放棄・欠格は反映しない、廃除は反映する）
+{ const base = () => { const t = mk(); const A = t.P('A', '1940-01-01'); const W = t.P('W', '1942-01-01'); t.marry(A, W, '1962-01-01');
+    const B = t.P('B', '1965-01-01', { f: A, m: W }); t.P('C', '1990-01-01', { f: B }); t.P('X', '1967-01-01', { f: A, m: W }); t.die(A, '2020-01-01'); return t; };
+  const ko = st => E.computeEstate(st, 'A', { kosekiOnly: true });
+  let t = base(); t.houki('X', 'A', '2020-03-01');
+  check('一覧図：相続放棄は反映しない（放棄者も記載）', ko(t.st), { W: '1/2', B: '1/4', X: '1/4' });
+  t = base(); t.ev('shikkaku', '2020-02-01', { person: 'B', decedent: 'A', kind: '欠格' });
+  check('一覧図：欠格は戸籍に記載されないので反映しない', ko(t.st), { W: '1/2', B: '1/4', X: '1/4' });
+  t = base(); t.ev('shikkaku', '2019-02-01', { person: 'B', decedent: 'A', kind: '廃除' });
+  check('一覧図：廃除は反映する（代襲者を記載）', ko(t.st), { W: '1/2', C: '1/4', X: '1/4' });
+}
 console.log(`engine: ${n - fail} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
