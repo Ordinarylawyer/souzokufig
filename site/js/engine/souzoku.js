@@ -647,9 +647,9 @@
   }
   function parseYen(v) { const s = String(v == null ? '' : v).replace(/[,，円\s]/g, '').replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)); return /^\d+$/.test(s) ? BigInt(s) : null; }
   function addYears(iso, n) { const [y, m, d] = iso.split('-').map(Number); const t = new Date(Date.UTC(y + n, m - 1, d)); if (t.getUTCDate() !== d) t.setUTCDate(0); return t.toISOString().slice(0, 10); }
-  const BASIS_LABEL = { heir: '相続人', lapse: '相続人', sasero: '相続させる遺言', saseroD: '相続させる遺言（代襲者）', shitei: '指定相続分（遺言）', hokatsu: '包括受遺者（遺言）', joto: '相続分の譲受人', kyogi: '遺産分割協議', chotei: '遺産分割調停', shinpan: '遺産分割審判', gutai: '具体的相続分', other: 'その他' };
-  const BASIS_SHARE = { heir: '相続分', lapse: '相続分', sasero: '相続させる遺言', saseroD: '相続させる遺言（代襲）', shitei: '指定相続分', hokatsu: '包括遺贈', joto: '譲り受けた相続分', kyogi: '遺産分割による取得', chotei: '遺産分割による取得', shinpan: '遺産分割による取得', gutai: '具体的相続分', other: '取得割合' };
-  const BASIS_DOC = { sasero: 'will', saseroD: 'will', shitei: 'will', hokatsu: 'will', joto: 'joto', kyogi: 'final:kyogi', chotei: 'final:chotei', shinpan: 'final:shinpan', gutai: 'final:gutai' };
+  const BASIS_LABEL = { heir: '相続人', lapse: '相続人', shiteiD: '指定相続分（遺言・代襲者）', shitei: '指定相続分（遺言）', hokatsu: '包括受遺者（遺言）', joto: '相続分の譲受人', kyogi: '遺産分割協議', chotei: '遺産分割調停', shinpan: '遺産分割審判', gutai: '具体的相続分', other: 'その他' };
+  const BASIS_SHARE = { heir: '相続分', lapse: '相続分', shiteiD: '指定相続分（代襲）', shitei: '指定相続分', hokatsu: '包括遺贈', joto: '譲り受けた相続分', kyogi: '遺産分割による取得', chotei: '遺産分割による取得', shinpan: '遺産分割による取得', gutai: '具体的相続分', other: '取得割合' };
+  const BASIS_DOC = { shiteiD: 'will', shitei: 'will', hokatsu: 'will', joto: 'joto', kyogi: 'final:kyogi', chotei: 'final:chotei', shinpan: 'final:shinpan', gutai: 'final:gutai' };
 
   // 具体的事情：ユーザーが入力した取得割合を所与として扱う（計算はしない）
   function applyConcrete(est, adj, F) {
@@ -674,30 +674,31 @@
       const fr = parseFr(r.share);
       if (!fr) { bad = true; base.warns.push(`${F.name(r.person)}の割合「${r.share || ''}」を読み取れません（例：1/3、3分の1、全部）。`); return; }
       const basis = r.basis || 'heir';
-      if (basis === 'sasero' && predeceased(r.person) && r.daishu === 'yes') {
-        // 代襲者その他の者に相続させる意思（特段の事情）あり：代襲者に、代襲相続の割合で承継させる
+      // 現行法は、特定の財産を承継させる「相続させる」旨の遺言を特定財産承継遺言（1014条2項）とし、割合・全部を取得させる趣旨のものは相続分の指定として扱う（1046条1項括弧書き参照）。
+      // 割合で入力するこのアプリでは、後者を「相続分の指定」の行で扱い、特定財産承継遺言は注記で扱う。
+      if (basis === 'shitei' && predeceased(r.person) && r.daishu === 'yes') {
+        // 代襲者その他の者に承継させる意思（特段の事情）あり：代襲者に、代襲相続の割合で承継させる
         const tg = willDaishu(r.person);
-        if (!tg.length) { base.warns.push(`${F.name(r.person)}に相続させる旨の遺言（${fr.toJa()}）について、代襲者に承継させる意思ありとされていますが、代襲相続人となる者がいません（配偶者・直系尊属には代襲がありません）。遺言者が相続させる意思を有していた者の割合を別の行に入力し、この行は「なし」にしてください。`); return; }
-        base.steps.push(`${F.name(r.person)}に相続させる旨の遺言（${fr.toJa()}）は、相続させるとされた推定相続人が遺言者の死亡以前に死亡していますが、遺言者が代襲者に相続させる意思を有していたとみるべき特段の事情があるとされているので（最判平成23年2月22日民集65巻2号699頁参照）、代襲者 ${tg.map(x => `${F.name(x.id)}（${x.w.toJa()}）`).join('・')} に、代襲相続の割合で承継させています。`);
+        if (!tg.length) { base.warns.push(`${F.name(r.person)}への相続分の指定（${fr.toJa()}）について、代襲者に承継させる意思ありとされていますが、代襲相続人となる者がいません（配偶者・直系尊属には代襲がありません）。遺言者が承継させる意思を有していた者の割合を別の行に入力し、この行は「なし」にしてください。`); return; }
+        base.steps.push(`${F.name(r.person)}への相続分の指定（${fr.toJa()}）は、指定を受けた推定相続人が遺言者の死亡以前に死亡していますが、遺言者が代襲者に承継させる意思を有していたとみるべき特段の事情があるとされているので（最判平成23年2月22日民集65巻2号699頁参照）、代襲者 ${tg.map(x => `${F.name(x.id)}（${x.w.toJa()}）`).join('・')} に、代襲相続の割合で承継させています。`);
         tg.forEach(x => {
           if (!merged.has(x.id)) merged.set(x.id, { id: x.id, share: ZERO(), bases: [], memos: [], path: x.path });
-          const m = merged.get(x.id); m.share = m.share.add(fr.mul(x.w)); m.bases.push('saseroD'); if (!m.path) m.path = x.path; if (r.memo) m.memos.push(r.memo);
+          const m = merged.get(x.id); m.share = m.share.add(fr.mul(x.w)); m.bases.push('shiteiD'); if (!m.path) m.path = x.path; if (r.memo) m.memos.push(r.memo);
         });
         base.docs.push('will');
         return;
       }
-      if ((basis === 'hokatsu' || basis === 'sasero') && predeceased(r.person)) {
-        if (basis === 'sasero' && r.daishu !== 'no') base.warns.push(`${F.name(r.person)}に相続させる旨の遺言について、代襲者その他の者に相続させる意思（特段の事情）の有無が選ばれていません。「なし」として扱っています。`);
+      if ((basis === 'hokatsu' || basis === 'shitei') && predeceased(r.person)) {
+        if (basis === 'shitei' && r.daishu !== 'no') base.warns.push(`${F.name(r.person)}への相続分の指定について、代襲者その他の者に承継させる意思（特段の事情）の有無が選ばれていません。「なし」として扱っています。`);
         const why = basis === 'hokatsu'
           ? `${F.name(r.person)}への包括遺贈（${fr.toJa()}）は、受遺者が遺言者の死亡以前に死亡しているため効力を生じません（民法994条1項）`
-          : `${F.name(r.person)}に相続させる旨の遺言（${fr.toJa()}）は、相続させるとされた推定相続人が遺言者の死亡以前に死亡しているため、代襲者その他の者に相続させる意思を有していたとみるべき特段の事情のない限り効力を生じません（最判平成23年2月22日民集65巻2号699頁）`;
+          : `${F.name(r.person)}への相続分の指定（${fr.toJa()}。割合・全部を「相続させる」旨の遺言を含む）は、指定を受けた推定相続人が遺言者の死亡以前に死亡しているため、代襲者その他の者に承継させる意思を有していたとみるべき特段の事情のない限り効力を生じないものとして扱っています（最判平成23年2月22日民集65巻2号699頁の趣旨による。同判決は遺産全部を相続させる旨の遺言の事案）`;
         if (basis === 'hokatsu' && r.special) { base.steps.push(`${why}が、遺言に別段の意思表示があるとされているので（995条ただし書）、この行を除きました。遺言に従って帰属する者の割合を別の行に入力してください。`); return; }
         base.steps.push(`${why}。効力を生じない部分は相続人に帰属し（${basis === 'hokatsu' ? '995条本文' : '法定相続による'}）、各相続人の法定相続分の割合で加えています（代襲者は代襲相続人として取得します）。ほかに相続分の指定等があるときは帰属の割合が変わり得るので、確認してください。`);
         lapsed = lapsed.add(fr);
         if (BASIS_DOC[basis]) base.docs.push(BASIS_DOC[basis]);
         return;
       }
-      if (basis === 'shitei' && predeceased(r.person)) base.warns.push(`${F.name(r.person)}は遺言者の死亡以前に死亡しています。相続分の指定を受けた者が先に死亡した場合の扱い（代襲者が指定相続分を受けるか）は条文上明らかでなく、「相続させる」旨の遺言については、最判平成23年2月22日民集65巻2号699頁が特段の事情のない限り効力を生じないとしています。遺言の趣旨を確認し、根拠を「相続させる遺言」にするか、承継する者の割合を入力し直してください。`);
       if (BASIS_DOC[basis]) base.docs.push(BASIS_DOC[basis]);
       if (!merged.has(r.person)) merged.set(r.person, { id: r.person, share: ZERO(), bases: [], memos: [] });
       const m = merged.get(r.person); m.share = m.share.add(fr); m.bases.push(basis); if (r.memo) m.memos.push(r.memo);
@@ -716,7 +717,7 @@
       const bl = [...new Set(m.bases)];
       const roleParts = [];
       if (lg) roleParts.push(lg.role);
-      bl.filter(b => b !== 'heir' && b !== 'lapse' && !(lg && b === 'saseroD') && !(lg && ['kyogi', 'chotei', 'shinpan', 'gutai'].includes(b))).forEach(b => roleParts.push(BASIS_LABEL[b]));
+      bl.filter(b => b !== 'heir' && b !== 'lapse' && !(lg && b === 'shiteiD') && !(lg && ['kyogi', 'chotei', 'shinpan', 'gutai'].includes(b))).forEach(b => roleParts.push(BASIS_LABEL[b]));
       if (!lg && bl.every(b => b === 'heir')) base.warns.push(`${F.name(m.id)}は計算上の法定相続人ではありません。根拠（包括受遺者・譲受人等）を確認してください。`);
       if (F.relDeath(m.id, est.T) !== 1 && !(F.persons.get(m.id) || {}).third && !bl.includes('shitei')) base.warns.push(`${F.name(m.id)}は被相続人より前（又は同時）に死亡しています。`);
       return {
