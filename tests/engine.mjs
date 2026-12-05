@@ -194,6 +194,21 @@ function checkFinal(label, res, expect) {
   r = E.computeEstate(t.st, 'A'); check('昭和22年法：相続開始後の欠格（代襲を認め、疑義を警告）', r, { C: '1/2', X: '1/2' });
   n++; if (!r.warnings.some(w => /相続開始後の日付/.test(w))) { fail++; console.log('  NG   相続開始後の欠格の警告がない'); } else console.log('  ok   相続開始後の欠格の警告');
 }
+// 16c 遺言の受遺者・相続させるとされた推定相続人が遺言者の死亡以前に死亡（994条1項、最判平成23年2月22日）
+{ const base = () => { const t = mk(); const A = t.P('A', '1930-01-01'); const B = t.P('B', '1955-01-01', { f: A }); t.P('C', '1980-01-01', { f: B }); t.P('X', '1957-01-01', { f: A }); t.P('Z', '1950-01-01');
+    t.die(B, '2015-01-01'); t.die(A, '2020-01-01'); return t; };
+  const run = (t, items) => { t.st.adjust = { A: { items, notes: [] } }; return E.computeAll(t.st, 'A', { concrete: true, today: '2026-12-05' }); };
+  let t = base();
+  let r = run(t, [{ person: 'B', share: '全部', basis: 'sasero' }]);
+  checkFinal('先に死亡した子に全部相続させる遺言：効力を生じず法定相続（代襲者Cも法定相続分で取得）', r, { C: '1/2', X: '1/2' });
+  n++; if (!r.estates[0].concrete.steps.some(x => /平成23年2月22日/.test(x))) { fail++; console.log('  NG   平成23年判決の説明がない'); } else console.log('  ok   平成23年判決の説明');
+  t = base(); r = run(t, [{ person: 'B', share: '全部', basis: 'sasero', special: '1' }, { person: 'C', share: '全部', basis: 'other' }]);
+  checkFinal('特段の事情あり：その行を除き、入力した承継者の割合による', r, { C: '1' });
+  t = base(); t.die('Z', '2019-01-01'); r = run(t, [{ person: 'Z', share: '1/2', basis: 'hokatsu' }, { person: 'X', share: '1/4', basis: 'heir' }, { person: 'C', share: '1/4', basis: 'heir' }]);
+  checkFinal('先に死亡した第三者への包括遺贈：効力を生じず相続人に帰属（994条1項・995条）', r, { X: '1/2', C: '1/2' });
+  t = base(); r = run(t, [{ person: 'Z', share: '1/2', basis: 'hokatsu' }, { person: 'X', share: '1/4', basis: 'heir' }, { person: 'C', share: '1/4', basis: 'heir' }]);
+  checkFinal('生存している受遺者への包括遺贈はそのまま', r, { Z: '1/2', X: '1/4', C: '1/4' });
+}
 // 17 再転相続：相続人Bが承認・放棄をしないで死亡し、Bの相続人（再転相続人）がAの相続を放棄
 { const base = () => { const t = mk(); const A = t.P('A', '1930-01-01'); const B = t.P('B', '1955-01-01', { f: A }); const X = t.P('X', '1957-01-01', { f: A }); const W = t.P('W', '1956-01-01'); t.marry(B, W, '1980-01-01');
     t.P('C1', '1982-01-01', { f: B, m: W }); t.P('C2', '1984-01-01', { f: B, m: W }); t.die(A, '2023-01-01'); t.die(B, '2023-02-01');

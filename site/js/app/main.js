@@ -387,7 +387,7 @@
   }
 
   // ===== 具体的事情タブ =====
-  const BASIS_OPTS = [['heir', '相続人'], ['shitei', '指定相続分（遺言）'], ['hokatsu', '包括受遺者（遺言）'], ['joto', '相続分の譲受人'], ['kyogi', '遺産分割協議'], ['chotei', '遺産分割調停'], ['shinpan', '遺産分割審判'], ['gutai', '具体的相続分'], ['other', 'その他']];
+  const BASIS_OPTS = [['heir', '相続人'], ['sasero', '相続させる遺言（割合・全部）'], ['shitei', '指定相続分（遺言）'], ['hokatsu', '包括受遺者（遺言）'], ['joto', '相続分の譲受人'], ['kyogi', '遺産分割協議'], ['chotei', '遺産分割調停'], ['shinpan', '遺産分割審判'], ['gutai', '具体的相続分'], ['other', 'その他']];
   function adjOf(dec) { const a = state.adjust[dec] = state.adjust[dec] || {}; if (!Array.isArray(a.items)) a.items = []; if (!Array.isArray(a.notes)) a.notes = []; return a; }
   function renderAdjust() {
     const el = $('#adjustBody');
@@ -405,12 +405,12 @@
       <p class="hint">法定相続分（${esc(est.period.name)}）：${est.heirs.map(x => `${esc(nm(x.id))} ${x.share.toJa()}`).join('、') || '相続人なし'}</p>
       <p class="hint">欠格・廃除・相続放棄は身分事象として入力すると、相続人の範囲（法定相続分）の段階で反映されます。 <button class="sm" data-act="addShikkaku" data-id="${esc(dec)}">欠格・廃除を追加</button> <button class="sm" data-act="addHouki" data-id="${esc(dec)}">相続放棄を追加</button></p></div>`;
     h += `<div class="panel"><div class="row between"><h2>取得割合（入力値）</h2><span><button class="sm" data-adj="legal">法定相続分を取り込む</button> <button class="sm" data-adj="add" data-sec="items">＋ 追加</button></span></div>
-      <p class="hint">遺言（相続分の指定・包括遺贈）、相続分の譲渡・放棄、遺産分割（協議・調停・審判）、別途算定した具体的相続分などから導いた結論の割合を、遺産全体に対する割合で入力してください（例：1/3、3分の1、全部）。このアプリは入力値を所与として説明図(3)と最終取得割合に反映し、割合自体の算定はしません。相続人以外（第三者・法人）も取得者にできます。空欄のときは法定相続分のとおりです。</p>
+      <p class="hint">遺言（相続させる遺言・相続分の指定・包括遺贈）、相続分の譲渡・放棄、遺産分割（協議・調停・審判）、別途算定した具体的相続分などから導いた結論の割合を、遺産全体に対する割合で入力してください（例：1/3、3分の1、全部）。このアプリは入力値を所与として説明図(3)と最終取得割合に反映し、割合自体の算定はしません。相続人以外（第三者・法人）も取得者にできます。空欄のときは法定相続分のとおりです。</p>
       ${a.items.length ? `<table class="tbl"><thead><tr><th>取得者</th><th>割合</th><th>根拠</th><th>メモ</th><th></th></tr></thead><tbody>${a.items.map((x, i) => `<tr>
         <td><select data-sec="items" data-i="${i}" data-f="person">${personOptions(x.person, true)}</select></td>
         <td><input data-sec="items" data-i="${i}" data-f="share" value="${esc(x.share || '')}" size="8" placeholder="1/3"></td>
         <td><select data-sec="items" data-i="${i}" data-f="basis">${sel(BASIS_OPTS, x.basis || 'heir')}</select></td>
-        <td><input data-sec="items" data-i="${i}" data-f="memo" value="${esc(x.memo || '')}" placeholder="遺言日・成立日等"></td>
+        <td><input data-sec="items" data-i="${i}" data-f="memo" value="${esc(x.memo || '')}" placeholder="遺言日・成立日等">${['hokatsu', 'sasero'].includes(x.basis) && x.person && deathEv(x.person) && deathEv(dec) && deathEv(x.person).date <= deathEv(dec).date ? `<label class="chk sm-chk"><input type="checkbox" data-sec="items" data-i="${i}" data-f="special" ${x.special ? 'checked' : ''}> 特段の事情・別段の意思あり（代襲者等に承継させる）</label>` : ''}</td>
         <td><button class="sm danger" data-adj="del" data-sec="items" data-i="${i}">削除</button></td></tr>`).join('')}</tbody></table>` : '<p class="muted">入力なし（法定相続分のとおり）</p>'}</div>`;
     h += `<div class="panel"><div class="row between"><h2>注記（特定の財産など）</h2><button class="sm" data-adj="add" data-sec="notes">＋ 追加</button></div>
       <p class="hint">特定遺贈・特定財産承継遺言（「○○を相続させる」）の対象財産など、割合に表れない事項を説明図(3)の欄外に注記します。</p>
@@ -426,7 +426,7 @@
     const sec = t.dataset.sec, f = t.dataset.f; if (!sec || !f) return;
     const a = adjOf(state.view.adjDec);
     if (sec === 'notes') a.notes[+t.dataset.i] = t.value;
-    else a.items[+t.dataset.i][f] = t.value;
+    else a.items[+t.dataset.i][f] = t.type === 'checkbox' ? (t.checked ? '1' : '') : t.value;
     save(); renderAdjust();
   });
   document.addEventListener('click', ev => {
@@ -1407,7 +1407,7 @@
     const adjust = {};
     Object.entries(obj(src.adjust)).forEach(([k, v]) => {
       const m = mid(k); if (!m) return; const vv = obj(v);
-      adjust[m] = { items: arr(vv.items).map(x => ({ person: mid(obj(x).person), share: str(obj(x).share, 40), basis: pick(obj(x).basis, BASIS_OPTS.map(b => b[0]), 'heir'), memo: str(obj(x).memo, 200) })), notes: arr(vv.notes).map(x => str(x, 300)) };
+      adjust[m] = { items: arr(vv.items).map(x => ({ person: mid(obj(x).person), share: str(obj(x).share, 40), basis: pick(obj(x).basis, BASIS_OPTS.map(b => b[0]), 'heir'), memo: str(obj(x).memo, 200), special: obj(x).special ? '1' : '' })), notes: arr(vv.notes).map(x => str(x, 300)) };
     });
     const sv = obj(src.view), sd = obj(src.diagram), si = obj(src.ichiran), doc = obj(src.doc);
     return Object.assign(emptyState(), {
