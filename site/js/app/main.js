@@ -805,32 +805,90 @@
     });
     return items;
   }
-  const KS = { todo: '未取得', got: '取得済', haiki: '廃棄（交付不能）', na: '不要' };
+  const KS = { todo: '未取得', got: '取得済', haiki: '廃棄・滅失（交付不能）', na: '不要' };
+  // 連続した戸籍の1通ごとの種類
+  const KK = { cur: '現在戸籍', joseki: '除籍', kaisei_h: '改製原戸籍（平成改製）', kaisei_s: '改製原戸籍（昭和改製）', kaisei: '改製原戸籍', old: '旧法戸籍（明治・大正式）', other: 'その他' };
+  const isChain = key => /:(b2d|b2now)$/.test(key);
+  function guessKind(t) {
+    if (/改製原/.test(t)) return /平成/.test(t) ? 'kaisei_h' : /昭和/.test(t) ? 'kaisei_s' : 'kaisei';
+    if (/明治|大正|旧法/.test(t)) return 'old';
+    if (/除籍/.test(t)) return 'joseki';
+    if (/現在/.test(t)) return 'cur';
+    return 'other';
+  }
+  // 1通ずつ入力していればその集計から行全体の状況を決める
+  function kosekiStatus(k) {
+    const parts = (k && k.parts) || [];
+    if (!parts.length) return (k && k.status) || 'todo';
+    const st = parts.map(x => x.status || 'todo').filter(v => v !== 'na');
+    if (!st.length) return 'na';
+    if (st.includes('todo')) return 'todo';
+    return st.includes('haiki') ? 'haiki' : 'got';
+  }
+  function partsFromHist(pid) {
+    return String((P(pid) || {}).honsekiHist || '').split('\n').map(t => t.trim()).filter(Boolean).map(t => ({ kind: guessKind(t), text: t, status: 'todo', memo: '' }));
+  }
   function renderKoseki() {
     const res = compute('legal'); const el = $('#kosekiBody');
     if (!res || res.error) { el.innerHTML = '<p class="muted">被相続人を選択してください。</p>'; return; }
     const items = buildKoseki(res, compute('concrete'));
     const cnt = { todo: 0, got: 0, haiki: 0, na: 0 };
-    items.forEach(it => { const st = (state.koseki[it.key] || {}).status || 'todo'; cnt[st]++; });
-    let h = `<p class="summary">全${items.length}件：未取得 ${cnt.todo}／取得済 ${cnt.got}／廃棄 ${cnt.haiki}／不要 ${cnt.na}</p>`;
+    items.forEach(it => { cnt[kosekiStatus(state.koseki[it.key])]++; });
+    let h = `<p class="summary">全${items.length}件：未取得 ${cnt.todo}／取得済 ${cnt.got}／廃棄・滅失あり ${cnt.haiki}／不要 ${cnt.na}</p>`;
     h += `<table class="tbl koseki"><thead><tr><th>書類</th><th>目的</th><th>本籍等</th><th>状況・メモ</th></tr></thead><tbody>`;
     items.forEach(it => {
       const p = P(it.pid) || {}; const k = state.koseki[it.key] || {};
-      const st = k.status || 'todo';
+      const parts = k.parts || [];
+      const st = kosekiStatus(k);
+      const chain = isChain(it.key);
       const bd = birthEvFrom(it.pid);
-      const old = it.b2d && bd && bd < '1926-12-25';
-      h += `<tr class="st-${st}"><td>${esc(it.title)}${it.court ? '<br><small class="muted">（市区町村ではなく家庭裁判所・判決等）</small>' : ''}${old && st !== 'haiki' ? '<br><small class="hint">古い除籍・改製原戸籍は保存期間の経過により廃棄されている場合があります。</small>' : ''}</td>
+      const old = chain && bd && bd < '1926-12-25';
+      let stat;
+      if (chain && parts.length) {
+        const c = { todo: 0, got: 0, haiki: 0, na: 0 }; parts.forEach(x => c[x.status || 'todo']++);
+        stat = `<div class="kp-sum">${esc(String(parts.length))}通：取得済 ${c.got}／未取得 ${c.todo}${c.haiki ? `／<b>廃棄・滅失 ${c.haiki}</b>` : ''}${c.na ? `／不要 ${c.na}` : ''}</div>
+          <table class="kparts"><tbody>${parts.map((x, i) => `<tr class="st-${esc(x.status || 'todo')}">
+            <td><select class="kp-kind" data-k="${esc(it.key)}" data-i="${esc(String(i))}">${Object.entries(KK).map(([v, l]) => `<option value="${esc(v)}" ${v === x.kind ? 'selected' : ''}>${l}</option>`).join('')}</select>
+              <input class="kp-text" data-k="${esc(it.key)}" data-i="${esc(String(i))}" value="${esc(x.text || '')}" placeholder="本籍・筆頭者"></td>
+            <td><select class="kp-st" data-k="${esc(it.key)}" data-i="${esc(String(i))}">${Object.entries(KS).map(([v, l]) => `<option value="${esc(v)}" ${v === (x.status || 'todo') ? 'selected' : ''}>${l}</option>`).join('')}</select>
+              <input class="kp-memo" data-k="${esc(it.key)}" data-i="${esc(String(i))}" value="${esc(x.memo || '')}" placeholder="メモ（請求先・取得日等）"></td>
+            <td><button type="button" class="kp-del" data-k="${esc(it.key)}" data-i="${esc(String(i))}" title="この1通を削除" aria-label="この1通を削除">×</button></td></tr>`).join('')}</tbody></table>`;
+      } else {
+        stat = `<select data-k="${esc(it.key)}" class="ks">${Object.entries(KS).map(([v, l]) => `<option value="${esc(v)}" ${v === st ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+      }
+      if (chain) stat += `<div class="kp-btns"><button type="button" class="kp-add" data-k="${esc(it.key)}">＋ 戸籍を1通追加</button>${p.honsekiHist ? ` <button type="button" class="kp-hist" data-k="${esc(it.key)}">本籍の変遷から取り込む</button>` : ''}</div>`
+        + (parts.length ? '' : '<small class="muted">一部の除籍・改製原戸籍だけが廃棄・滅失しているときは、1通ずつ入力して状況を付けてください。</small>');
+      h += `<tr class="st-${esc(st)}"><td>${esc(it.title)}${it.court ? '<br><small class="muted">（市区町村ではなく家庭裁判所・判決等）</small>' : ''}${old && st !== 'haiki' ? '<br><small class="hint">古い除籍・改製原戸籍は保存期間の経過により廃棄されている場合があります。</small>' : ''}</td>
         <td><small>${it.purposes.map(esc).join('<br>')}</small></td>
-        <td><small>${p.honseki ? '本籍 ' + esc(p.honseki) : ''}${p.honsekiHist ? '<br>' + esc(p.honsekiHist).replace(/\n/g, '<br>') : ''}</small></td>
-        <td><select data-k="${esc(it.key)}" class="ks">${Object.entries(KS).map(([v, l]) => `<option value="${esc(v)}" ${v === st ? 'selected' : ''}>${l}</option>`).join('')}</select>
-          <input class="km" data-k="${esc(it.key)}" value="${esc(k.memo || '')}" placeholder="メモ（請求先・取得日等）">
-          ${st === 'haiki' ? `<div class="haiki">市区町村長の「除籍等の謄本を交付することができない」旨の証明書（いわゆる廃棄証明書・告知書）を取得してください。相続登記では、戸籍・残存する除籍等の謄本に加えこの証明書があれば足り、「他に相続人はない」旨の相続人全員の証明書は不要です（平成28年3月11日法務省民二第219号通達。明治5年式戸籍（壬申戸籍）を除く）。</div>` : ''}</td></tr>`;
+        <td><small>${p.honseki ? '本籍 ' + esc(p.honseki) : ''}${p.honsekiHist && !parts.length ? '<br>' + esc(p.honsekiHist).replace(/\n/g, '<br>') : ''}</small></td>
+        <td>${stat}
+          <input class="km" data-k="${esc(it.key)}" value="${esc(k.memo || '')}" placeholder="${esc(parts.length ? 'この書類全体のメモ' : 'メモ（請求先・取得日等）')}">
+          ${st === 'haiki' ? `<div class="haiki">${parts.length ? '廃棄・滅失により交付を受けられない除籍・改製原戸籍について、' : ''}市区町村長の「除籍等の謄本を交付することができない」旨の証明書（いわゆる廃棄証明書・告知書）を取得してください。相続登記では、戸籍・残存する除籍等の謄本に加えこの証明書があれば足り、「他に相続人はない」旨の相続人全員の証明書は不要です（平成28年3月11日法務省民二第219号通達。明治5年式戸籍（壬申戸籍）を除く）。</div>` : ''}</td></tr>`;
     });
     h += '</tbody></table>';
-    h += `<div class="note">ℹ 除籍簿の保存期間は当該年度の翌年から150年（戸籍法施行規則5条4項）。廃棄済みの部分は、残存する戸籍・除籍等で相続人を確定できるかを確認し、廃棄証明書を添付します。戸籍に記載されている者又はその配偶者・直系尊属・直系卑属は、磁気ディスクで調製された戸籍・除籍の謄本を本籍地以外の指定市町村長にも請求できます（戸籍法120条の2第1項1号・10条1項）。</div>`;
+    h += `<div class="note">ℹ 出生から死亡までの戸籍は、通常、現在戸籍（除籍）・改製原戸籍・転籍前の除籍など複数通に分かれます。廃棄・滅失しているのは保存期間を経過した古い除籍・改製原戸籍の一部であることが多いため、1通ずつ取得状況を付けられます。除籍簿・改製原戸籍簿の保存期間は当該年度の翌年から150年（戸籍法施行規則5条4項）。廃棄済みの部分は、残存する戸籍・除籍等で相続人を確定できるかを確認し、廃棄証明書を添付します。戸籍に記載されている者又はその配偶者・直系尊属・直系卑属は、磁気ディスクで調製された戸籍・除籍の謄本を本籍地以外の指定市町村長にも請求できます（戸籍法120条の2第1項1号・10条1項）。</div>`;
     el.innerHTML = h;
-    $$('.ks').forEach(s => s.onchange = () => { state.koseki[s.dataset.k] = Object.assign(state.koseki[s.dataset.k] || {}, { status: s.value }); save(); renderKoseki(); });
-    $$('.km').forEach(s => s.onchange = () => { state.koseki[s.dataset.k] = Object.assign(state.koseki[s.dataset.k] || {}, { memo: s.value }); save(); });
+    const K = key => (state.koseki[key] = state.koseki[key] || { status: 'todo', memo: '' });
+    const part = e => (K(e.dataset.k).parts || [])[+e.dataset.i];
+    $$('.ks').forEach(s => s.onchange = () => { K(s.dataset.k).status = s.value; save(); renderKoseki(); });
+    $$('.km').forEach(s => s.onchange = () => { K(s.dataset.k).memo = s.value; save(); });
+    $$('.kp-kind').forEach(s => s.onchange = () => { const x = part(s); if (x) x.kind = s.value; save(); });
+    $$('.kp-text').forEach(s => s.onchange = () => { const x = part(s); if (x) x.text = s.value; save(); });
+    $$('.kp-memo').forEach(s => s.onchange = () => { const x = part(s); if (x) x.memo = s.value; save(); });
+    $$('.kp-st').forEach(s => s.onchange = () => { const x = part(s); if (x) x.status = s.value; save(); renderKoseki(); });
+    $$('.kp-del').forEach(b => b.onclick = () => { const k = K(b.dataset.k); (k.parts || []).splice(+b.dataset.i, 1); if (k.parts && !k.parts.length) delete k.parts; save(); renderKoseki(); });
+    $$('.kp-add').forEach(b => b.onclick = () => {
+      const k = K(b.dataset.k); if (!k.parts) k.parts = [];
+      if (k.parts.length >= 30) { notify('1つの書類に入力できるのは30通までです。'); return; }
+      k.parts.push({ kind: 'other', text: '', status: 'todo', memo: '' }); save(); renderKoseki();
+    });
+    $$('.kp-hist').forEach(b => b.onclick = () => {
+      const k = K(b.dataset.k); if (!k.parts) k.parts = [];
+      const have = new Set(k.parts.map(x => x.text));
+      const add = partsFromHist(b.dataset.k.split(':')[0]).filter(x => !have.has(x.text));
+      if (!add.length) { notify('取り込む行がありません（入力済みの行と同じです）。'); return; }
+      k.parts.push(...add.slice(0, 30 - k.parts.length)); save(); renderKoseki();
+    });
   }
   function birthEvFrom(id) { return birthEv(id)?.date || ''; }
 
@@ -887,6 +945,11 @@
     const hikari = add('社会福祉法人ひかり会', '', { third: true, address: '大阪府大阪市中央区○○一丁目1番1号' });
     s.rootId = taro;
     s.adjust[taro] = { items: [{ person: hana, share: '9/20', basis: 'heir', memo: '' }, { person: ita, share: '9/100', basis: 'heir', memo: '' }, { person: misa, share: '9/100', basis: 'heir', memo: '' }, { person: jiro, share: '9/100', basis: 'heir', memo: '' }, { person: sabu, share: '9/50', basis: 'heir', memo: '' }, { person: hikari, share: '1/10', basis: 'hokatsu', memo: '平成9年1月10日付け公正証書遺言' }], notes: ['大阪市北区西天満二丁目1番の土地・建物 → 甲野花子（特定財産承継遺言）'] };
+    // 甲野太郎の出生から死亡までの戸籍：父甲野一の除籍だけが廃棄済みという例
+    s.koseki[`${taro}:b2d`] = { status: 'todo', memo: '', parts: [
+      { kind: 'joseki', text: '大阪府大阪市北区西天満二丁目1番 筆頭者 甲野太郎', status: 'got', memo: '' },
+      { kind: 'kaisei_s', text: '大阪府大阪市北区西天満二丁目1番 筆頭者 甲野太郎', status: 'got', memo: '' },
+      { kind: 'old', text: '兵庫県神戸市中央区○○町3番 筆頭者 甲野一', status: 'haiki', memo: '神戸市中央区から廃棄証明書を取得' }] };
     s.doc = { author: '', created: '' };
     return s;
   }
@@ -942,7 +1005,7 @@
     const s2 = JSON.parse(JSON.stringify(state));
     const map = new Map();
     s2.persons.forEach((p, i) => { map.set(p.id, '人物' + (i + 1)); p.name = '人物' + (i + 1); ['honseki', 'address', 'toukiAddress', 'honsekiHist', 'note'].forEach(k => { if (p[k]) p[k] = ''; }); });
-    Object.values(s2.koseki || {}).forEach(k => { if (k.memo) k.memo = ''; });
+    Object.values(s2.koseki || {}).forEach(k => { if (k.memo) k.memo = ''; (k.parts || []).forEach(x => { x.text = ''; x.memo = ''; }); });
     Object.values(s2.adjust || {}).forEach(a => { (a.items || []).forEach(x => { x.memo = ''; }); a.notes = (a.notes || []).map(() => '（注記）'); });
     s2.doc = { author: '', created: '' };
     return s2;
@@ -980,7 +1043,7 @@
     const so = obj(src.opts), byDec = {};
     Object.entries(obj(so.illegitByDec)).forEach(([k, v]) => { const m = mid(k); if (m) byDec[m] = pick(v, ['equal', 'half'], 'equal'); });
     const koseki = {};
-    Object.entries(obj(src.koseki)).slice(0, 2000).forEach(([k, v]) => { const vv = obj(v); koseki[str(k, 200)] = { status: pick(vv.status, Object.keys(KS), 'todo'), memo: str(vv.memo, 300) }; });
+    Object.entries(obj(src.koseki)).slice(0, 2000).forEach(([k, v]) => { const vv = obj(v); const e = { status: pick(vv.status, Object.keys(KS), 'todo'), memo: str(vv.memo, 300) }; const parts = arr(vv.parts).slice(0, 30).map(x => { const o = obj(x); return { kind: pick(o.kind, Object.keys(KK), 'other'), text: str(o.text, 300), status: pick(o.status, Object.keys(KS), 'todo'), memo: str(o.memo, 300) }; }); if (parts.length) e.parts = parts; koseki[str(k, 200)] = e; });
     const adjust = {};
     Object.entries(obj(src.adjust)).forEach(([k, v]) => {
       const m = mid(k); if (!m) return; const vv = obj(v);
