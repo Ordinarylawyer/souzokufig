@@ -356,7 +356,9 @@
 
 
     // 代襲事由（死亡・同時死亡・欠格・廃除）
-    function daishuCause(pid) {
+    // noHaijo：兄弟姉妹・甥姪の系統（遺留分がないので廃除の対象とならない）
+    const disqWarned = new Set();
+    function daishuCause(pid, noHaijo) {
       const r = F.relDeath(pid, T);
       if (r === -1) return 'death';
       if (r === 0) {
@@ -364,7 +366,19 @@
         warnings.push(`${F.name(pid)}は被相続人と同日に死亡しています（昭和37年改正前は同時死亡の推定規定がなく、「相続の開始前に死亡」を要件としていました）。死亡の先後が分かる場合は時刻か同日の死亡の順番を入力してください。ここでは先に死亡したものとして扱っています。`);
         return 'death';
       }
-      if (isDisq(pid)) return 'disq';
+      const dq = isDisq(pid);
+      if (dq) {
+        if (dq.kind === '廃除' && noHaijo) {
+          if (!disqWarned.has('h' + pid)) { disqWarned.add('h' + pid); warnings.push(`${F.name(pid)}の廃除は考慮していません。廃除できるのは遺留分を有する推定相続人に限られ（民法892条。昭和22年改正後の旧892条、明治民法998条も同じ）、兄弟姉妹及びその代襲者には遺留分がないためです（民法1042条1項。昭和22年改正後・平成30年改正前は1028条）。`); }
+          return null;
+        }
+        if (pn <= 3 && dq.date && dq.date > T.date && !disqWarned.has('t' + pid)) {
+          disqWarned.add('t' + pid);
+          const law = pn === 1 ? '明治民法995条（家督相続は974条）' : pn === 2 ? '応急措置法7条2項により明治民法995条' : '昭和22年法律第222号による改正後の民法888条';
+          warnings.push(`${F.name(pid)}の${dq.kind || '欠格・廃除'}（${dq.date}）は相続開始後の日付です。昭和37年改正前は「相続の開始前に、死亡し、又はその相続権を失つた」場合に代襲するとされていた（${law}）ため、相続開始後に生じた欠格や遺言による廃除（被相続人の死亡の時にさかのぼって効力を生ずる）で代襲するかには疑義があります。昭和37年改正後の887条2項は「相続の開始以前に死亡したとき、又は第891条の規定に該当し、若しくは廃除によって、その相続権を失ったとき」として時期の限定を外しました。ここでは代襲を認めて計算しています。`);
+        }
+        return 'disq';
+      }
       return null;
     }
 
@@ -394,7 +408,7 @@
         excluded.push({ id: pid, reason: '相続放棄（初めから相続人とならなかったものとみなす・代襲なし）' });
         return [];
       }
-      const cause = daishuCause(pid);
+      const cause = daishuCause(pid, ['sibling', 'nephew'].includes(kindChild(gen)));
       if (!cause) {
         if (!F.bornBy(pid, T)) return [];
         return [{ id: pid, w: ONE(), kind: kindChild(gen), path }];
@@ -500,9 +514,9 @@
         const startFn = pid => { if (pid === s.id) return relStart; const ds = descStart(pid, s.id, T.date); return ds === null ? null : (ds > relStart ? ds : relStart); };
         let list;
         if (!allowDaishu) {
-          const cause = daishuCause(s.id);
+          const cause = daishuCause(s.id, true);
           if (isRen(s.id) && !cause) list = accrueMode ? [{ id: s.id, w: ONE(), kind: 'sibling', path: [decId, s.id], ren: true }] : (excluded.push({ id: s.id, reason: '相続放棄' }), []);
-          else if (cause) { excluded.push({ id: s.id, reason: '相続開始前に死亡（応急措置法下では兄弟姉妹の代襲相続なし）' }); list = []; }
+          else if (cause) { excluded.push({ id: s.id, reason: (cause === 'disq' ? `${isDisq(s.id).kind || '欠格'}により相続権喪失` : '相続開始前に死亡') + '（応急措置法下では兄弟姉妹の代襲相続なし）' }); list = []; }
           else list = [{ id: s.id, w: ONE(), kind: 'sibling', path: [decId, s.id] }];
         } else {
           list = branchOf(s.id, [decId], 0, startFn, multi, g => g === 0 ? 'sibling' : 'nephew');

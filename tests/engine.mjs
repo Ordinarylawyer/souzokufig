@@ -179,6 +179,21 @@ function checkFinal(label, res, expect) {
   t.st.events.filter(e => e.type === 'death').forEach(e => { delete e.seq; });
   checkFinal('同日死亡で時刻も順番もなし：3人とも同時死亡', E.computeAll(t.st, D), { B: '1/2', a: '1/2' });
 }
+// 16b 代襲原因：放棄は代襲原因でない、欠格・廃除は代襲原因、兄弟姉妹の廃除は無効、昭和37年改正前の相続開始後の欠格は警告
+{ const kids = () => { const t = mk(); const A = t.P('A', '1940-01-01'); const B = t.P('B', '1965-01-01', { f: A }); t.P('C', '1990-01-01', { f: B }); t.P('X', '1967-01-01', { f: A }); t.die(A, '2020-01-01'); return t; };
+  let t = kids(); t.houki('B', 'A', '2020-02-01'); check('子の相続放棄：代襲しない', E.computeEstate(t.st, 'A'), { X: '1' });
+  t = kids(); t.ev('shikkaku', '2020-02-01', { person: 'B', decedent: 'A', kind: '欠格' }); check('子の欠格（相続開始後に生じたものを含む）：代襲する（887条2項）', E.computeEstate(t.st, 'A'), { C: '1/2', X: '1/2' });
+  t = kids(); t.ev('shikkaku', '2019-02-01', { person: 'B', decedent: 'A', kind: '廃除' }); check('子の廃除：代襲する', E.computeEstate(t.st, 'A'), { C: '1/2', X: '1/2' });
+  const sib = () => { const t = mk(); const G = t.P('G', '1900-01-01'); t.P('A', '1940-01-01', { f: G }); const S = t.P('S', '1942-01-01', { f: G }); t.P('N', '1970-01-01', { f: S }); t.P('Y', '1944-01-01', { f: G }); t.die(G, '1990-01-01'); t.die('A', '2020-01-01'); return t; };
+  t = sib(); t.ev('shikkaku', '2019-01-01', { person: 'S', decedent: 'A', kind: '廃除' });
+  let r = E.computeEstate(t.st, 'A'); check('兄弟姉妹の廃除：遺留分がないので考慮しない', r, { S: '1/2', Y: '1/2' });
+  n++; if (!r.warnings.some(w => /廃除は考慮していません/.test(w))) { fail++; console.log('  NG   兄弟姉妹の廃除の警告がない'); } else console.log('  ok   兄弟姉妹の廃除の警告');
+  t = sib(); t.ev('shikkaku', '2020-02-01', { person: 'S', decedent: 'A', kind: '欠格' }); check('兄弟姉妹の欠格：甥姪が代襲（889条2項）', E.computeEstate(t.st, 'A'), { N: '1/2', Y: '1/2' });
+  t = mk(); const A = t.P('A', '1900-01-01'); const B = t.P('B', '1925-01-01', { f: A }); t.P('C', '1950-01-01', { f: B }); t.P('X', '1927-01-01', { f: A }); t.die(A, '1955-01-01');
+  t.ev('shikkaku', '1955-06-01', { person: B, decedent: A, kind: '欠格' });
+  r = E.computeEstate(t.st, 'A'); check('昭和22年法：相続開始後の欠格（代襲を認め、疑義を警告）', r, { C: '1/2', X: '1/2' });
+  n++; if (!r.warnings.some(w => /相続開始後の日付/.test(w))) { fail++; console.log('  NG   相続開始後の欠格の警告がない'); } else console.log('  ok   相続開始後の欠格の警告');
+}
 // 17 再転相続：相続人Bが承認・放棄をしないで死亡し、Bの相続人（再転相続人）がAの相続を放棄
 { const base = () => { const t = mk(); const A = t.P('A', '1930-01-01'); const B = t.P('B', '1955-01-01', { f: A }); const X = t.P('X', '1957-01-01', { f: A }); const W = t.P('W', '1956-01-01'); t.marry(B, W, '1980-01-01');
     t.P('C1', '1982-01-01', { f: B, m: W }); t.P('C2', '1984-01-01', { f: B, m: W }); t.die(A, '2023-01-01'); t.die(B, '2023-02-01');
