@@ -194,6 +194,33 @@ function checkFinal(label, res, expect) {
   r = E.computeEstate(t.st, 'A'); check('昭和22年法：相続開始後の欠格（代襲を認め、疑義を警告）', r, { C: '1/2', X: '1/2' });
   n++; if (!r.warnings.some(w => /相続開始後の日付/.test(w))) { fail++; console.log('  NG   相続開始後の欠格の警告がない'); } else console.log('  ok   相続開始後の欠格の警告');
 }
+// 16c 遺言の受遺者・相続させるとされた推定相続人が遺言者の死亡以前に死亡（994条1項、最判平成23年2月22日）
+{ const base = () => { const t = mk(); const A = t.P('A', '1930-01-01'); const B = t.P('B', '1955-01-01', { f: A }); t.P('C', '1980-01-01', { f: B }); t.P('X', '1957-01-01', { f: A }); t.P('Z', '1950-01-01');
+    t.die(B, '2015-01-01'); t.die(A, '2020-01-01'); return t; };
+  const run = (t, items) => { t.st.adjust = { A: { items, notes: [] } }; return E.computeAll(t.st, 'A', { concrete: true, today: '2026-12-05' }); };
+  let t = base();
+  let r = run(t, [{ person: 'B', share: '全部', basis: 'shitei' }]);
+  checkFinal('先に死亡した子に全部相続させる遺言（相続分の指定として扱う）：効力を生じず法定相続（代襲者Cも法定相続分で取得）', r, { C: '1/2', X: '1/2' });
+  n++; if (!r.estates[0].concrete.steps.some(x => /平成23年2月22日/.test(x))) { fail++; console.log('  NG   平成23年判決の説明がない'); } else console.log('  ok   平成23年判決の説明');
+  n++; if (!r.estates[0].concrete.warns.some(x => /が選ばれていません/.test(x))) { fail++; console.log('  NG   代襲意思の未選択の警告がない'); } else console.log('  ok   代襲意思の未選択の警告');
+  t = base(); r = run(t, [{ person: 'B', share: '全部', basis: 'shitei', daishu: 'no' }]);
+  checkFinal('代襲させる意思なし：効力を生じず法定相続', r, { C: '1/2', X: '1/2' });
+  t = base(); r = run(t, [{ person: 'B', share: '全部', basis: 'shitei', daishu: 'yes' }]);
+  checkFinal('代襲させる意思あり（特段の事情）：代襲者Cが承継', r, { C: '1' });
+  { const t2 = base(); const r2 = run(t2, [{ person: 'B', share: '全部', basis: 'shitei', daishu: 'other', succ: 'X' }]);
+    checkFinal('代襲者以外の者に承継させる意思あり：選んだ承継者（人物に登録した者）が承継', r2, { X: '1' });
+    const r3 = run(base(), [{ person: 'B', share: '全部', basis: 'shitei', daishu: 'other' }]);
+    n++; if (!r3.estates[0].concrete.warns.some(x => /承継する者が選ばれていません/.test(x))) { fail++; console.log('  NG   承継者未選択の警告がない'); } else console.log('  ok   承継者未選択の警告'); }
+  n++; if (!r.estates[0].involved.has('B')) { fail++; console.log('  NG   被代襲者Bが説明図の対象にない'); } else console.log('  ok   被代襲者Bも説明図の対象');
+  t = base(); t.P('C2', '1982-01-01', { f: 'B' }); r = run(t, [{ person: 'B', share: '1/2', basis: 'shitei', daishu: 'yes' }, { person: 'X', share: '1/2', basis: 'shitei', daishu: 'no' }]);
+  checkFinal('代襲させる意思あり・代襲者2人：代襲相続の割合で分ける', r, { C: '1/4', C2: '1/4', X: '1/2' });
+  { const t4 = base(); t4.die('Z', '2019-01-01'); const r4 = run(t4, [{ person: 'Z', share: '1/2', basis: 'hokatsu', special: '1', succ: 'X' }, { person: 'X', share: '1/4', basis: 'heir' }, { person: 'C', share: '1/4', basis: 'heir' }]);
+    checkFinal('包括遺贈に別段の意思表示（995条ただし書）：選んだ者に帰属', r4, { X: '3/4', C: '1/4' }); }
+  t = base(); t.die('Z', '2019-01-01'); r = run(t, [{ person: 'Z', share: '1/2', basis: 'hokatsu' }, { person: 'X', share: '1/4', basis: 'heir' }, { person: 'C', share: '1/4', basis: 'heir' }]);
+  checkFinal('先に死亡した第三者への包括遺贈：効力を生じず相続人に帰属（994条1項・995条）', r, { X: '1/2', C: '1/2' });
+  t = base(); r = run(t, [{ person: 'Z', share: '1/2', basis: 'hokatsu' }, { person: 'X', share: '1/4', basis: 'heir' }, { person: 'C', share: '1/4', basis: 'heir' }]);
+  checkFinal('生存している受遺者への包括遺贈はそのまま', r, { Z: '1/2', X: '1/4', C: '1/4' });
+}
 // 17 再転相続：相続人Bが承認・放棄をしないで死亡し、Bの相続人（再転相続人）がAの相続を放棄
 { const base = () => { const t = mk(); const A = t.P('A', '1930-01-01'); const B = t.P('B', '1955-01-01', { f: A }); const X = t.P('X', '1957-01-01', { f: A }); const W = t.P('W', '1956-01-01'); t.marry(B, W, '1980-01-01');
     t.P('C1', '1982-01-01', { f: B, m: W }); t.P('C2', '1984-01-01', { f: B, m: W }); t.die(A, '2023-01-01'); t.die(B, '2023-02-01');
