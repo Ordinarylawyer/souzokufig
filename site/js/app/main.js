@@ -1003,7 +1003,6 @@
     if (!personOf(io.dec).address) lst.push('被相続人の最後の住所が入力されていません（一覧図の必要的記載事項です。不動産登記規則247条1項1号）。');
     if (io.zoku === 'ko') lst.push('続柄を「子」「配偶者」等とした一覧図は、相続税の申告など利用できない手続があります。');
     else lst.push('続柄（長男・二女等）は、入力された出生日・性別・父母から自動で付けています。戸籍の記載と照合し、違うときは人物の「続柄（説明図用）」を入力してください（第1次相続の被相続人との続柄に限り反映します）。');
-    if (est.order === 3 && est.heirs.some(h => h.kind === 'sibling' && h.full === false)) lst.push('父母の一方のみを同じくする兄弟姉妹がいます。法務局の様式（父母の一方のみを同じくする兄弟姉妹がいる場合）と見比べてください。');
     (est.warnings || []).forEach(w => lst.push(w));
     notes.innerHTML = lst.length ? `<ul class="notes">${lst.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : '';
   }
