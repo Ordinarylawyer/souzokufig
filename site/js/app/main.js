@@ -825,23 +825,25 @@
     const spouses = heirs.filter(h => (h.multi || [h.kind]).includes('spouse'));
     const others = heirs.filter(h => !spouses.includes(h));
     const lineOf = (h, tree) => {
+      // 法務局の記載例の順：住所・出生・（続柄）・氏名（申出人は「（申出人）」を併記）。代襲者は続柄を「（孫・代襲者）」とする
       const L = [];
-      L.push({ t: `（${ichiranZoku(h, dec, F, opt.zoku)}）`, cls: 'role' });
       if (!tree) hidaishuLines(h, F).forEach(t => L.push({ t, cls: 'sub' }));
-      if (h.kind === 'sibling' && h.full === false) L.push({ t: '（父母の一方のみを同じくする）', cls: 'sub' });
       const p = P(h.id) || {};
       if (opt.addr && p.address) wrap('住所　' + p.address, 18).forEach(t => L.push({ t, cls: 'sub' }));
       const b = F.birthDate(h.id); if (b) L.push({ t: '出生　' + wa(b) });
-      const marks = (h.id === opt.applicant ? '（申出人）' : '') + ((h.kind === 'daishu' || h.kind === 'nephew') ? '（代襲者）' : '');
-      L.push({ t: p.name + marks, cls: 'name' });
+      if (h.kind === 'sibling' && h.full === false) L.push({ t: '（父母の一方のみを同じくする）', cls: 'sub' });
+      const daishu = h.kind === 'daishu' || h.kind === 'nephew';
+      L.push({ t: `（${ichiranZoku(h, dec, F, opt.zoku)}${daishu ? '・代襲者' : ''}）`, cls: 'role' });
+      L.push({ t: p.name + (h.id === opt.applicant ? '（申出人）' : ''), cls: 'name' });
       return L;
     };
     const decLines = () => {
-      const L = [{ t: '（被相続人）', cls: 'role' }];
-      if (dp.address) wrap('最後の住所　' + dp.address, 18).forEach(t => L.push({ t, cls: 'sub' }));
-      if (opt.honseki && dp.honseki) wrap('最後の本籍　' + dp.honseki, 18).forEach(t => L.push({ t, cls: 'sub' }));
+      const L = [];
+      if (dp.address) { L.push({ t: '最後の住所', cls: 'sub' }); wrap(dp.address, 18).forEach(t => L.push({ t, cls: 'sub' })); }
+      if (opt.honseki && dp.honseki) { L.push({ t: '最後の本籍', cls: 'sub' }); wrap(dp.honseki, 18).forEach(t => L.push({ t, cls: 'sub' })); }
       const b = F.birthDate(dec); if (b) L.push({ t: '出生　' + wa(b) });
       const d = F.death(dec); if (d) L.push({ t: '死亡　' + wa(d.date) });
+      L.push({ t: '（被相続人）', cls: 'role' });
       L.push({ t: dp.name, cls: 'name' });
       return L;
     };
@@ -883,7 +885,12 @@
       function placeItem(it, x, y) {
         let L, w;
         if (it.h) { L = lineOf(it.h, true); w = IBW; }
-        else { const d = F.death(it.id); L = [{ t: d && d.date ? `被代襲者（${wa(d.date)}死亡）` : '被代襲者', cls: 'sub' }]; w = Math.min(HBW, 8 + [...L[0].t].reduce((v, ch) => v + (ch.charCodeAt(0) < 256 ? 6.2 : 11.5), 0)); }
+        else {
+          // 被代襲者：氏名は書かず「被代襲者」「（年月日死亡）」の2行（廃除による代襲は死亡日がない）
+          const d = F.death(it.id);
+          L = [{ t: '被代襲者' }].concat(d && d.date ? [{ t: `（${wa(d.date)}死亡）` }] : []);
+          w = Math.min(HBW, 8 + Math.max(...L.map(l => [...l.t].reduce((v, ch) => v + (ch.charCodeAt(0) < 256 ? 7 : 12.5), 0))));
+        }
         const n = { x, y, L, w, h: it.h }; nodes.push(n);
         let bottom = y + bh(L);
         if (it.kids.length) {
@@ -981,8 +988,11 @@
     const created = state.doc.created ? (wa(parseDate(state.doc.created) || '') || state.doc.created) : wa(today());
     foot.push({ t: '作成日：' + created, x: IPAD, y }); y += 20;
     const au = ichiranAuthor(opt);
-    foot.push({ t: '作成者：' + au.name, x: IPAD, y }); y += 20;
-    if (au.addr) { wrap('（住所：' + au.addr + '）', 40).forEach(t => { foot.push({ t, x: IPAD + 56, y }); y += 18; }); }
+    // 記載例：「作成者：住所 …」の次の行に「氏名 …」
+    if (au.addr) {
+      wrap('住所　' + au.addr, 36).forEach((t, i) => { foot.push({ t: (i === 0 ? '作成者：' : '') + t, x: IPAD + (i === 0 ? 0 : 56), y }); y += 18; });
+      foot.push({ t: '氏名　' + au.name, x: IPAD + 56, y }); y += 20;
+    } else { foot.push({ t: '作成者：氏名　' + au.name, x: IPAD, y }); y += 20; }
     const H = y + 20;
     let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${esc(String(W))} ${esc(String(H))}" width="${esc(String(W))}" height="${esc(String(H))}" font-family="'Noto Serif JP','Yu Mincho','Hiragino Mincho ProN',serif" font-size="12.5">`;
     s += `<rect width="100%" height="100%" fill="#fff"/>`;
@@ -1050,6 +1060,7 @@
     if (!personOf(io.dec).address) lst.push('被相続人の最後の住所が入力されていません（一覧図の必要的記載事項です。不動産登記規則247条1項1号）。');
     if (io.selfAuthor && !io.applicant) lst.push('「作成者は申出人」にしていますが、申出人が選ばれていません。申出人を選ぶと、その氏名・住所を作成者欄に転記します。');
     else if (io.selfAuthor && !personOf(io.applicant).address) lst.push('申出人の住所が入力されていないため、作成者の住所は空欄です（人物の「住所」に入力すると転記されます）。');
+    if (!ichiranAuthor(io).addr) lst.push('作成者の住所が入力されていません。法務局の記載例では、作成者は作成した日を記載し、自身の住所を記載の上、記名します。');
     if (io.zoku === 'ko') lst.push('続柄を「子」「配偶者」等とした一覧図は、相続税の申告など利用できない手続があります。');
     else lst.push('続柄（長男・二女等）は、入力された出生日・性別・父母から自動で付けています。戸籍の記載と照合し、違うときは人物の「続柄（説明図用）」を入力してください（第1次相続の被相続人との続柄に限り反映します）。');
     (est.warnings || []).forEach(w => lst.push(w));
