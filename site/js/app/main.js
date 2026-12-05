@@ -91,7 +91,7 @@
   const EV_LABEL = { birth: '出生', death: '死亡', marriage: '婚姻', divorce: '離婚', ninchi: '認知', adoption: '養子縁組', rien: '離縁', houki: '相続放棄', shikkaku: '欠格・廃除' };
   function personOptions(sel, allowEmpty = true, exclude) {
     const list = state.persons.slice().sort((a, b) => (birthEv(a.id)?.date || '9') < (birthEv(b.id)?.date || '9') ? -1 : 1);
-    return (allowEmpty ? '<option value="">（なし）</option>' : '') + list.filter(p => p.id !== exclude).map(p => `<option value="${p.id}" ${p.id === sel ? 'selected' : ''}>${esc(p.name)}${birthEv(p.id)?.date ? '（' + wa(birthEv(p.id).date) + '生）' : ''}</option>`).join('');
+    return (allowEmpty ? '<option value="">（なし）</option>' : '') + list.filter(p => p.id !== exclude).map(p => `<option value="${esc(p.id)}" ${p.id === sel ? 'selected' : ''}>${esc(p.name)}${birthEv(p.id)?.date ? '（' + wa(birthEv(p.id).date) + '生）' : ''}</option>`).join('');
   }
   function evSummary(e) {
     switch (e.type) {
@@ -123,24 +123,24 @@
         <div class="card-h"><b>${esc(p.name)}</b> <span class="muted">${p.sex === 'M' ? '男' : p.sex === 'F' ? '女' : ''}${p.zokugara ? ' ' + esc(p.zokugara) : ''}</span>${p.id === state.rootId ? ' <span class="tag">被相続人</span>' : ''}${p.third ? ' <span class="tag">第三者</span>' : ''}</div>
         <div class="card-b">
           ${b && b.date ? `<div>出生 ${wa(b.date)}${b.father || b.mother ? `（父 ${esc(b.father ? nm(b.father) : '―')}／母 ${esc(b.mother ? nm(b.mother) : '―')}）` : ''}</div>` : '<div class="muted">出生日未入力</div>'}
-          ${d ? `<div>死亡 ${wa(d.date)}${d.time ? ' ' + d.time : ''}</div>` : ''}
+          ${d ? `<div>死亡 ${wa(d.date)}${d.time ? ' ' + esc(d.time) : ''}</div>` : ''}
           ${sps.length ? `<div>婚姻 ${sps.map(esc).join('、')}</div>` : ''}
           ${p.honseki ? `<div class="muted">本籍 ${esc(p.honseki)}</div>` : ''}
           ${p.address ? `<div class="muted">住所 ${esc(p.address)}</div>` : ''}
         </div>
         <div class="card-a">
-          <button data-act="edit" data-id="${p.id}">編集</button>
-          <button data-act="child" data-id="${p.id}">＋子</button>
-          <button data-act="spouse" data-id="${p.id}">＋配偶者</button>
-          <button data-act="parent" data-id="${p.id}">＋父母</button>
-          <button data-act="ev" data-id="${p.id}">＋事象</button>
+          <button data-act="edit" data-id="${esc(p.id)}">編集</button>
+          <button data-act="child" data-id="${esc(p.id)}">＋子</button>
+          <button data-act="spouse" data-id="${esc(p.id)}">＋配偶者</button>
+          <button data-act="parent" data-id="${esc(p.id)}">＋父母</button>
+          <button data-act="ev" data-id="${esc(p.id)}">＋事象</button>
         </div></div>`;
     }).join('') : '<p class="muted">人物がまだ登録されていません。「人物を追加」から被相続人を登録するか、「データ」タブでサンプルを読み込んでください。</p>';
     // 事象
     const evs = state.events.slice().sort((a, b) => (a.date || '') < (b.date || '') ? -1 : (a.date || '') > (b.date || '') ? 1 : 0);
     $('#eventList').innerHTML = evs.length ? `<table class="tbl"><thead><tr><th>年月日</th><th>種別</th><th>内容</th><th></th></tr></thead><tbody>` + evs.map(e => `<tr>
-      <td class="nowrap">${e.date ? wa(e.date) : '<span class="warn-t">日付なし</span>'}</td><td class="nowrap">${EV_LABEL[e.type]}</td><td>${esc(evSummary(e))}</td>
-      <td class="nowrap"><button class="sm" data-act="editEv" data-id="${e.id}">編集</button></td></tr>`).join('') + '</tbody></table>' : '<p class="muted">事象がありません。</p>';
+      <td class="nowrap">${e.date ? wa(e.date) : '<span class="warn-t">日付なし</span>'}</td><td class="nowrap">${esc(EV_LABEL[e.type] || e.type)}</td><td>${esc(evSummary(e))}</td>
+      <td class="nowrap"><button class="sm" data-act="editEv" data-id="${esc(e.id)}">編集</button></td></tr>`).join('') + '</tbody></table>' : '<p class="muted">事象がありません。</p>';
   }
 
   // ===== 人物ダイアログ =====
@@ -255,13 +255,13 @@
     edlg = { id };
     $('#edlg-title').textContent = id ? '事象を編集' : '事象を追加';
     const types = ['marriage', 'divorce', 'ninchi', 'adoption', 'rien', 'houki', 'shikkaku'].concat(id && ['birth', 'death'].includes(e.type) ? [e.type] : []);
-    $('#edlg-body').innerHTML = `<label>種別<select id="g-type" ${id ? 'disabled' : ''}>${types.map(t => `<option value="${t}" ${t === e.type ? 'selected' : ''}>${EV_LABEL[t]}</option>`).join('')}</select></label>
+    $('#edlg-body').innerHTML = `<label>種別<select id="g-type" ${id ? 'disabled' : ''}>${types.map(t => `<option value="${esc(t)}" ${t === e.type ? 'selected' : ''}>${esc(EV_LABEL[t])}</option>`).join('')}</select></label>
       <label>年月日<input id="g-date" value="${esc(e.date ? wa(e.date) : '')}" placeholder="例 平成2年3月1日"></label><small class="hint" id="h-gdate"></small>
       <div id="g-fields"></div>`;
     const draw = () => {
       const t = $('#g-type').value, pp = presetPerson || '';
       let h = '';
-      const sel = (lab, idn, v) => `<label>${lab}<select id="${idn}">${personOptions(v, true)}</select></label>`;
+      const sel = (lab, idn, v) => `<label>${esc(lab)}<select id="${esc(idn)}">${personOptions(v, true)}</select></label>`;
       if (t === 'marriage' || t === 'divorce') h = sel('当事者1', 'g-a', e.a || pp) + sel('当事者2', 'g-b', e.b);
       else if (t === 'ninchi') h = sel('認知した親', 'g-parent', e.parent || pp) + sel('子', 'g-child', e.child);
       else if (t === 'adoption' || t === 'rien') h = sel('養子', 'g-child', e.child) + sel('養親1', 'g-p1', (e.parents || [])[0] || pp) + sel('養親2（夫婦共同縁組の場合）', 'g-p2', (e.parents || [])[1]) + (t === 'adoption' ? `<label class="chk"><input type="checkbox" id="g-special" ${e.special ? 'checked' : ''}> 特別養子縁組（実方との親族関係終了・817条の9）</label>` : '') + '<small class="hint">離縁後に再び縁組した場合（出戻り）は、縁組・離縁・縁組の順に事象を登録してください。</small>';
@@ -320,7 +320,7 @@
         <div class="meta">${est.presumptive ? `基準日 ${wa(est.T.date)}（生存中：推定相続人）` : `相続開始 ${wa(est.T.date)}${est.T.time ? ' ' + est.T.time : ''}`}　適用法令：<b>${esc(est.period.name)}</b>　${orderLabel(est.order)}${i > 0 ? `　<span class="muted">（この遺産は第1次の被相続人の遺産の ${est.frac.toJa()}）</span>` : ''}</div>`;
       if (est.illegitRelevant) {
         const v = (state.opts.illegitByDec || {})[est.decId] || state.opts.illegit2001 || 'equal';
-        h += `<div class="row noprint"><label>この相続の嫡出でない子（平成13年7月1日〜平成25年9月4日開始）<select class="ill-dec" data-dec="${est.decId}"><option value="equal" ${v === 'equal' ? 'selected' : ''}>嫡出子と同等（最大決平25.9.4の趣旨）</option><option value="half" ${v === 'half' ? 'selected' : ''}>2分の1（遺産分割等で確定的となった法律関係がある）</option></select></label></div>`;
+        h += `<div class="row noprint"><label>この相続の嫡出でない子（平成13年7月1日〜平成25年9月4日開始）<select class="ill-dec" data-dec="${esc(est.decId)}"><option value="equal" ${v === 'equal' ? 'selected' : ''}>嫡出子と同等（最大決平25.9.4の趣旨）</option><option value="half" ${v === 'half' ? 'selected' : ''}>2分の1（遺産分割等で確定的となった法律関係がある）</option></select></label></div>`;
       }
       if (mode === 'concrete') h += concreteBlock(est);
       if (est.heirs.length) {
@@ -365,10 +365,10 @@
     const opts = { baseDate: state.opts.baseDate || today(), illegit2001: state.opts.illegit2001, illegit2001ByDec: state.opts.illegitByDec || {}, today: today() };
     const est = E.computeEstate(state, dec, opts, F);
     const c = E.applyConcrete(est, a, F);
-    const sel = (arr, v) => arr.map(([k, l]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${l}</option>`).join('');
-    let h = `<div class="panel"><div class="row"><label>どの相続についての事情か（被相続人）<select id="adjDec">${deads.map(p => `<option value="${p.id}" ${p.id === dec ? 'selected' : ''}>亡${esc(p.name)}（${wa(deathEv(p.id).date)}死亡）</option>`).join('')}</select></label></div>
+    const sel = (arr, v) => arr.map(([k, l]) => `<option value="${esc(k)}" ${k === v ? 'selected' : ''}>${l}</option>`).join('');
+    let h = `<div class="panel"><div class="row"><label>どの相続についての事情か（被相続人）<select id="adjDec">${deads.map(p => `<option value="${esc(p.id)}" ${p.id === dec ? 'selected' : ''}>亡${esc(p.name)}（${wa(deathEv(p.id).date)}死亡）</option>`).join('')}</select></label></div>
       <p class="hint">法定相続分（${esc(est.period.name)}）：${est.heirs.map(x => `${esc(nm(x.id))} ${x.share.toJa()}`).join('、') || '相続人なし'}</p>
-      <p class="hint">欠格・廃除・相続放棄は身分事象として入力すると、相続人の範囲（法定相続分）の段階で反映されます。 <button class="sm" data-act="addShikkaku" data-id="${dec}">欠格・廃除を追加</button> <button class="sm" data-act="addHouki" data-id="${dec}">相続放棄を追加</button></p></div>`;
+      <p class="hint">欠格・廃除・相続放棄は身分事象として入力すると、相続人の範囲（法定相続分）の段階で反映されます。 <button class="sm" data-act="addShikkaku" data-id="${esc(dec)}">欠格・廃除を追加</button> <button class="sm" data-act="addHouki" data-id="${esc(dec)}">相続放棄を追加</button></p></div>`;
     h += `<div class="panel"><div class="row between"><h2>取得割合（入力値）</h2><span><button class="sm" data-adj="legal">法定相続分を取り込む</button> <button class="sm" data-adj="add" data-sec="items">＋ 追加</button></span></div>
       <p class="hint">遺言（相続分の指定・包括遺贈）、相続分の譲渡・放棄、遺産分割（協議・調停・審判）、別途算定した具体的相続分などから導いた結論の割合を、遺産全体に対する割合で入力してください（例：1/3、3分の1、全部）。このアプリは入力値を所与として説明図(3)と最終取得割合に反映し、割合自体の算定はしません。相続人以外（第三者・法人）も取得者にできます。空欄のときは法定相続分のとおりです。</p>
       ${a.items.length ? `<table class="tbl"><thead><tr><th>取得者</th><th>割合</th><th>根拠</th><th>メモ</th><th></th></tr></thead><tbody>${a.items.map((x, i) => `<tr>
@@ -731,7 +731,7 @@
       h += `<tr class="st-${st}"><td>${esc(it.title)}${it.court ? '<br><small class="muted">（市区町村ではなく家庭裁判所・判決等）</small>' : ''}${old && st !== 'haiki' ? '<br><small class="hint">古い除籍・改製原戸籍は保存期間の経過により廃棄されている場合があります。</small>' : ''}</td>
         <td><small>${it.purposes.map(esc).join('<br>')}</small></td>
         <td><small>${p.honseki ? '本籍 ' + esc(p.honseki) : ''}${p.honsekiHist ? '<br>' + esc(p.honsekiHist).replace(/\n/g, '<br>') : ''}</small></td>
-        <td><select data-k="${esc(it.key)}" class="ks">${Object.entries(KS).map(([v, l]) => `<option value="${v}" ${v === st ? 'selected' : ''}>${l}</option>`).join('')}</select>
+        <td><select data-k="${esc(it.key)}" class="ks">${Object.entries(KS).map(([v, l]) => `<option value="${esc(v)}" ${v === st ? 'selected' : ''}>${l}</option>`).join('')}</select>
           <input class="km" data-k="${esc(it.key)}" value="${esc(k.memo || '')}" placeholder="メモ（請求先・取得日等）">
           ${st === 'haiki' ? `<div class="haiki">市区町村長の「除籍等の謄本を交付することができない」旨の証明書（いわゆる廃棄証明書・告知書）を取得してください。相続登記では、戸籍・残存する除籍等の謄本に加えこの証明書があれば足り、「他に相続人はない」旨の相続人全員の証明書は不要です（平成28年3月11日法務省民二第219号通達。明治5年式戸籍（壬申戸籍）を除く）。</div>` : ''}</td></tr>`;
     });
@@ -858,7 +858,54 @@
   }
   const saveJson = () => download(`相続関係_${nm(state.rootId)}_${today()}.json`, JSON.stringify(state, null, 2), 'application/json');
   const saveAnon = () => download(`相続関係_匿名_${today()}.json`, JSON.stringify(anonymized(), null, 2), 'application/json');
-  function loadText(t) { try { const s2 = JSON.parse(t); if (!Array.isArray(s2.persons)) throw new Error('形式が違います'); state = Object.assign(emptyState(), s2); state.opts = Object.assign({ baseDate: '', illegit2001: 'equal', illegitByDec: {} }, state.opts || {}); state.adjust = state.adjust || {}; state.view = Object.assign({ resultMode: 'legal', adjDec: '' }, state.view || {}); setTab('input'); notify('読み込みました'); } catch (e) { notify('読み込めません：' + e.message); } }
+  // 読み込んだ JSON は信頼しない：ID・日付・選択肢の値を検査し、文字列は長さを切って状態を作り直す
+  // （ID 等が画面の HTML に入るため。不正な ID は振り直し、知らない ID への参照は外す）
+  function normalizeState(src) {
+    const ID = /^[A-Za-z0-9_-]{1,64}$/, ISO = /^\d{4}-\d{2}-\d{2}$/, TIME = /^\d{2}:\d{2}$/;
+    const str = (v, n) => (v == null ? '' : String(v)).slice(0, n || 500);
+    const pick = (v, list, d) => list.includes(v) ? v : d;
+    const obj = v => (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
+    const arr = v => Array.isArray(v) ? v : [];
+    const map = new Map(); const used = new Set();
+    const persons = arr(src.persons).filter(p => p && typeof p === 'object').map(p => {
+      let id = String(p.id == null ? '' : p.id);
+      const nid = (ID.test(id) && !used.has(id)) ? id : uid('p');
+      used.add(nid); if (!map.has(id)) map.set(id, nid);
+      return { id: nid, name: str(p.name, 100) || '（氏名なし）', sex: pick(p.sex, ['M', 'F'], ''), zokugara: str(p.zokugara, 40), honseki: str(p.honseki, 300), address: str(p.address, 300), toukiAddress: str(p.toukiAddress, 300), honsekiHist: str(p.honsekiHist, 3000), note: str(p.note, 500), third: !!p.third };
+    });
+    const mid = v => (v == null || v === '') ? '' : (map.get(String(v)) || '');
+    const date = v => ISO.test(String(v || '')) ? String(v) : '';
+    const events = arr(src.events).filter(e => e && Object.prototype.hasOwnProperty.call(EV_LABEL, e.type)).map(e => {
+      const o = { id: ID.test(String(e.id || '')) ? String(e.id) : uid('e'), type: e.type, date: date(e.date) };
+      if (e.type === 'birth') Object.assign(o, { child: mid(e.child), father: mid(e.father), mother: mid(e.mother), legit: pick(e.legit, ['auto', 'L', 'N'], 'auto'), fetal: !!e.fetal });
+      else if (e.type === 'death') Object.assign(o, { person: mid(e.person), time: TIME.test(String(e.time || '')) ? String(e.time) : '', koshu: !!e.koshu, kadokuHeir: mid(e.kadokuHeir) });
+      else if (e.type === 'marriage' || e.type === 'divorce') Object.assign(o, { a: mid(e.a), b: mid(e.b) });
+      else if (e.type === 'ninchi') Object.assign(o, { parent: mid(e.parent), child: mid(e.child) });
+      else if (e.type === 'adoption' || e.type === 'rien') Object.assign(o, { child: mid(e.child), parents: arr(e.parents).map(mid).filter(Boolean).slice(0, 2), special: e.type === 'adoption' && !!e.special });
+      else if (e.type === 'houki') Object.assign(o, { person: mid(e.person), decedent: mid(e.decedent) });
+      else if (e.type === 'shikkaku') Object.assign(o, { person: mid(e.person), decedent: mid(e.decedent), kind: pick(e.kind, ['欠格', '廃除'], '欠格') });
+      return o;
+    });
+    const so = obj(src.opts), byDec = {};
+    Object.entries(obj(so.illegitByDec)).forEach(([k, v]) => { const m = mid(k); if (m) byDec[m] = pick(v, ['equal', 'half'], 'equal'); });
+    const koseki = {};
+    Object.entries(obj(src.koseki)).slice(0, 2000).forEach(([k, v]) => { const vv = obj(v); koseki[str(k, 200)] = { status: pick(vv.status, Object.keys(KS), 'todo'), memo: str(vv.memo, 300) }; });
+    const adjust = {};
+    Object.entries(obj(src.adjust)).forEach(([k, v]) => {
+      const m = mid(k); if (!m) return; const vv = obj(v);
+      adjust[m] = { items: arr(vv.items).map(x => ({ person: mid(obj(x).person), share: str(obj(x).share, 40), basis: pick(obj(x).basis, BASIS_OPTS.map(b => b[0]), 'heir'), memo: str(obj(x).memo, 200) })), notes: arr(vv.notes).map(x => str(x, 300)) };
+    });
+    const sv = obj(src.view), sd = obj(src.diagram), doc = obj(src.doc);
+    return Object.assign(emptyState(), {
+      persons, events, rootId: mid(src.rootId) || null,
+      opts: { baseDate: date(so.baseDate), illegit2001: pick(so.illegit2001, ['equal', 'half'], 'equal'), illegitByDec: byDec },
+      koseki, adjust,
+      view: { resultMode: pick(sv.resultMode, ['legal', 'concrete'], 'legal'), adjDec: mid(sv.adjDec) },
+      doc: { author: str(doc.author, 100), created: str(doc.created, 40) },
+      diagram: { share: pick(sd.share === 'final' ? 'legal' : sd.share, ['none', 'legal', 'concrete'], 'legal'), addr: sd.addr !== false, honseki: !!sd.honseki, frame: sd.frame !== false },
+    });
+  }
+  function loadText(t) { try { const s2 = JSON.parse(t); if (!s2 || !Array.isArray(s2.persons)) throw new Error('形式が違います'); state = normalizeState(s2); setTab('input'); notify('読み込みました'); } catch (e) { notify('読み込めません：' + e.message); } }
   $('#hdrSave').onclick = saveJson; $('#hdrAnon').onclick = saveAnon; $('#exportAnon').onclick = saveAnon;
   $('#hdrLoad').onclick = () => $('#hdrFile').click();
   $('#hdrFile').onchange = ev => { const f = ev.target.files[0]; if (f) f.text().then(loadText); ev.target.value = ''; };

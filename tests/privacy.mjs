@@ -32,6 +32,15 @@ ok(!/javascript:/i.test(html), 'javascript: の URL が無い');
 ok(!/\sstyle="/i.test(html), 'HTML に style 属性が無い');
 ok(!/\sstyle="/.test(fs.readFileSync(path.join(site, 'js/app/main.js'), 'utf8')), '画面の JS が style 属性を作らない');
 for (const f of ['favicon.svg', 'favicon-32.png', 'apple-touch-icon.png']) ok(fs.existsSync(path.join(site, f)), 'アイコンがある: ' + f);
+// 画面の HTML に入る値の扱い（Code scanning: js/xss-through-dom への対応）
+{
+  const app = fs.readFileSync(path.join(site, 'js/app/main.js'), 'utf8');
+  ok(/state = normalizeState\(s2\)/.test(app), '読み込んだ JSON は検査して作り直してから使う（normalizeState）');
+  // 属性値に埋め込む値は esc() を通すか、図の座標などの数値に限る
+  const numeric = /^(i|yy|maxX|maxY|PADX|BW|[lnre]\.[a-z0-9]+|[lnr]\.[xy]\d? [-+] (o|\d+)|n\.y - 2|maxY - 22|60 \+ i \* 18|l\.small \? 10 : 10\.5|e\.b \? 13 : 12)$/;
+  const bad = [...app.matchAll(/="\$\{([^}]*)\}"/g)].map(m => m[1]).filter(v => !v.startsWith('esc(') && !numeric.test(v));
+  ok(bad.length === 0, '属性値に埋め込む値は esc() を通す' + (bad.length ? '（未対応: ' + bad.join(', ') + '）' : ''));
+}
 // SNS 用のカード（OGP）：画像は自分の公開ページのものだけを指し、そのファイルが site/ にあること
 const pagesUrl = 'https://ordinarylawyer.github.io/souzokufig/';
 const ogImage = (html.match(/property="og:image" content="([^"]+)"/) || [])[1] || '';
