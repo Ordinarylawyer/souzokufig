@@ -66,6 +66,22 @@
     return d.toISOString().slice(0, 10);
   }
 
+  // ===== 死亡とみなされる日（失踪宣告）=====
+  // 普通失踪：生死が明らかでなくなった時（最後の音信）から7年の期間が満了した時（民法30条1項・31条。明治民法30条1項・31条も同じ）
+  // 特別失踪：昭和37年改正後は危難が去った時（31条）。改正前は危難が去った後3年の期間が満了した時（明治民法30条2項・31条）。
+  //   昭和37年法律第40号附則は施行前に生じた事項にも適用するが従前の民法によって生じた効力を妨げないとするので、施行（昭和37年7月1日）前の宣告は改正前による。
+  function deemedDeathDate(cause, base, decree) {
+    if (!base) return null;
+    if (cause === 'shisso') return addYearsISO(base, 7);
+    if (cause === 'kinan') return (decree && decree < '1962-07-01') ? addYearsISO(base, 3) : base;
+    return null;
+  }
+  function addYearsISO(iso, n) { const [y, m, d] = iso.split('-').map(Number); const t = new Date(Date.UTC(y + n, m - 1, d)); if (t.getUTCDate() !== d) t.setUTCDate(0); return t.toISOString().slice(0, 10); }
+  const DEATH_CAUSE_LABEL = { shisso: '失踪宣告・普通失踪', kinan: '失踪宣告・特別失踪', nintei: '認定死亡' };
+  // 注記用の和暦
+  const ERAS_J = [['令和', '2019-05-01', 2018], ['平成', '1989-01-08', 1988], ['昭和', '1926-12-25', 1925], ['大正', '1912-07-30', 1911], ['明治', '1868-01-01', 1867]];
+  function jdate(iso) { if (!iso) return ''; const e = ERAS_J.find(x => iso >= x[1]); const [y, m, d] = iso.split('-').map(Number); if (!e) return `${y}年${m}月${d}日`; const ey = y - e[2]; return `${e[0]}${ey === 1 ? '元' : ey}年${m}月${d}日`; }
+
   // ===== 事実の再構成 =====
   function makeFacts(state) {
     const persons = new Map(state.persons.map(p => [p.id, p]));
@@ -237,6 +253,13 @@
       return out;
     }
     basis.push(BASIS[pk]);
+    if (d && d.cause === 'shisso') { notes.push(`失踪宣告（普通失踪）：生死が明らかでなくなった時から7年の期間が満了した時（${jdate(d.date)}）に死亡したものとみなされるので（民法31条）、この日に相続が開始したものとして判定しています。失踪者の生存や異なる時の死亡が証明されて宣告が取り消されたとき（32条）は、判定をやり直してください。`); basis.push('民法30条1項・31条（失踪の宣告とその効力。明治民法30条1項・31条も同じく7年の期間満了時）。'); }
+    if (d && d.cause === 'kinan') {
+      const old = d.decree && d.decree < '1962-07-01';
+      notes.push(old ? `失踪宣告（特別失踪）：昭和37年改正前の宣告なので、危難が去った後3年の期間が満了した時（${jdate(d.date)}）に死亡したものとみなして判定しています（明治民法30条2項・31条）。` : `失踪宣告（特別失踪）：危難が去った時（${jdate(d.date)}）に死亡したものとみなして判定しています（民法30条2項・31条）。` + (d.decree ? '' : '宣告の日が未入力のため、昭和37年改正後の規定によっています（改正前の宣告なら危難が去った後3年の期間満了時）。'));
+      basis.push('民法30条2項・31条（昭和37年法律第40号で、期間を3年から1年に、死亡とみなす時を期間満了時から危難が去った時に改正。同法附則：施行前に生じた事項にも適用、ただし従前の民法によって生じた効力を妨げない）。');
+    }
+    if (d && d.cause === 'nintei') notes.push(`認定死亡：水難・火災その他の事変による死亡について、取調べをした官庁又は公署の死亡の報告（戸籍法89条）に基づいて戸籍に記載された死亡の日（${jdate(d.date)}）を相続開始の日として判定しています。失踪宣告と異なり死亡を「みなす」規定ではないので、生存が判明したときなどは戸籍の記載が訂正されます。`);
 
     // 嫡出でない子の扱い
     // 平成13年7月1日〜平成25年9月4日開始の相続は、確定的となった法律関係の有無が相続ごとに違うので、被相続人ごとの設定による（既定は同等）
@@ -694,7 +717,7 @@
     return { estates, final: [...final.values()], total, F };
   }
 
-  const API = { Fr, PERIODS, BASIS, periodOf, makeFacts, computeEstate, computeAll, spouseShare, applyConcrete, parseFr, parseYen };
+  const API = { Fr, PERIODS, BASIS, deemedDeathDate, DEATH_CAUSE_LABEL, periodOf, makeFacts, computeEstate, computeAll, spouseShare, applyConcrete, parseFr, parseYen };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else root.SouzokuEngine = API;
 })(typeof window !== 'undefined' ? window : globalThis);

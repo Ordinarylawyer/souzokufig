@@ -155,5 +155,18 @@ function checkFinal(label, res, expect) {
   checkFinal('相続ごとの設定（既定はどちらも同等）', E.computeAll(t.st, F, {}), { B: '1/2', a1: '1/4', a2: '1/4' });
   checkFinal('相続ごとの設定（Aの相続だけ2分の1）', E.computeAll(t.st, F, { illegit2001ByDec: { A: 'half' } }), { B: '1/2', a1: '1/3', a2: '1/6' });
 }
+// 15 失踪宣告：死亡とみなされる日
+{ const eq = (label, got, exp) => { n++; if (got !== exp) { fail++; console.log('  NG  ', label, got, exp); } else console.log('  ok  ', label); };
+  eq('普通失踪：7年の期間満了時', E.deemedDeathDate('shisso', '2010-04-01', ''), '2017-04-01');
+  eq('普通失踪：2月29日起算は応当日がないので2月28日', E.deemedDeathDate('shisso', '2012-02-29', ''), '2019-02-28');
+  eq('特別失踪：昭和37年改正後の宣告は危難が去った時', E.deemedDeathDate('kinan', '1945-08-15', '1970-03-01'), '1945-08-15');
+  eq('特別失踪：昭和37年改正前の宣告は3年の期間満了時', E.deemedDeathDate('kinan', '1945-08-15', '1955-03-01'), '1948-08-15');
+  // 普通失踪で死亡とみなされた日が相続開始日（適用法令もその日で決まる）
+  const t = mk(); const D = t.P('D', '1900-01-01'); const W = t.P('W', '1905-01-01'); t.marry(D, W, '1925-01-01'); const A = t.P('A', '1926-01-01', { f: D, m: W });
+  t.die(D, E.deemedDeathDate('shisso', '1940-05-01', ''), { cause: 'shisso', base: '1940-05-01' });
+  const est = E.computeEstate(t.st, D);
+  eq('普通失踪：昭和22年5月1日に死亡とみなす→明治民法', est.period.key, 'P1');
+  check('普通失踪：明治民法の遺産相続（直系卑属）', est, { A: '1' });
+}
 console.log(`engine: ${n - fail} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
