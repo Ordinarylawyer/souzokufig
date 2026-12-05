@@ -768,7 +768,8 @@
     function heirsOf(est) { return est.heirs; }
     function rawEst(decId, extra) {
       const est = computeEstate(state, decId, extra && extra.size ? Object.assign({}, opts, { extraRen: extra }) : opts, F);
-      if (opts.concrete) {
+      // opts.concrete：全部の相続で具体的事情を考慮。opts.concreteFor：相続（被相続人ID）ごとに具体的事情を考慮するかを指定
+      if (opts.concrete === true || (opts.concreteFor && opts.concreteFor[decId])) {
         const c = applyConcrete(est, (state.adjust || {})[decId], F);
         c.heirs.forEach(h => (h.paths || [h.path]).forEach(pp => { if (pp && pp.length > 2) pp.forEach(x => est.involved.add(x)); })); // 遺言で代襲者が承継するときも、被代襲者を経て説明図に載せる
         est.legalHeirs = est.heirs;

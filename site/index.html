@@ -80,7 +80,7 @@
 <section class="pane" id="pane-diagram" hidden>
   <div class="panel noprint">
     <div class="row">
-      <label>表示<select id="dg-share"><option value="none">(1) 相続関係説明図</option><option value="legal">(2) 法定相続分を付記</option><option value="concrete">(3) 具体的事情を踏まえた取得割合を付記</option></select></label>
+      <label class="chk"><input type="checkbox" id="dg-show"> 相続分・取得割合を表示（外すと家系図のみ）</label>
       <label class="chk"><input type="checkbox" id="dg-addr"> 住所</label>
       <label class="chk"><input type="checkbox" id="dg-honseki"> 本籍（相続人）</label>
       <label class="chk"><input type="checkbox" id="dg-frame"> 枠線</label>
@@ -92,6 +92,7 @@
       <button id="dg-svg">SVG保存</button>
       <span id="dg-printinfo" class="hint"></span>
     </div>
+    <div class="row" id="dg-calc"></div>
   </div>
   <div id="diagramBox"></div>
   <div id="diagramPrint"></div>
@@ -166,7 +167,7 @@
 <dialog id="edlg"><form method="dialog"><div class="dlg-h" id="edlg-title"></div><div class="dlg-b" id="edlg-body"></div>
   <div class="dlg-f"><button id="edlg-del" class="danger">削除</button><button id="edlg-cancel">キャンセル</button><button id="edlg-ok" class="pri">保存</button></div></form></dialog>
 <input type="file" id="hdrFile" accept=".json,application/json" hidden>
-<script src="js/engine/souzoku.js?v=27e44fa51c"></script>
-<script src="js/app/main.js?v=643ba6f5b5"></script>
+<script src="js/engine/souzoku.js?v=207db65bc8"></script>
+<script src="js/app/main.js?v=0be27ba049"></script>
 </body>
 </html>
