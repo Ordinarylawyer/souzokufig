@@ -59,7 +59,7 @@
 
   // ===== 状態 =====
   function emptyState() {
-    return { version: 1, persons: [], events: [], rootId: null, opts: { baseDate: '', illegit2001: 'equal', illegitByDec: {} }, koseki: {}, adjust: {}, view: { resultMode: 'legal', adjDec: '' }, doc: { author: '', created: '' }, diagram: { share: 'legal', addr: true, honseki: false, frame: true, paper: 'auto', printMode: 'fit' }, ichiran: { dec: '', style: 'tree', zoku: 'koseki', addr: true, honseki: true, applicant: '', authorAddr: '' } };
+    return { version: 1, persons: [], events: [], rootId: null, opts: { baseDate: '', illegit2001: 'equal', illegitByDec: {} }, koseki: {}, adjust: {}, view: { resultMode: 'legal', adjDec: '' }, doc: { author: '', created: '' }, diagram: { share: 'legal', addr: true, honseki: false, frame: true, paper: 'auto', printMode: 'fit' }, ichiran: { dec: '', style: 'tree', zoku: 'koseki', addr: true, honseki: true, applicant: '', authorAddr: '', selfAuthor: false } };
   }
   // 入力はメモリ上にだけ置く（ブラウザの保存領域は使わない）。続きは JSON で保存・読込
   let state = emptyState();
@@ -941,8 +941,9 @@
     foot.push({ t: '以下余白', x: W - IPAD - 70, y }); y += 34;
     const created = state.doc.created ? (wa(parseDate(state.doc.created) || '') || state.doc.created) : wa(today());
     foot.push({ t: '作成日：' + created, x: IPAD, y }); y += 20;
-    foot.push({ t: '作成者：' + (state.doc.author || ''), x: IPAD, y }); y += 20;
-    if (opt.authorAddr) { wrap('（住所：' + opt.authorAddr + '）', 40).forEach(t => { foot.push({ t, x: IPAD + 56, y }); y += 18; }); }
+    const au = ichiranAuthor(opt);
+    foot.push({ t: '作成者：' + au.name, x: IPAD, y }); y += 20;
+    if (au.addr) { wrap('（住所：' + au.addr + '）', 40).forEach(t => { foot.push({ t, x: IPAD + 56, y }); y += 18; }); }
     const H = y + 20;
     let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${esc(String(W))} ${esc(String(H))}" width="${esc(String(W))}" height="${esc(String(H))}" font-family="'Noto Serif JP','Yu Mincho','Hiragino Mincho ProN',serif" font-size="12.5">`;
     s += `<rect width="100%" height="100%" fill="#fff"/>`;
@@ -962,6 +963,11 @@
     s += '</svg>';
     return { svg: s, W, H };
   }
+  // 作成者：申出人が自分で作成するときは、申出人の氏名・住所を転記する
+  function ichiranAuthor(opt) {
+    if (opt.selfAuthor && opt.applicant && P(opt.applicant)) { const a = P(opt.applicant); return { name: a.name || '', addr: a.address || '', self: true }; }
+    return { name: state.doc.author || '', addr: opt.authorAddr || '', self: false };
+  }
   let ichiranInfo = null;
   // 印刷：A4縦。下から約5cmは登記官の認証文のために空ける（@page の下余白50mm）
   const ICHIRAN_AREA = { w: 180, h: 232 };
@@ -969,8 +975,9 @@
     const el = $('#ichiranBox'), notes = $('#ichiranNotes'), pr = $('#ichiranPrint');
     const io = state.ichiran;
     ['#ic-style', '#ic-zoku'].forEach((s, i) => { $(s).value = [io.style, io.zoku][i]; });
-    $('#ic-addr').checked = io.addr; $('#ic-honseki').checked = io.honseki; $('#ic-aaddr').value = io.authorAddr || '';
-    $('#ic-author').value = state.doc.author || ''; $('#ic-created').value = state.doc.created || '';
+    $('#ic-addr').checked = io.addr; $('#ic-honseki').checked = io.honseki; $('#ic-self').checked = !!io.selfAuthor; $('#ic-created').value = state.doc.created || '';
+    const showAuthor = () => { const au = ichiranAuthor(io); $('#ic-author').value = au.name; $('#ic-aaddr').value = au.addr; $('#ic-author').disabled = $('#ic-aaddr').disabled = au.self; };
+    showAuthor();
     const res = ichiranCompute();
     const fail = msg => { el.innerHTML = `<p class="muted">${esc(msg)}</p>`; notes.innerHTML = ''; pr.innerHTML = ''; ichiranInfo = null; $('#ic-dec').innerHTML = ''; $('#ic-app').innerHTML = ''; };
     if (!res || res.error) return fail('被相続人を選択してください。');
@@ -981,6 +988,7 @@
     const est = res.estates.find(e => e.decId === io.dec);
     if (!est.heirs.some(h => h.id === io.applicant)) io.applicant = '';
     $('#ic-app').innerHTML = '<option value="">（表示しない）</option>' + est.heirs.map(h => `<option value="${esc(h.id)}" ${h.id === io.applicant ? 'selected' : ''}>${esc(nm(h.id))}</option>`).join('');
+    showAuthor();
     const out = buildIchiran(est, res.F, io);
     ichiranInfo = out;
     el.innerHTML = out.svg;
@@ -1001,6 +1009,8 @@
     if (later.length) lst.push(`${later.join('・')} は被相続人より後に死亡していますが、相続開始の時の相続人として記載し、死亡の年月日は記載していません。その者の相続については、別に一覧図を作ります（上の「被相続人」で選べます）。`);
     if (decs.length > 1 && io.dec === decs[0]) lst.push(`数次相続があるため、${decs.slice(1).map(nm).join('・')} についても、それぞれ一覧図を作ります。`);
     if (!personOf(io.dec).address) lst.push('被相続人の最後の住所が入力されていません（一覧図の必要的記載事項です。不動産登記規則247条1項1号）。');
+    if (io.selfAuthor && !io.applicant) lst.push('「作成者は申出人」にしていますが、申出人が選ばれていません。申出人を選ぶと、その氏名・住所を作成者欄に転記します。');
+    else if (io.selfAuthor && !personOf(io.applicant).address) lst.push('申出人の住所が入力されていないため、作成者の住所は空欄です（人物の「住所」に入力すると転記されます）。');
     if (io.zoku === 'ko') lst.push('続柄を「子」「配偶者」等とした一覧図は、相続税の申告など利用できない手続があります。');
     else lst.push('続柄（長男・二女等）は、入力された出生日・性別・父母から自動で付けています。戸籍の記載と照合し、違うときは人物の「続柄（説明図用）」を入力してください（第1次相続の被相続人との続柄に限り反映します）。');
     (est.warnings || []).forEach(w => lst.push(w));
@@ -1271,11 +1281,12 @@
   $('#dg-print').onclick = doPrint;
   $('#dg-svg').onclick = () => { const svg = $('#diagramBox svg'); if (svg) download(`相続関係説明図_${nm(state.rootId)}.svg`, svg.outerHTML, 'image/svg+xml'); };
   $('#kosekiPrint').onclick = doPrint;
-  ['#ic-dec', '#ic-style', '#ic-zoku', '#ic-addr', '#ic-honseki', '#ic-app', '#ic-aaddr'].forEach(s => $(s).onchange = () => {
-    Object.assign(state.ichiran, { dec: $('#ic-dec').value, style: $('#ic-style').value, zoku: $('#ic-zoku').value, addr: $('#ic-addr').checked, honseki: $('#ic-honseki').checked, applicant: $('#ic-app').value, authorAddr: $('#ic-aaddr').value });
+  ['#ic-dec', '#ic-style', '#ic-zoku', '#ic-addr', '#ic-honseki', '#ic-app', '#ic-aaddr', '#ic-self'].forEach(s => $(s).onchange = () => {
+    Object.assign(state.ichiran, { dec: $('#ic-dec').value, style: $('#ic-style').value, zoku: $('#ic-zoku').value, addr: $('#ic-addr').checked, honseki: $('#ic-honseki').checked, applicant: $('#ic-app').value, selfAuthor: $('#ic-self').checked });
+    if (!state.ichiran.selfAuthor && s === '#ic-aaddr') state.ichiran.authorAddr = $('#ic-aaddr').value;
     save(); renderIchiran();
   });
-  $('#ic-author').onchange = () => { state.doc.author = $('#ic-author').value; save(); renderIchiran(); };
+  $('#ic-author').onchange = () => { if (!state.ichiran.selfAuthor) state.doc.author = $('#ic-author').value; save(); renderIchiran(); };
   $('#ic-created').onchange = () => { state.doc.created = $('#ic-created').value; save(); renderIchiran(); };
   $('#ic-print').onclick = doPrint;
   $('#ic-svg').onclick = () => { if (ichiranInfo) download(`法定相続情報一覧図_${nm(state.ichiran.dec)}.svg`, ichiranInfo.svg, 'image/svg+xml'); };
@@ -1335,7 +1346,7 @@
       koseki, adjust,
       view: { resultMode: pick(sv.resultMode, ['legal', 'concrete'], 'legal'), adjDec: mid(sv.adjDec) },
       doc: { author: str(doc.author, 100), created: str(doc.created, 40) },
-      ichiran: { dec: mid(si.dec), style: pick(si.style, ['tree', 'list'], 'tree'), zoku: pick(si.zoku, ['koseki', 'ko'], 'koseki'), addr: si.addr !== false, honseki: si.honseki !== false, applicant: mid(si.applicant), authorAddr: str(si.authorAddr, 200) },
+      ichiran: { dec: mid(si.dec), style: pick(si.style, ['tree', 'list'], 'tree'), zoku: pick(si.zoku, ['koseki', 'ko'], 'koseki'), addr: si.addr !== false, honseki: si.honseki !== false, applicant: mid(si.applicant), authorAddr: str(si.authorAddr, 200), selfAuthor: !!si.selfAuthor },
       diagram: { share: pick(sd.share === 'final' ? 'legal' : sd.share, ['none', 'legal', 'concrete'], 'legal'), addr: sd.addr !== false, honseki: !!sd.honseki, frame: sd.frame !== false, paper: pick(sd.paper, ['auto', 'a4l', 'a4p', 'a3l', 'a3p'], 'auto'), printMode: pick(sd.printMode, ['fit', 'split'], 'fit') },
     });
   }
