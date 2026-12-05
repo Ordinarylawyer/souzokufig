@@ -207,11 +207,15 @@ function checkFinal(label, res, expect) {
   checkFinal('代襲させる意思なし：効力を生じず法定相続', r, { C: '1/2', X: '1/2' });
   t = base(); r = run(t, [{ person: 'B', share: '全部', basis: 'shitei', daishu: 'yes' }]);
   checkFinal('代襲させる意思あり（特段の事情）：代襲者Cが承継', r, { C: '1' });
-  { const t2 = base(); const r2 = run(t2, [{ person: 'B', share: '全部', basis: 'shitei', daishu: 'other' }, { person: 'X', share: '全部', basis: 'other' }]);
-    checkFinal('代襲者以外の者に承継させる意思あり：その行を除き、入力した承継者の割合による', r2, { X: '1' }); }
+  { const t2 = base(); const r2 = run(t2, [{ person: 'B', share: '全部', basis: 'shitei', daishu: 'other', succ: 'X' }]);
+    checkFinal('代襲者以外の者に承継させる意思あり：選んだ承継者（人物に登録した者）が承継', r2, { X: '1' });
+    const r3 = run(base(), [{ person: 'B', share: '全部', basis: 'shitei', daishu: 'other' }]);
+    n++; if (!r3.estates[0].concrete.warns.some(x => /承継する者が選ばれていません/.test(x))) { fail++; console.log('  NG   承継者未選択の警告がない'); } else console.log('  ok   承継者未選択の警告'); }
   n++; if (!r.estates[0].involved.has('B')) { fail++; console.log('  NG   被代襲者Bが説明図の対象にない'); } else console.log('  ok   被代襲者Bも説明図の対象');
   t = base(); t.P('C2', '1982-01-01', { f: 'B' }); r = run(t, [{ person: 'B', share: '1/2', basis: 'shitei', daishu: 'yes' }, { person: 'X', share: '1/2', basis: 'shitei', daishu: 'no' }]);
   checkFinal('代襲させる意思あり・代襲者2人：代襲相続の割合で分ける', r, { C: '1/4', C2: '1/4', X: '1/2' });
+  { const t4 = base(); t4.die('Z', '2019-01-01'); const r4 = run(t4, [{ person: 'Z', share: '1/2', basis: 'hokatsu', special: '1', succ: 'X' }, { person: 'X', share: '1/4', basis: 'heir' }, { person: 'C', share: '1/4', basis: 'heir' }]);
+    checkFinal('包括遺贈に別段の意思表示（995条ただし書）：選んだ者に帰属', r4, { X: '3/4', C: '1/4' }); }
   t = base(); t.die('Z', '2019-01-01'); r = run(t, [{ person: 'Z', share: '1/2', basis: 'hokatsu' }, { person: 'X', share: '1/4', basis: 'heir' }, { person: 'C', share: '1/4', basis: 'heir' }]);
   checkFinal('先に死亡した第三者への包括遺贈：効力を生じず相続人に帰属（994条1項・995条）', r, { X: '1/2', C: '1/2' });
   t = base(); r = run(t, [{ person: 'Z', share: '1/2', basis: 'hokatsu' }, { person: 'X', share: '1/4', basis: 'heir' }, { person: 'C', share: '1/4', basis: 'heir' }]);
