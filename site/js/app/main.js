@@ -96,7 +96,7 @@
   function evSummary(e) {
     switch (e.type) {
       case 'birth': return `${nm(e.child)} 出生` + (e.father || e.mother ? `（父 ${e.father ? nm(e.father) : '―'}・母 ${e.mother ? nm(e.mother) : '―'}${e.legit === 'N' ? '・嫡出でない子' : e.legit === 'L' ? '・嫡出子' : ''}）` : '') + (e.fetal ? '［胎児扱い］' : '');
-      case 'death': return `${nm(e.person)} ${e.cause === 'shisso' || e.cause === 'kinan' ? '死亡とみなされる' : '死亡'}${E.DEATH_CAUSE_LABEL[e.cause] ? '（' + E.DEATH_CAUSE_LABEL[e.cause] + '）' : ''}${e.time ? ' ' + e.time : ''}${e.koshu ? '（戸主・家督相続人 ' + nm(e.kadokuHeir) + '）' : ''}`;
+      case 'death': return `${nm(e.person)} ${e.cause === 'shisso' || e.cause === 'kinan' ? '死亡とみなされる' : '死亡'}${E.DEATH_CAUSE_LABEL[e.cause] ? '（' + E.DEATH_CAUSE_LABEL[e.cause] + '）' : ''}${e.time ? ' ' + e.time : ''}${e.seq ? '（同日の順番 ' + e.seq + '）' : ''}${e.koshu ? '（戸主・家督相続人 ' + nm(e.kadokuHeir) + '）' : ''}`;
       case 'marriage': return `${nm(e.a)} と ${nm(e.b)} 婚姻`;
       case 'divorce': return `${nm(e.a)} と ${nm(e.b)} 離婚`;
       case 'ninchi': return `${nm(e.parent)} が ${nm(e.child)} を認知`;
@@ -123,7 +123,7 @@
         <div class="card-h"><b>${esc(p.name)}</b> <span class="muted">${p.sex === 'M' ? '男' : p.sex === 'F' ? '女' : ''}${p.zokugara ? ' ' + esc(p.zokugara) : ''}</span>${p.id === state.rootId ? ' <span class="tag">被相続人</span>' : ''}${p.third ? ' <span class="tag">第三者</span>' : ''}</div>
         <div class="card-b">
           ${b && b.date ? `<div>出生 ${wa(b.date)}${b.father || b.mother ? `（父 ${esc(b.father ? nm(b.father) : '―')}／母 ${esc(b.mother ? nm(b.mother) : '―')}）` : ''}</div>` : '<div class="muted">出生日未入力</div>'}
-          ${d ? `<div>${d.cause === 'shisso' || d.cause === 'kinan' ? '死亡とみなされる日' : '死亡'} ${wa(d.date)}${d.time ? ' ' + esc(d.time) : ''}${E.DEATH_CAUSE_LABEL[d.cause] ? '（' + esc(E.DEATH_CAUSE_LABEL[d.cause]) + '）' : ''}</div>` : ''}
+          ${d ? `<div>${d.cause === 'shisso' || d.cause === 'kinan' ? '死亡とみなされる日' : '死亡'} ${wa(d.date)}${d.time ? ' ' + esc(d.time) : ''}${d.seq ? '（同日の順番 ' + esc(d.seq) + '）' : ''}${E.DEATH_CAUSE_LABEL[d.cause] ? '（' + esc(E.DEATH_CAUSE_LABEL[d.cause]) + '）' : ''}</div>` : ''}
           ${sps.length ? `<div>婚姻 ${sps.map(esc).join('、')}</div>` : ''}
           ${p.honseki ? `<div class="muted">本籍 ${esc(p.honseki)}</div>` : ''}
           ${p.address ? `<div class="muted">住所 ${esc(p.address)}</div>` : ''}
@@ -200,12 +200,14 @@
       <div class="grid2">
         <label><span id="f-ddateLabel">死亡日</span><input id="f-ddate" value="${esc(d?.date ? wa(d.date) : '')}" placeholder="生存中は空欄"></label><small class="hint" id="h-ddate"></small>
         <label>時刻（同日死亡の先後）<input id="f-dtime" type="time" value="${esc(d?.time || '')}"></label>
+        <label>同日の死亡の順番（時刻が不明なとき）<input id="f-dseq" type="number" min="1" max="99" step="1" value="${esc(d?.seq || '')}" placeholder="1, 2, 3 …"></label>
+        <small class="hint">同じ日に死亡した人の間で先後が分かるときに 1, 2, 3 … と入れます。同時に死亡した（先後不明の）人には同じ番号を入れます。</small>
       </div>
       <div id="koshuWrap" class="grid2">
         <label class="chk"><input type="checkbox" id="f-koshu" ${d?.koshu ? 'checked' : ''}> 戸主として死亡（家督相続）</label>
         <label>家督相続人（空欄なら自動判定）<select id="f-kadoku">${personOptions(d?.kadokuHeir || '', true, id)}</select></label>
         <small class="hint span-all">昭和22年5月2日以前の死亡のみ。家督相続人を空欄にすると明治民法970条・974条により第一種法定家督相続人を自動判定します（直系卑属の性別の入力が必要）。</small>
-      </div><small class="hint">同日に死亡し先後が不明なときは時刻を空欄に（同時死亡の推定・32条の2）。</small></fieldset>
+      </div><small class="hint">同日に死亡した人どうしは、双方に時刻があれば時刻で、双方に順番があれば順番で先後を決めます。どちらもないときは同時に死亡したものと推定します（32条の2）。</small></fieldset>
       <fieldset><legend>本籍・住所</legend>
         <label>本籍（最後の本籍）<input id="f-honseki" value="${esc(p.honseki)}"></label>
         <label>住所（死亡者は最後の住所）<input id="f-addr" value="${esc(p.address)}"></label>
@@ -259,7 +261,8 @@
     if (ddate) {
       const kadokuEra = ddate < '1947-05-03'; // 応急措置法7条1項：同法施行（昭和22年5月3日）後は家督相続の規定を適用しない
       const sh = dcause === 'shisso' || dcause === 'kinan';
-      const df = { date: ddate, time: $('#f-dtime').value || '', cause: dcause, base: sh ? (dbase || '') : '', decree: sh ? (ddecree || '') : '', koshu: kadokuEra && $('#f-koshu').checked, kadokuHeir: kadokuEra ? ($('#f-kadoku').value || '') : '' };
+      const seqv = parseInt($('#f-dseq').value, 10);
+      const df = { date: ddate, time: $('#f-dtime').value || '', seq: seqv >= 1 && seqv <= 99 ? seqv : '', cause: dcause, base: sh ? (dbase || '') : '', decree: sh ? (ddecree || '') : '', koshu: kadokuEra && $('#f-koshu').checked, kadokuHeir: kadokuEra ? ($('#f-kadoku').value || '') : '' };
       if (d) Object.assign(d, df); else state.events.push(Object.assign({ id: uid('e'), type: 'death', person: id }, df));
     } else if (d) state.events = state.events.filter(e => e !== d);
     if (pdlg.mode === 'spouse') {
@@ -966,7 +969,7 @@
     const events = arr(src.events).filter(e => e && Object.prototype.hasOwnProperty.call(EV_LABEL, e.type)).map(e => {
       const o = { id: ID.test(String(e.id || '')) ? String(e.id) : uid('e'), type: e.type, date: date(e.date) };
       if (e.type === 'birth') Object.assign(o, { child: mid(e.child), father: mid(e.father), mother: mid(e.mother), legit: pick(e.legit, ['auto', 'L', 'N'], 'auto'), fetal: !!e.fetal });
-      else if (e.type === 'death') Object.assign(o, { person: mid(e.person), time: TIME.test(String(e.time || '')) ? String(e.time) : '', cause: pick(e.cause, ['normal', 'nintei', 'shisso', 'kinan'], 'normal'), base: date(e.base), decree: date(e.decree), koshu: !!e.koshu, kadokuHeir: mid(e.kadokuHeir) });
+      else if (e.type === 'death') Object.assign(o, { person: mid(e.person), time: TIME.test(String(e.time || '')) ? String(e.time) : '', seq: (Number.isInteger(e.seq) && e.seq >= 1 && e.seq <= 99) ? e.seq : '', cause: pick(e.cause, ['normal', 'nintei', 'shisso', 'kinan'], 'normal'), base: date(e.base), decree: date(e.decree), koshu: !!e.koshu, kadokuHeir: mid(e.kadokuHeir) });
       else if (e.type === 'marriage' || e.type === 'divorce') Object.assign(o, { a: mid(e.a), b: mid(e.b) });
       else if (e.type === 'ninchi') Object.assign(o, { parent: mid(e.parent), child: mid(e.child) });
       else if (e.type === 'adoption' || e.type === 'rien') Object.assign(o, { child: mid(e.child), parents: arr(e.parents).map(mid).filter(Boolean).slice(0, 2), special: e.type === 'adoption' && !!e.special });

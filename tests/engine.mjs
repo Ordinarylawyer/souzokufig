@@ -168,5 +168,16 @@ function checkFinal(label, res, expect) {
   eq('普通失踪：昭和22年5月1日に死亡とみなす→明治民法', est.period.key, 'P1');
   check('普通失踪：明治民法の遺産相続（直系卑属）', est, { A: '1' });
 }
+// 16 同じ日に3人以上が死亡：一部は同時死亡（同じ順番）、残りとは先後が判明（異なる順番）
+{ const t = mk(); const D = t.P('D', '1950-01-01'); const W = t.P('W', '1952-01-01'); const Wx = t.P('Wx', '1948-01-01');
+  const X = t.P('X', '1972-01-01', { m: W, f: Wx }); t.marry(Wx, W, '1971-01-01'); t.divorce(Wx, W, '1974-01-01'); t.marry(D, W, '1975-01-01');
+  const A = t.P('A', '1976-01-01', { f: D, m: W }); const B = t.P('B', '1978-01-01', { f: D, m: W }); const a = t.P('a', '2005-01-01', { f: A, legit: 'L' });
+  // D と A は同時死亡（順番1）、W はその後に死亡（順番2）
+  t.die(D, '2020-06-01', { seq: 1 }); t.die(A, '2020-06-01', { seq: 1 }); t.die(W, '2020-06-01', { seq: 2 });
+  checkFinal('同日死亡の順番：D・Aは同時、Wはその後（Wは相続人→数次相続）', E.computeAll(t.st, D), { B: '5/12', a: '5/12', X: '1/6' });
+  // 順番を入れなければ3人とも同時死亡と推定（WはDの相続人にならない）
+  t.st.events.filter(e => e.type === 'death').forEach(e => { delete e.seq; });
+  checkFinal('同日死亡で時刻も順番もなし：3人とも同時死亡', E.computeAll(t.st, D), { B: '1/2', a: '1/2' });
+}
 console.log(`engine: ${n - fail} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

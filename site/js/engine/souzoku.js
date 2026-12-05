@@ -102,7 +102,10 @@
       if (d.date < T.date) return -1;
       if (d.date > T.date) return 1;
       if (T.open) return -1;
+      // 同じ日の死亡：双方に時刻があれば時刻で、双方に「同日の死亡の順番」があれば順番で先後を決める（同じ番号は同時死亡）。
+      // どちらもなければ先後不明として同時に死亡したものと推定する（32条の2）
       if (d.time && T.time) return d.time < T.time ? -1 : d.time > T.time ? 1 : 0;
+      if (d.seq && T.seq) return d.seq < T.seq ? -1 : d.seq > T.seq ? 1 : 0;
       return 0;
     }
     function bornBy(id, T) {
@@ -239,7 +242,7 @@
     const d = F.death(decId);
     let T;
     if (Tover) T = Tover;
-    else if (d) T = { date: d.date, time: d.time || null, open: false };
+    else if (d) T = { date: d.date, time: d.time || null, seq: d.seq || null, open: false };
     else T = { date: opts.baseDate || new Date().toISOString().slice(0, 10), time: null, open: true };
     const per = periodOf(T.date);
     const pk = per.key, pn = PN[pk];
@@ -352,7 +355,7 @@
       if (r === -1) return 'death';
       if (r === 0) {
         if (simulDaishu) return 'simul';
-        warnings.push(`${F.name(pid)}は被相続人と同日に死亡しています（昭和37年改正前は同時死亡の推定規定がなく、「相続の開始前に死亡」を要件としていました）。死亡の先後が分かる場合は時刻を入力してください。ここでは先に死亡したものとして扱っています。`);
+        warnings.push(`${F.name(pid)}は被相続人と同日に死亡しています（昭和37年改正前は同時死亡の推定規定がなく、「相続の開始前に死亡」を要件としていました）。死亡の先後が分かる場合は時刻か同日の死亡の順番を入力してください。ここでは先に死亡したものとして扱っています。`);
         return 'death';
       }
       if (isDisq(pid)) return 'disq';
