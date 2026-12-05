@@ -179,5 +179,32 @@ function checkFinal(label, res, expect) {
   t.st.events.filter(e => e.type === 'death').forEach(e => { delete e.seq; });
   checkFinal('同日死亡で時刻も順番もなし：3人とも同時死亡', E.computeAll(t.st, D), { B: '1/2', a: '1/2' });
 }
+// 17 再転相続：相続人Bが承認・放棄をしないで死亡し、Bの相続人（再転相続人）がAの相続を放棄
+{ const base = () => { const t = mk(); const A = t.P('A', '1930-01-01'); const B = t.P('B', '1955-01-01', { f: A }); const X = t.P('X', '1957-01-01', { f: A }); const W = t.P('W', '1956-01-01'); t.marry(B, W, '1980-01-01');
+    t.P('C1', '1982-01-01', { f: B, m: W }); t.P('C2', '1984-01-01', { f: B, m: W }); t.die(A, '2023-01-01'); t.die(B, '2023-02-01');
+    t.saiten = (p) => t.ev('houki', '2023-03-01', { person: p, decedent: A, via: B }); return t; };
+  let t = base(); checkFinal('再転相続 放棄なし（数次相続と同じ）', E.computeAll(t.st, 'A'), { W: '1/4', C1: '1/8', C2: '1/8', X: '1/2' });
+  t = base(); t.saiten('C1');
+  let r = E.computeAll(t.st, 'A'); checkFinal('再転相続人の一部だけが放棄：Bの他の相続人に帰属（要確認の警告）', r, { W: '1/3', C2: '1/6', X: '1/2' });
+  n++; if (!r.estates[0].warnings.some(w => /再転相続人の一部/.test(w))) { fail++; console.log('  NG   一部放棄の警告がない'); } else console.log('  ok   一部放棄の警告');
+  t = base(); ['C1', 'C2', 'W'].forEach(t.saiten);
+  r = E.computeAll(t.st, 'A'); checkFinal('再転相続人の全員が放棄：BはAの相続人とならなかったものとみなす', r, { X: '1' });
+  n++; if (!r.estates[0].excluded.some(x => x.id === 'B' && x.saiten)) { fail++; console.log('  NG   Bが再転相続人の放棄で除かれていない'); } else console.log('  ok   Bは再転相続人全員の放棄により除外');
+  t = base(); t.houki('C1', 'B', '2023-03-01'); t.saiten('C1');
+  r = E.computeAll(t.st, 'A'); checkFinal('Bの相続を放棄した者の再転相続人としての放棄（承継しない）', r, { W: '1/4', C2: '1/4', X: '1/2' });
+  // Bが唯一の子：全員放棄で次順位（兄弟姉妹）へ
+  t = mk(); const G = t.P('G', '1900-01-01'); const A2 = t.P('A', '1930-01-01', { f: G }); const Y = t.P('Y', '1932-01-01', { f: G }); const S = t.P('S', '1931-01-01'); t.marry(A2, S, '1954-01-01');
+  const B2 = t.P('B', '1955-01-01', { f: A2, m: S }); const W2 = t.P('W', '1956-01-01'); t.marry(B2, W2, '1980-01-01'); t.die(G, '1990-01-01'); t.die(A2, '2023-01-01'); t.die(B2, '2023-02-01');
+  t.ev('houki', '2023-03-01', { person: W2, decedent: A2, via: B2 }); t.ev('houki', '2023-03-01', { person: S, decedent: A2, via: B2 }); // Bの相続人は妻Wと母S
+  checkFinal('唯一の子Bの再転相続人全員が放棄：配偶者と兄弟姉妹', E.computeAll(t.st, 'A'), { S: '3/4', Y: '1/4' });
+  // 昭和37年改正前：放棄者の相続分は他の相続人に帰属
+  t = mk(); const A3 = t.P('A', '1900-01-01'); const S3 = t.P('S', '1902-01-01'); t.marry(A3, S3, '1924-01-01'); const B3 = t.P('B', '1925-01-01', { f: A3, m: S3 }); t.P('X', '1927-01-01', { f: A3, m: S3 });
+  const W3 = t.P('W', '1926-01-01'); t.marry(B3, W3, '1950-01-01'); t.die(A3, '1960-01-01'); t.die(B3, '1960-02-01');
+  t.ev('houki', '1960-03-01', { person: W3, decedent: A3, via: B3 }); t.ev('houki', '1960-03-01', { person: S3, decedent: A3, via: B3 });
+  checkFinal('昭和37年改正前：再転相続人全員の放棄でBの相続分は他の相続人に帰属', E.computeAll(t.st, 'A'), { S: '1/2', X: '1/2' });
+  // Bが先に死亡 → 再転相続ではない（考慮しない）
+  t = base(); t.st.events.find(e => e.type === 'death' && e.person === 'B').date = '2022-01-01'; t.saiten('W');
+  r = E.computeAll(t.st, 'A'); checkFinal('Bが先に死亡：再転相続人としての放棄は考慮しない（代襲）', r, { C1: '1/4', C2: '1/4', X: '1/2' });
+}
 console.log(`engine: ${n - fail} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

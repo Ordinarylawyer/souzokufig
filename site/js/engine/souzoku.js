@@ -228,10 +228,13 @@
       res.sort((x, y) => cmpDate(birthDate(x.id) || '9999', birthDate(y.id) || '9999'));
       return res;
     }
-    function renounced(pid, dec) { return evs.some(e => e.type === 'houki' && e.person === pid && e.decedent === dec); }
+    function renounced(pid, dec) { return evs.some(e => e.type === 'houki' && e.person === pid && e.decedent === dec && !e.via); }
+    // 再転相続人としての放棄（via の相続人として dec の相続を放棄）
+    function renouncedVia(dec, via) { return new Set(evs.filter(e => e.type === 'houki' && e.decedent === dec && e.via === via && e.person).map(e => e.person)); }
+    function saitenEvents(dec) { return evs.filter(e => e.type === 'houki' && e.decedent === dec && e.via && e.person); }
     function disqualified(pid, dec) { return evs.find(e => e.type === 'shikkaku' && e.person === pid && e.decedent === dec) || null; }
 
-    return { persons, evs, name, birthOf: id => births.get(id), birthDate, death, relDeath, aliveAt, bornBy, spouseAt, partnersEver, parentsAt, parentsEver, childrenAt, isLegit, renounced, disqualified, ninchiOf };
+    return { persons, evs, name, birthOf: id => births.get(id), birthDate, death, relDeath, aliveAt, bornBy, spouseAt, partnersEver, parentsAt, parentsEver, childrenAt, isLegit, renounced, renouncedVia, saitenEvents, disqualified, ninchiOf };
   }
 
   // ===== 遺産ごとの計算 =====
@@ -281,7 +284,8 @@
     const simulDaishu = pn >= 4; // 「相続の開始以前に死亡」
 
     const isDisq = pid => F.disqualified(pid, decId);
-    const isRen = pid => F.renounced(pid, decId);
+    const extraRen = opts.extraRen || null; // 再転相続人の全員が放棄した相続人（その相続人の放棄として扱う）
+    const isRen = pid => F.renounced(pid, decId) || !!(extraRen && extraRen.has(pid));
     // ---- 明治民法：家督相続（964条1号・970条・974条） ----
     if (pn === 1 && d && d.koshu) {
       out.order = 'kadoku';
@@ -338,7 +342,7 @@
           out.heirs.push({ id: r.id, share: ONE(), kind: 'kadoku', role: r.path.length > 2 ? '家督相続人（第一種法定・974条代襲）' : '家督相続人（第一種法定家督相続人）', path: r.path, paths: [r.path] });
           r.path.forEach(x => involved.add(x));
           explain.forEach(x => notes.push(x));
-          if (F.renounced(r.id, decId)) warnings.push('法定家督相続人は相続を放棄できません（明治民法1020条本文）。放棄の事象は考慮していません。');
+          if (isRen(r.id)) warnings.push('法定家督相続人は相続を放棄できません（明治民法1020条本文）。放棄の事象（再転相続人による放棄を含む）は考慮していません。');
         } else {
           warnings.push('第一種法定家督相続人（直系卑属）がいません。指定家督相続人（979条）、選定家督相続人（982条）、直系尊属（984条）、選定（985条）を戸籍で確認し、死亡の事象で家督相続人を入力してください。なお、応急措置法施行前に開始した家督相続で、新法施行後に旧法によれば家督相続人を選定しなければならない場合は、新法が適用されます（昭和22年法律第222号附則25条2項）。');
         }
@@ -673,38 +677,105 @@
   }
 
   // ===== 数次相続を含む全体計算 =====
+  // 再転相続：相続人 V が被相続人 X の相続について承認・放棄をしないで死亡し、V の相続人（再転相続人）が X の相続を放棄した場合
+  //  (1) V の相続人全員が放棄 → V は X の相続人とならなかったものとみなす（939条。最判昭和63年6月21日家月41巻9号101頁の事案）
+  //  (2) 一部の者だけが放棄 → 放棄した者は V から X の相続人としての地位を承継しなかったものとして、
+  //      V が承継する X の相続分を、V の他の相続人にその相続分の割合に応じて帰属させる（要確認の警告を付す）
   function computeAll(state, rootId, opts) {
     opts = opts || {};
     const F = makeFacts(state);
     const estates = [];
     const final = new Map(); // id -> {share, routes:[]}
     const cache = new Map();
+    function heirsOf(est) { return est.heirs; }
+    function rawEst(decId, extra) {
+      const est = computeEstate(state, decId, extra && extra.size ? Object.assign({}, opts, { extraRen: extra }) : opts, F);
+      if (opts.concrete) {
+        const c = applyConcrete(est, (state.adjust || {})[decId], F);
+        est.legalHeirs = est.heirs;
+        est.concrete = c;
+        est.heirs = c.heirs;
+      }
+      return est;
+    }
     function getEst(decId, depth) {
       if (!cache.has(decId)) {
-        const est = computeEstate(state, decId, opts, F);
-        if (opts.concrete) {
-          const c = applyConcrete(est, (state.adjust || {})[decId], F);
-          est.legalHeirs = est.heirs;
-          est.concrete = c;
-          est.heirs = c.heirs;
+        let est = rawEst(decId);
+        const saiten = [];
+        if (!est.presumptive) {
+          // 再転相続人の放棄の整理（全員放棄なら、その相続人の放棄として計算し直す）
+          const extra = new Set();
+          const evs = F.saitenEvents(decId);
+          for (let loop = 0; loop < 5 && evs.length; loop++) {
+            let changed = false;
+            const vias = [...new Set(evs.map(e => e.via))];
+            for (const v of vias) {
+              if (extra.has(v)) continue;
+              const ren = F.renouncedVia(decId, v);
+              const isHeir = est.heirs.some(h => h.id === v) || (est.legalHeirs || []).some(h => h.id === v);
+              const vd = F.death(v);
+              if (!isHeir || !vd || F.relDeath(v, est.T) !== 1) continue;
+              const sub = rawEst(v);
+              const subIds = sub.heirs.map(h => h.id);
+              if (subIds.length && subIds.every(id => ren.has(id)) && !(est.order === 'kadoku')) { extra.add(v); changed = true; }
+            }
+            if (!changed) break;
+            est = rawEst(decId, extra);
+          }
+          // 検査と表示用の整理
+          const vias = [...new Set(evs.map(e => e.via))];
+          for (const v of vias) {
+            const ren = [...F.renouncedVia(decId, v)];
+            const vd = F.death(v);
+            const wasHeir = extra.has(v) || est.heirs.some(h => h.id === v);
+            if (!vd || F.relDeath(v, est.T) !== 1) { est.warnings.push(`${F.name(v)}は亡${F.name(decId)}より後に死亡していないため、${ren.map(F.name).join('・')}の「${F.name(v)}の相続人として」の放棄（再転相続）は考慮していません。`); continue; }
+            if (!wasHeir) { est.warnings.push(`${F.name(v)}は亡${F.name(decId)}の相続人ではないため、${ren.map(F.name).join('・')}の「${F.name(v)}の相続人として」の放棄（再転相続）は考慮していません。`); continue; }
+            if (est.order === 'kadoku') continue;
+            const subIds = rawEst(v).heirs.map(h => h.id);
+            const valid = ren.filter(id => subIds.includes(id));
+            const invalid = ren.filter(id => !subIds.includes(id));
+            const renV = invalid.filter(id => F.renounced(id, v)), notHeir = invalid.filter(id => !F.renounced(id, v));
+            if (renV.length) est.notes.push(`${renV.map(F.name).join('・')}は亡${F.name(v)}の相続を放棄しているので、亡${F.name(v)}から亡${F.name(decId)}の相続人としての地位を承継しません（亡${F.name(v)}の相続の放棄が先なら、亡${F.name(decId)}の相続について承認又は放棄をすることはできず、亡${F.name(decId)}の相続の放棄が先なら、その放棄の効力は失われません。最判昭和63年6月21日家月41巻9号101頁）。`);
+            if (notHeir.length) est.warnings.push(`${notHeir.map(F.name).join('・')}は亡${F.name(v)}の相続人ではないため、亡${F.name(decId)}の相続について亡${F.name(v)}の相続人（再転相続人）として放棄することはできません。この放棄は考慮していません。`);
+            if (!valid.length) continue;
+            const full = extra.has(v);
+            saiten.push({ via: v, persons: valid, full });
+            est.involved.add(v); valid.forEach(x => est.involved.add(x));
+            est.notes.push(full
+              ? `亡${F.name(v)}は亡${F.name(decId)}の相続について承認又は放棄をしないで死亡し、その相続人（再転相続人）${valid.map(F.name).join('・')}の全員が亡${F.name(decId)}の相続を放棄したので、亡${F.name(v)}は亡${F.name(decId)}の相続に関しては初めから相続人とならなかったものとみなして計算しています（民法916条・939条、最判昭和63年6月21日家月41巻9号101頁）。`
+              : `亡${F.name(v)}は亡${F.name(decId)}の相続について承認又は放棄をしないで死亡し、その相続人（再転相続人）のうち${valid.map(F.name).join('・')}が亡${F.name(decId)}の相続を放棄したので、亡${F.name(v)}が承継する亡${F.name(decId)}の相続分は、亡${F.name(v)}の他の相続人にその相続分の割合に応じて帰属させています（民法916条・939条）。`);
+            if (!full) est.warnings.push(`再転相続人の一部（${valid.map(F.name).join('・')}）だけが亡${F.name(decId)}の相続を放棄しています。各再転相続人が放棄できること自体は最判令和元年8月9日民集73巻3号293頁の事案からうかがえますが、放棄した者の分の帰属先（亡${F.name(v)}の他の相続人か、亡${F.name(decId)}の他の相続人か）を直接判断した最高裁判例は見当たらないため、要確認です。`);
+            est.notes.push('再転相続人による放棄は、相続人が相続の承認又は放棄をしないで死亡した場合（民法916条）を前提とします。相続人が既に承認していた（熟慮期間の経過による法定単純承認を含む）ときは数次相続となり、再転相続人として放棄することはできません。再転相続人の熟慮期間は、亡くなった相続人が承認又は放棄をしなかった相続における相続人としての地位を、自己が承継した事実を知った時から起算します（最判令和元年8月9日民集73巻3号293頁）。');
+            if (full) est.excluded.forEach(x => { if (x.id === v && /放棄/.test(x.reason)) { x.saiten = true; x.reason = x.reason.replace('相続放棄', `相続放棄（再転相続人${valid.map(F.name).join('・')}の全員による放棄）`); } });
+          }
+          est.notes = [...new Set(est.notes)];
         }
+        est.saiten = saiten;
         est.frac = ZERO(); est.depth = depth; est.routes = [];
         est.heirs.forEach(h => { h.portion = ZERO(); });
         cache.set(decId, est); estates.push(est);
       }
       return cache.get(decId);
     }
-    function walk(decId, frac, route, depth) {
+    function walk(decId, frac, route, depth, skip) {
       const est = getEst(decId, depth);
       est.frac = est.frac.add(frac); est.routes.push(route);
-      for (const h of est.heirs) {
-        const portion = frac.mul(h.share);
+      let list = heirsOf(est), tot = ONE();
+      if (skip && skip.size) {
+        list = list.filter(h => !skip.has(h.id));
+        tot = sumFr(list.map(h => h.share));
+        if (tot.isZero()) return;
+        est.saitenSkip = (est.saitenSkip || []).concat([{ from: route[route.length - 1], persons: [...skip] }]);
+      }
+      for (const h of list) {
+        const portion = frac.mul(h.share).div(tot);
         h.portion = h.portion.add(portion);
         const hd = F.death(h.id);
         if (hd && !est.presumptive && F.relDeath(h.id, est.T) === 1 && depth < 10) {
-          h.subsequent = true; // 相続開始後に死亡 → 数次相続
+          h.subsequent = true; // 相続開始後に死亡 → 数次相続・再転相続
           const sub = getEst(h.id, depth + 1);
-          if (sub.heirs.length) walk(h.id, portion, route.concat([decId]), depth + 1);
+          const st = (est.saiten || []).find(x => x.via === h.id && !x.full);
+          if (sub.heirs.length) walk(h.id, portion, route.concat([decId]), depth + 1, st ? new Set(st.persons) : null);
           else addFinal(h.id, portion, route.concat([decId]), true);
         } else {
           addFinal(h.id, portion, route.concat([decId]));

@@ -102,7 +102,7 @@
       case 'ninchi': return `${nm(e.parent)} が ${nm(e.child)} を認知`;
       case 'adoption': return `${(e.parents || []).filter(Boolean).map(nm).join('・')} が ${nm(e.child)} と${e.special ? '特別' : ''}養子縁組`;
       case 'rien': return `${(e.parents || []).filter(Boolean).map(nm).join('・')} と ${nm(e.child)} 離縁`;
-      case 'houki': return `${nm(e.person)} が 亡${nm(e.decedent)} の相続を放棄`;
+      case 'houki': return `${nm(e.person)} が ${e.via ? `亡${nm(e.via)}の相続人（再転相続人）として ` : ''}亡${nm(e.decedent)} の相続を放棄`;
       case 'shikkaku': return `${nm(e.person)} が 亡${nm(e.decedent)} の相続につき${e.kind || '欠格・廃除'}`;
     }
     return e.type;
@@ -298,7 +298,8 @@
       if (t === 'marriage' || t === 'divorce') h = sel('当事者1', 'g-a', e.a || pp) + sel('当事者2', 'g-b', e.b);
       else if (t === 'ninchi') h = sel('認知した親', 'g-parent', e.parent || pp) + sel('子', 'g-child', e.child);
       else if (t === 'adoption' || t === 'rien') h = sel('養子', 'g-child', e.child) + sel('養親1', 'g-p1', (e.parents || [])[0] || pp) + sel('養親2（夫婦共同縁組の場合）', 'g-p2', (e.parents || [])[1]) + (t === 'adoption' ? `<label class="chk"><input type="checkbox" id="g-special" ${e.special ? 'checked' : ''}> 特別養子縁組（実方との親族関係終了・817条の9）</label>` : '') + '<small class="hint">離縁後に再び縁組した場合（出戻り）は、縁組・離縁・縁組の順に事象を登録してください。</small>';
-      else if (t === 'houki') h = sel('放棄した者', 'g-person', e.person || pp) + sel('被相続人（どの相続を放棄したか）', 'g-dec', e.decedent || state.rootId);
+      else if (t === 'houki') h = sel('放棄した者', 'g-person', e.person || pp) + sel('被相続人（どの相続を放棄したか）', 'g-dec', e.decedent || state.rootId)
+        + `<label>放棄した立場<select id="g-via"><option value="">本人として（被相続人の相続人として）</option>${state.persons.map(q => `<option value="${esc(q.id)}" ${q.id === e.via ? 'selected' : ''}>${esc(q.name)}の相続人（再転相続人）として</option>`).join('')}</select></label><small class="hint">再転相続：被相続人の相続人が、その相続について承認・放棄をしないで死亡したときは、その者の相続人（再転相続人）が被相続人の相続を放棄できます（民法916条）。この場合は「〇〇の相続人として」を選び、〇〇には死亡した相続人を選んでください。</small>`;
       else if (t === 'shikkaku') h = sel('対象者', 'g-person', e.person || pp) + sel('被相続人', 'g-dec', e.decedent || state.rootId) + `<label>区分<select id="g-kind"><option ${e.kind === '欠格' ? 'selected' : ''}>欠格</option><option ${e.kind === '廃除' ? 'selected' : ''}>廃除</option></select></label>`;
       else h = '<p class="muted">出生・死亡は人物の編集画面で変更してください（日付のみここで変更できます）。</p>';
       $('#g-fields').innerHTML = h;
@@ -318,10 +319,11 @@
     if (t === 'marriage' || t === 'divorce') Object.assign(f, { a: v('#g-a'), b: v('#g-b') });
     else if (t === 'ninchi') Object.assign(f, { parent: v('#g-parent'), child: v('#g-child') });
     else if (t === 'adoption' || t === 'rien') Object.assign(f, { child: v('#g-child'), parents: [v('#g-p1'), v('#g-p2')].filter(Boolean), special: t === 'adoption' && $('#g-special').checked });
-    else if (t === 'houki') Object.assign(f, { person: v('#g-person'), decedent: v('#g-dec') });
+    else if (t === 'houki') Object.assign(f, { person: v('#g-person'), decedent: v('#g-dec'), via: v('#g-via') });
     else if (t === 'shikkaku') Object.assign(f, { person: v('#g-person'), decedent: v('#g-dec'), kind: v('#g-kind') });
     const need = { marriage: ['a', 'b'], divorce: ['a', 'b'], ninchi: ['parent', 'child'], adoption: ['child'], rien: ['child'], houki: ['person', 'decedent'], shikkaku: ['person', 'decedent'] }[t] || [];
     if (need.some(k => !f[k]) || ((t === 'adoption' || t === 'rien') && !f.parents.length)) { notify('当事者を選択してください'); return false; }
+    if (t === 'houki' && f.via && (f.via === f.person || f.via === f.decedent)) { notify('「〇〇の相続人として」には、放棄した者・被相続人以外の、死亡した相続人を選んでください'); return false; }
     if (e) Object.assign(e, f); else state.events.push(Object.assign({ id: uid('e'), type: t }, f));
     save(); return true;
   }
@@ -362,7 +364,7 @@
           const via = (x.paths || []).filter(p => p.length > 2).map(p => p.slice(1, -1).map(nm).join('→')).join('、');
           const lg = mode === 'concrete' ? (est.legalHeirs || []).find(y => y.id === x.id) : null;
           h += `<tr><td><b>${esc(nm(x.id))}</b></td><td>${esc(x.role)}${via ? `<br><small class="muted">被代襲者：${esc(via)}</small>` : ''}</td>${mode === 'concrete' ? `<td class="num">${lg ? lg.share.toJa() : '―'}</td>` : ''}<td class="num">${x.share.toJa()}${x.label && mode === 'concrete' ? `<br><small class="muted">${esc(x.label)}${x.memo ? '（' + esc(x.memo) + '）' : ''}</small>` : ''}</td><td class="num">${x.portion ? x.portion.toJa() : ''}</td>
-            <td>${x.subsequent ? `<span class="tag">数次</span> ${wa(deathEv(x.id)?.date)}死亡 → 次の相続へ` : ''}${x.accrued ? `<small>放棄者の相続分の帰属前 ${x.before.toJa()}</small>` : ''}</td></tr>`;
+            <td>${x.subsequent ? `<span class="tag">数次</span> ${wa(deathEv(x.id)?.date)}死亡 → 次の相続へ` : ''}${x.accrued ? `<small>放棄者の相続分の帰属前 ${x.before.toJa()}</small>` : ''}${(est.saitenSkip || []).filter(k => k.persons.includes(x.id)).map(k => `<small>再転相続人として亡${esc(nm(k.from))}の相続を放棄（亡${esc(nm(k.from))}から承継する分は取得しない）</small>`).join('')}</td></tr>`;
         });
         if (mode === 'concrete' && est.concrete && est.concrete.zero.length) est.concrete.zero.forEach(x => { h += `<tr class="muted"><td>${esc(nm(x.id))}</td><td>${esc(x.role)}</td><td class="num">${((est.legalHeirs || []).find(y => y.id === x.id)?.share || E.Fr.of(0)).toJa()}</td><td class="num">0</td><td></td><td></td></tr>`; });
         h += '</tbody></table>';
@@ -457,6 +459,8 @@
     const exclMap = new Map();
     res.estates.forEach(est => est.excluded.forEach(x => { if (!exclMap.has(x.id)) exclMap.set(x.id, []); exclMap.get(x.id).push({ est, x }); }));
     const finalMap = new Map(res.final.map(f => [f.id, f]));
+    const saitenMap = new Map(); // 再転相続人として放棄した者 -> [{est, via}]
+    res.estates.forEach(est => (est.saiten || []).forEach(sv => sv.persons.forEach(pid => { if (!saitenMap.has(pid)) saitenMap.set(pid, []); saitenMap.get(pid).push({ est, via: sv.via }); })));
     const decIds = new Set(res.estates.map(e => e.decId));
     const parentsInR = c => F.parentsEver(c).filter(x => R.has(x.id));
     const order = [...R].sort((a, b) => (a === rootId ? -1 : b === rootId ? 1 : (F.birthDate(a) || '9') < (F.birthDate(b) || '9') ? -1 : 1));
@@ -509,7 +513,9 @@
         roles.push('相続人');
       } else if (id !== rootId) {
         const ex = exclMap.get(id) || [];
-        if (ex.some(x => /放棄/.test(x.x.reason))) roles.push('相続放棄');
+        if (ex.some(x => x.x.saiten)) roles.push('再転相続人全員が放棄');
+        else if (ex.some(x => /放棄/.test(x.x.reason))) roles.push('相続放棄');
+        else if (saitenMap.has(id)) roles.push('再転相続人（相続放棄）');
         else if (ex.some(x => /代襲原因/.test(x.x.reason))) roles.push('被代襲者');
         else if (ex.some(x => /欠格|廃除/.test(x.x.reason))) roles.push(ex.find(x => /欠格|廃除/.test(x.x.reason)).x.reason.slice(0, 5));
       }
@@ -526,8 +532,10 @@
       if (opt.addr && p.address) wrap((d ? '最後の住所 ' : '住所 ') + p.address, 17).forEach(t => L.push({ t, cls: 'sub' }));
       if ((opt.honseki || id === rootId) && p.honseki && id !== rootId) wrap('本籍 ' + p.honseki, 17).forEach(t => L.push({ t, cls: 'sub' }));
       (exclMap.get(id) || []).filter(x => /放棄/.test(x.x.reason)).forEach(x => {
-        if (hs.length || x.est.decId !== rootId) L.push({ t: `亡${nm(x.est.decId)}の相続を放棄`, cls: 'sub' });
+        if (x.x.saiten) wrap(`亡${nm(x.est.decId)}の相続：再転相続人全員が放棄`, 17).forEach(t => L.push({ t, cls: 'sub' }));
+        else if (hs.length || x.est.decId !== rootId) L.push({ t: `亡${nm(x.est.decId)}の相続を放棄`, cls: 'sub' });
       });
+      (saitenMap.get(id) || []).forEach(x => wrap(`亡${nm(x.via)}の相続人として亡${nm(x.est.decId)}の相続を放棄`, 17).forEach(t => L.push({ t, cls: 'sub' })));
       if (opt.share !== 'none') {
         hs.forEach(({ est, h }) => {
           let label;
@@ -771,9 +779,13 @@
       est.excluded.forEach(x => {
         if (/代襲原因/.test(x.reason)) add(`${x.id}:b2d`, x.id, `${nm(x.id)}の出生から死亡までの戸籍（除籍・改製原戸籍）謄本`, `被代襲者${nm(x.id)}の代襲相続人（子）の確定${tag}`, { b2d: true });
         else if (/先に死亡|同時死亡|開始前に死亡/.test(x.reason)) add(`${x.id}:death`, x.id, `${nm(x.id)}の死亡の記載のある戸籍（除籍）謄本`, `${nm(x.id)}が相続開始前に死亡していることの確認${tag}`);
-        if (/放棄/.test(x.reason)) add(`${x.id}:houki:${X}`, x.id, `${nm(x.id)}の相続放棄申述受理証明書（亡${xn}の相続）`, '相続放棄の確認（家庭裁判所で取得）', { court: true });
+        if (/放棄/.test(x.reason) && !x.saiten) add(`${x.id}:houki:${X}`, x.id, `${nm(x.id)}の相続放棄申述受理証明書（亡${xn}の相続）`, '相続放棄の確認（家庭裁判所で取得）', { court: true });
         if (/欠格/.test(x.reason)) add(`${x.id}:kesshaku:${X}`, x.id, `${nm(x.id)}の相続欠格を証する書面（確定判決謄本又は欠格者作成の証明書等）`, '欠格事由の確認', { court: true });
         if (/廃除/.test(x.reason)) add(`${x.id}:haijo:${X}`, x.id, `${nm(x.id)}の廃除の記載のある戸籍謄本`, '推定相続人の廃除の確認');
+      });
+      (est.saiten || []).forEach(sv => {
+        if (sv.full) add(`${sv.via}:b2d`, sv.via, `${nm(sv.via)}の出生から死亡までの連続した戸籍（除籍・改製原戸籍）謄本`, `${nm(sv.via)}の相続人（再転相続人）の確定${tag}`, { b2d: true });
+        sv.persons.forEach(pid => add(`${pid}:houki:${X}:${sv.via}`, pid, `${nm(pid)}の相続放棄申述受理証明書（亡${xn}の相続。亡${nm(sv.via)}の相続人（再転相続人）としてのもの）`, '再転相続人による相続放棄の確認（家庭裁判所で取得）', { court: true }));
       });
       if (est.order === 2 || est.order === 3) {
         // 先順位者不存在の確認
@@ -973,7 +985,7 @@
       else if (e.type === 'marriage' || e.type === 'divorce') Object.assign(o, { a: mid(e.a), b: mid(e.b) });
       else if (e.type === 'ninchi') Object.assign(o, { parent: mid(e.parent), child: mid(e.child) });
       else if (e.type === 'adoption' || e.type === 'rien') Object.assign(o, { child: mid(e.child), parents: arr(e.parents).map(mid).filter(Boolean).slice(0, 2), special: e.type === 'adoption' && !!e.special });
-      else if (e.type === 'houki') Object.assign(o, { person: mid(e.person), decedent: mid(e.decedent) });
+      else if (e.type === 'houki') Object.assign(o, { person: mid(e.person), decedent: mid(e.decedent), via: mid(e.via) });
       else if (e.type === 'shikkaku') Object.assign(o, { person: mid(e.person), decedent: mid(e.decedent), kind: pick(e.kind, ['欠格', '廃除'], '欠格') });
       return o;
     });
