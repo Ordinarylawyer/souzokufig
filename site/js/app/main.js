@@ -96,7 +96,7 @@
   function evSummary(e) {
     switch (e.type) {
       case 'birth': return `${nm(e.child)} 出生` + (e.father || e.mother ? `（父 ${e.father ? nm(e.father) : '―'}・母 ${e.mother ? nm(e.mother) : '―'}${e.legit === 'N' ? '・嫡出でない子' : e.legit === 'L' ? '・嫡出子' : ''}）` : '') + (e.fetal ? '［胎児扱い］' : '');
-      case 'death': return `${nm(e.person)} 死亡${e.time ? ' ' + e.time : ''}${e.koshu ? '（戸主・家督相続人 ' + nm(e.kadokuHeir) + '）' : ''}`;
+      case 'death': return `${nm(e.person)} ${e.cause === 'shisso' || e.cause === 'kinan' ? '死亡とみなされる' : '死亡'}${E.DEATH_CAUSE_LABEL[e.cause] ? '（' + E.DEATH_CAUSE_LABEL[e.cause] + '）' : ''}${e.time ? ' ' + e.time : ''}${e.koshu ? '（戸主・家督相続人 ' + nm(e.kadokuHeir) + '）' : ''}`;
       case 'marriage': return `${nm(e.a)} と ${nm(e.b)} 婚姻`;
       case 'divorce': return `${nm(e.a)} と ${nm(e.b)} 離婚`;
       case 'ninchi': return `${nm(e.parent)} が ${nm(e.child)} を認知`;
@@ -123,7 +123,7 @@
         <div class="card-h"><b>${esc(p.name)}</b> <span class="muted">${p.sex === 'M' ? '男' : p.sex === 'F' ? '女' : ''}${p.zokugara ? ' ' + esc(p.zokugara) : ''}</span>${p.id === state.rootId ? ' <span class="tag">被相続人</span>' : ''}${p.third ? ' <span class="tag">第三者</span>' : ''}</div>
         <div class="card-b">
           ${b && b.date ? `<div>出生 ${wa(b.date)}${b.father || b.mother ? `（父 ${esc(b.father ? nm(b.father) : '―')}／母 ${esc(b.mother ? nm(b.mother) : '―')}）` : ''}</div>` : '<div class="muted">出生日未入力</div>'}
-          ${d ? `<div>死亡 ${wa(d.date)}${d.time ? ' ' + esc(d.time) : ''}</div>` : ''}
+          ${d ? `<div>${d.cause === 'shisso' || d.cause === 'kinan' ? '死亡とみなされる日' : '死亡'} ${wa(d.date)}${d.time ? ' ' + esc(d.time) : ''}${E.DEATH_CAUSE_LABEL[d.cause] ? '（' + esc(E.DEATH_CAUSE_LABEL[d.cause]) + '）' : ''}</div>` : ''}
           ${sps.length ? `<div>婚姻 ${sps.map(esc).join('、')}</div>` : ''}
           ${p.honseki ? `<div class="muted">本籍 ${esc(p.honseki)}</div>` : ''}
           ${p.address ? `<div class="muted">住所 ${esc(p.address)}</div>` : ''}
@@ -185,7 +185,20 @@
         <label class="chk"><input type="checkbox" id="f-fetal" ${b?.fetal ? 'checked' : ''}> 相続開始時に胎児（886条）</label>
       </div><small class="hint">父母の一方のみ入力した場合は嫡出子として扱います。父母が婚姻していない場合、父は「認知」の事象（又は嫡出の別）で親子関係が生じます。</small></fieldset>
       <fieldset><legend>死亡</legend><div class="grid2">
-        <label>死亡日<input id="f-ddate" value="${esc(d?.date ? wa(d.date) : '')}" placeholder="生存中は空欄"></label><small class="hint" id="h-ddate"></small>
+        <label>死亡の原因<select id="f-dcause">
+          <option value="normal" ${!d?.cause || d?.cause === 'normal' ? 'selected' : ''}>死亡</option>
+          <option value="nintei" ${d?.cause === 'nintei' ? 'selected' : ''}>認定死亡（戸籍法89条）</option>
+          <option value="shisso" ${d?.cause === 'shisso' ? 'selected' : ''}>失踪宣告（普通失踪・民法30条1項）</option>
+          <option value="kinan" ${d?.cause === 'kinan' ? 'selected' : ''}>失踪宣告（特別失踪・民法30条2項）</option></select></label>
+        <span></span>
+      </div>
+      <div id="shissoWrap" class="grid2">
+        <label><span id="f-dbaseLabel">起算日</span><input id="f-dbase" value="${esc(d?.base ? wa(d.base) : '')}"></label><small class="hint" id="h-dbase"></small>
+        <label>失踪宣告の審判が確定した日（任意）<input id="f-ddecree" value="${esc(d?.decree ? wa(d.decree) : '')}"></label><small class="hint" id="h-ddecree"></small>
+        <small class="hint span-all" id="f-dcalc"></small>
+      </div>
+      <div class="grid2">
+        <label><span id="f-ddateLabel">死亡日</span><input id="f-ddate" value="${esc(d?.date ? wa(d.date) : '')}" placeholder="生存中は空欄"></label><small class="hint" id="h-ddate"></small>
         <label>時刻（同日死亡の先後）<input id="f-dtime" type="time" value="${esc(d?.time || '')}"></label>
       </div>
       <div id="koshuWrap" class="grid2">
@@ -201,9 +214,24 @@
         <label>メモ<input id="f-note" value="${esc(p.note)}"></label>
       </fieldset>`;
     const live = (inp, hint) => { const f = () => { const v = $(inp).value; const r = parseDate(v); $(hint).textContent = !v ? '' : r ? '→ ' + wa(r) + '（' + r + '）' : '日付を読み取れません'; $(hint).className = 'hint' + (v && !r ? ' warn-t' : ''); }; $(inp).addEventListener('input', f); f(); };
-    live('#f-bdate', '#h-bdate'); live('#f-ddate', '#h-ddate');
+    live('#f-bdate', '#h-bdate'); live('#f-ddate', '#h-ddate'); live('#f-dbase', '#h-dbase'); live('#f-ddecree', '#h-ddecree');
     const kt = () => { const r = parseDate($('#f-ddate').value); $('#koshuWrap').hidden = !(r && r < '1947-05-03'); };
-    $('#f-ddate').addEventListener('input', kt); kt(); if ($('#f-mdate')) live('#f-mdate', '#h-mdate');
+    // 失踪宣告：起算日（と宣告の日）から死亡とみなされる日を計算して死亡日の欄に入れる
+    const sc = () => {
+      const c = $('#f-dcause').value, sh = c === 'shisso' || c === 'kinan';
+      $('#shissoWrap').hidden = !sh;
+      $('#f-dbaseLabel').textContent = c === 'kinan' ? '危難が去った日（戦争が止んだ日・船舶が沈没した日等）' : '生死が明らかでなくなった日（最後の音信の日）';
+      $('#f-ddateLabel').textContent = sh ? '死亡とみなされる日' : c === 'nintei' ? '死亡日（戸籍に記載された日）' : '死亡日';
+      if (sh) {
+        const base = parseDate($('#f-dbase').value), dec = parseDate($('#f-ddecree').value);
+        const dd = base ? E.deemedDeathDate(c, base, dec || '') : null;
+        if (dd) { $('#f-ddate').value = wa(dd); $('#f-ddate').dispatchEvent(new Event('input')); }
+        $('#f-dcalc').textContent = dd ? (c === 'shisso' ? `7年の期間が満了した時に死亡とみなされます（民法31条）：${wa(dd)}` : (dec && dec < '1962-07-01') ? `昭和37年改正前の宣告：危難が去った後3年の期間満了時に死亡とみなされます（明治民法31条）：${wa(dd)}` : `危難が去った時に死亡とみなされます（民法31条）：${wa(dd)}。昭和37年7月1日前の宣告なら、宣告の日を入れると改正前の規定（3年の期間満了時）で計算します。`) : '起算日を入れると、死亡とみなされる日を計算します。';
+      }
+      kt();
+    };
+    ['#f-dcause', '#f-dbase', '#f-ddecree'].forEach(q => $(q).addEventListener(q === '#f-dcause' ? 'change' : 'input', sc));
+    $('#f-ddate').addEventListener('input', kt); sc(); if ($('#f-mdate')) live('#f-mdate', '#h-mdate');
     $('#pdlg-del').hidden = !id;
     $('#pdlg').showModal();
   }
@@ -211,7 +239,8 @@
     const name = $('#f-name').value.trim();
     if (!name) { notify('氏名を入力してください'); return false; }
     const bdate = parseDate($('#f-bdate').value), ddate = parseDate($('#f-ddate').value);
-    if (bdate === null || ddate === null) { notify('日付を読み取れません'); return false; }
+    const dcause = $('#f-dcause').value, dbase = parseDate($('#f-dbase').value), ddecree = parseDate($('#f-ddecree').value);
+    if (bdate === null || ddate === null || dbase === null || ddecree === null) { notify('日付を読み取れません'); return false; }
     let id = pdlg.id, p;
     if (!id) { id = uid('p'); p = { id }; state.persons.push(p); } else p = P(id);
     Object.assign(p, { name, third: $('#f-third').checked, sex: $('#f-sex').value, zokugara: $('#f-zoku').value.trim(), honseki: $('#f-honseki').value.trim(), address: $('#f-addr').value.trim(), toukiAddress: $('#f-touki').value.trim(), honsekiHist: $('#f-hist').value, note: $('#f-note').value.trim() });
@@ -229,7 +258,8 @@
     let d = deathEv(id);
     if (ddate) {
       const kadokuEra = ddate < '1947-05-03'; // 応急措置法7条1項：同法施行（昭和22年5月3日）後は家督相続の規定を適用しない
-      const df = { date: ddate, time: $('#f-dtime').value || '', koshu: kadokuEra && $('#f-koshu').checked, kadokuHeir: kadokuEra ? ($('#f-kadoku').value || '') : '' };
+      const sh = dcause === 'shisso' || dcause === 'kinan';
+      const df = { date: ddate, time: $('#f-dtime').value || '', cause: dcause, base: sh ? (dbase || '') : '', decree: sh ? (ddecree || '') : '', koshu: kadokuEra && $('#f-koshu').checked, kadokuHeir: kadokuEra ? ($('#f-kadoku').value || '') : '' };
       if (d) Object.assign(d, df); else state.events.push(Object.assign({ id: uid('e'), type: 'death', person: id }, df));
     } else if (d) state.events = state.events.filter(e => e !== d);
     if (pdlg.mode === 'spouse') {
@@ -317,7 +347,7 @@
     res.estates.forEach((est, i) => {
       const dec = P(est.decId);
       h += `<section class="estate"><h3>${i === 0 ? (est.presumptive ? '推定相続人' : '第1次相続') : `第${i + 1}次相続（数次相続）`}　被相続人 ${esc(dec.name)}</h3>
-        <div class="meta">${est.presumptive ? `基準日 ${wa(est.T.date)}（生存中：推定相続人）` : `相続開始 ${wa(est.T.date)}${est.T.time ? ' ' + est.T.time : ''}`}　適用法令：<b>${esc(est.period.name)}</b>　${orderLabel(est.order)}${i > 0 ? `　<span class="muted">（この遺産は第1次の被相続人の遺産の ${est.frac.toJa()}）</span>` : ''}</div>`;
+        <div class="meta">${est.presumptive ? `基準日 ${wa(est.T.date)}（生存中：推定相続人）` : `相続開始 ${wa(est.T.date)}${est.T.time ? ' ' + esc(est.T.time) : ''}${(() => { const dc = deathEv(est.decId)?.cause; return dc === 'shisso' || dc === 'kinan' ? '（失踪宣告により死亡とみなされた日）' : dc === 'nintei' ? '（認定死亡）' : ''; })()}`}　適用法令：<b>${esc(est.period.name)}</b>　${orderLabel(est.order)}${i > 0 ? `　<span class="muted">（この遺産は第1次の被相続人の遺産の ${est.frac.toJa()}）</span>` : ''}</div>`;
       if (est.illegitRelevant) {
         const v = (state.opts.illegitByDec || {})[est.decId] || state.opts.illegit2001 || 'equal';
         h += `<div class="row noprint"><label>この相続の嫡出でない子（平成13年7月1日〜平成25年9月4日開始）<select class="ill-dec" data-dec="${esc(est.decId)}"><option value="equal" ${v === 'equal' ? 'selected' : ''}>嫡出子と同等（最大決平25.9.4の趣旨）</option><option value="half" ${v === 'half' ? 'selected' : ''}>2分の1（遺産分割等で確定的となった法律関係がある）</option></select></label></div>`;
@@ -485,7 +515,11 @@
       L.push({ t: p.name, cls: 'name' });
       const b = F.birthDate(id), d = F.death(id);
       if (b) L.push({ t: '出生 ' + wa(b) });
-      if (d) L.push({ t: '死亡 ' + wa(d.date) });
+      if (d) {
+        L.push({ t: '死亡 ' + wa(d.date) });
+        if (d.cause === 'shisso' || d.cause === 'kinan') L.push({ t: '（失踪宣告・死亡とみなされた日）', cls: 'sub' });
+        else if (d.cause === 'nintei') L.push({ t: '（認定死亡）', cls: 'sub' });
+      }
       if (opt.addr && p.address) wrap((d ? '最後の住所 ' : '住所 ') + p.address, 17).forEach(t => L.push({ t, cls: 'sub' }));
       if ((opt.honseki || id === rootId) && p.honseki && id !== rootId) wrap('本籍 ' + p.honseki, 17).forEach(t => L.push({ t, cls: 'sub' }));
       (exclMap.get(id) || []).filter(x => /放棄/.test(x.x.reason)).forEach(x => {
@@ -726,7 +760,10 @@
       const X = est.decId, xn = nm(X);
       const tag = i === 0 ? '' : `（第${i + 1}次相続）`;
       if (est.presumptive) add(`${X}:b2now`, X, `${xn}の出生から現在までの戸籍（除籍・改製原戸籍）謄本`, '推定相続人（子・配偶者等）の確定');
-      else add(`${X}:b2d`, X, `${xn}の出生から死亡までの連続した戸籍（除籍・改製原戸籍）謄本`, `被相続人${tag}の相続人（子・配偶者）の確定`, { b2d: true });
+      else {
+        const dc = deathEv(X)?.cause;
+        add(`${X}:b2d`, X, `${xn}の出生から死亡までの連続した戸籍（除籍・改製原戸籍）謄本` + (dc === 'shisso' || dc === 'kinan' ? '（失踪宣告の記載のあるもの）' : dc === 'nintei' ? '（認定死亡による死亡の記載のあるもの）' : ''), `被相続人${tag}の相続人（子・配偶者）の確定`, { b2d: true });
+      }
       if (i === 0 && !est.presumptive) add(`${X}:jumin`, X, `${xn}の住民票の除票又は戸籍の附票の写し`, '最後の住所（登記簿上の住所との同一性）の確認');
       est.excluded.forEach(x => {
         if (/代襲原因/.test(x.reason)) add(`${x.id}:b2d`, x.id, `${nm(x.id)}の出生から死亡までの戸籍（除籍・改製原戸籍）謄本`, `被代襲者${nm(x.id)}の代襲相続人（子）の確定${tag}`, { b2d: true });
@@ -929,7 +966,7 @@
     const events = arr(src.events).filter(e => e && Object.prototype.hasOwnProperty.call(EV_LABEL, e.type)).map(e => {
       const o = { id: ID.test(String(e.id || '')) ? String(e.id) : uid('e'), type: e.type, date: date(e.date) };
       if (e.type === 'birth') Object.assign(o, { child: mid(e.child), father: mid(e.father), mother: mid(e.mother), legit: pick(e.legit, ['auto', 'L', 'N'], 'auto'), fetal: !!e.fetal });
-      else if (e.type === 'death') Object.assign(o, { person: mid(e.person), time: TIME.test(String(e.time || '')) ? String(e.time) : '', koshu: !!e.koshu, kadokuHeir: mid(e.kadokuHeir) });
+      else if (e.type === 'death') Object.assign(o, { person: mid(e.person), time: TIME.test(String(e.time || '')) ? String(e.time) : '', cause: pick(e.cause, ['normal', 'nintei', 'shisso', 'kinan'], 'normal'), base: date(e.base), decree: date(e.decree), koshu: !!e.koshu, kadokuHeir: mid(e.kadokuHeir) });
       else if (e.type === 'marriage' || e.type === 'divorce') Object.assign(o, { a: mid(e.a), b: mid(e.b) });
       else if (e.type === 'ninchi') Object.assign(o, { parent: mid(e.parent), child: mid(e.child) });
       else if (e.type === 'adoption' || e.type === 'rien') Object.assign(o, { child: mid(e.child), parents: arr(e.parents).map(mid).filter(Boolean).slice(0, 2), special: e.type === 'adoption' && !!e.special });
