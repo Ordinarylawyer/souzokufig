@@ -547,11 +547,18 @@
         const f = finalMap.get(id);
         if (f && (res.estates.length > 1) && !(decIds.has(id) && id !== rootId)) L.push({ t: `取得割合 ${f.share.toJa()}`, cls: 'final' });
       }
+      // 具体的事情を踏まえた図：法定相続分又は具体的事情を踏まえた相続分のある者は、枠の右下の外に法定相続分を付記する
+      if (opt.share === 'concrete' && opt.legalRes && !opt.legalRes.error) {
+        const lh = opt.legalRes.estates.flatMap(est => est.heirs.filter(h => h.id === id).map(h => ({ est, h })));
+        const ch = hs.some(({ h }) => h.share && !h.share.isZero());
+        if (lh.length || ch) L.out = lh.length ? lh.map(({ est, h }) => `${est.decId === rootId ? '法定相続分' : `亡${nm(est.decId)}の法定相続分`} ${h.share.toJa()}`) : ['法定相続分なし'];
+      }
       return L;
     }
     // レイアウト
     const placed = new Set(); const nodes = []; const lines = []; const refs = [];
-    const blockH = L => L.length * LH + 10;
+    const boxH = L => L.length * LH + 10;
+    const blockH = L => boxH(L) + (L.out ? L.out.length * 14 + 4 : 0); // 枠の外の付記（法定相続分）の分を含む
     // 1単位＝本人（＋配偶者）。配偶者が2人以上なら1人目を上、2人目以降を下に置き、夫婦線は枠と枠のすき間だけに引く。
     // 戻り値 {h: 高さ, ay: 親からの線を受ける本人の行のy}
     function place(head, depth, y) {
@@ -584,10 +591,10 @@
       blocks.forEach((b, i) => {
         if (b.id === head) return;
         const upper = i < hi ? b : blocks[i - 1], lower = i < hi ? hb : b;
-        const y1 = upper.y + upper.h - 2, y2 = lower.y - 2;
+        const y1 = upper.y + boxH(upper.L) - 2, y2 = lower.y - 2;
         const dbl = !isNonMarital(head, b.id); // 婚姻は二重線、婚姻外の父母は一本線
         if (i < hi || i === hi + 1) lines.push({ dbl, x1: lx, y1, x2: lx, y2 });
-        else lines.push({ dbl, x1: lx - 10, y1: hb.y + hb.h - 2, x2: lx - 10, y2, behind: true }); // 3人目以降：左寄りに引く
+        else lines.push({ dbl, x1: lx - 10, y1: hb.y + boxH(hb.L) - 2, x2: lx - 10, y2, behind: true }); // 3人目以降：左寄りに引く
         const dv = pairLabel(b.id);
         gapY[b.id] = dv ? y2 - 9 : (y1 + y2) / 2;
         if (dv) lines.push({ text: dv, x: lx + 8, y: y1 + 13, small: true });
@@ -671,8 +678,10 @@
       s += `<line x1="${l.x1}" y1="${l.y1}" x2="${l.x2}" y2="${l.y2}" stroke="#000" ${l.dash ? 'stroke-dasharray="5 3"' : ''}/>`;
     });
     nodes.forEach(n => {
-      if (opt.frame) s += `<rect x="${n.x}" y="${n.y - 2}" width="${BW}" height="${n.h}" fill="#fff" stroke="#999" stroke-width="0.6" rx="2"/>`;
-      else s += `<rect x="${n.x}" y="${n.y - 2}" width="${BW}" height="${n.h}" fill="#fff"/>`;
+      const bh = boxH(n.L);
+      if (opt.frame) s += `<rect x="${n.x}" y="${n.y - 2}" width="${BW}" height="${esc(String(bh))}" fill="#fff" stroke="#999" stroke-width="0.6" rx="2"/>`;
+      else s += `<rect x="${n.x}" y="${n.y - 2}" width="${BW}" height="${esc(String(bh))}" fill="#fff"/>`;
+      (n.L.out || []).forEach((t, i) => { s += `<text x="${esc(String(n.x + BW))}" y="${esc(String(n.y - 2 + bh + 12 + i * 14))}" text-anchor="end" font-size="11" fill="#444">${esc(t)}</text>`; });
       n.L.forEach((ln, i) => {
         const yy = n.y + 12 + i * LH;
         const st = ln.cls === 'name' ? 'font-size="15" font-weight="700"' : ln.cls === 'role' ? 'font-size="11.5" fill="#333"' : ln.cls === 'sub' ? 'font-size="11" fill="#333"' : ln.cls === 'share' ? 'font-weight="700" fill="#8a1c1c"' : ln.cls === 'final' ? 'font-weight="700" fill="#0b4f8a"' : '';
@@ -759,7 +768,7 @@
     $('#dg-author').value = state.doc.author || ''; $('#dg-created').value = state.doc.created || '';
     $('#dg-paper').value = state.diagram.paper || 'auto'; $('#dg-pmode').value = state.diagram.printMode || 'fit';
     if (!res || res.error) { el.innerHTML = '<p class="muted">被相続人を選択してください。</p>'; diagramInfo = null; buildPrint(); return; }
-    el.innerHTML = buildDiagram(res, state.diagram);
+    el.innerHTML = buildDiagram(res, Object.assign({}, state.diagram, { legalRes: state.diagram.share === 'concrete' ? compute('legal') : null }));
     buildPrint();
   }
 
