@@ -987,6 +987,7 @@
     foot.push({ t: '以下余白', x: W - IPAD - 70, y }); y += 34;
     const created = state.doc.created ? (wa(parseDate(state.doc.created) || '') || state.doc.created) : wa(today());
     foot.push({ t: '作成日：' + created, x: IPAD, y }); y += 20;
+    if (opt.applicant && opt.applicantVia) { foot.push({ t: `申出人：${nm(opt.applicant)}（亡${nm(opt.applicantVia)}の相続人）`, x: IPAD, y }); y += 20; }
     const au = ichiranAuthor(opt);
     // 記載例：「作成者：住所 …」の次の行に「氏名 …」
     if (au.addr) {
@@ -1035,8 +1036,18 @@
     if (!decs.includes(io.dec)) io.dec = decs[0];
     $('#ic-dec').innerHTML = decs.map((d, i) => `<option value="${esc(d)}" ${d === io.dec ? 'selected' : ''}>${esc(nm(d))}${i === 0 ? '（被相続人）' : '（数次相続）'}</option>`).join('');
     const est = res.estates.find(e => e.decId === io.dec);
-    if (!est.heirs.some(h => h.id === io.applicant)) io.applicant = '';
-    $('#ic-app').innerHTML = '<option value="">（表示しない）</option>' + est.heirs.map(h => `<option value="${esc(h.id)}" ${h.id === io.applicant ? 'selected' : ''}>${esc(nm(h.id))}</option>`).join('');
+    // 申出人の候補：一覧図の相続人のほか、被相続人より後に死亡した相続人の地位を相続により承継した者（不動産登記規則247条1項）
+    const succ = [];
+    est.heirs.forEach(h => {
+      const d = res.F.death(h.id); if (!d || res.F.relDeath(h.id, est.T) !== 1) return;
+      const sub = res.estates.find(e => e.decId === h.id); if (!sub) return;
+      sub.heirs.forEach(x => { if (!est.heirs.some(y => y.id === x.id) && !succ.some(y => y.id === x.id)) succ.push({ id: x.id, via: h.id }); });
+    });
+    io.applicantVia = (succ.find(x => x.id === io.applicant) || {}).via || '';
+    if (!est.heirs.some(h => h.id === io.applicant) && !io.applicantVia) io.applicant = '';
+    $('#ic-app').innerHTML = '<option value="">（選択してください）</option>' + est.heirs.map(h => `<option value="${esc(h.id)}" ${h.id === io.applicant ? 'selected' : ''}>${esc(nm(h.id))}</option>`).join('')
+      + succ.map(x => `<option value="${esc(x.id)}" ${x.id === io.applicant ? 'selected' : ''}>${esc(nm(x.id))}（亡${esc(nm(x.via))}の相続人）</option>`).join('');
+    $('#ic-app').classList.toggle('need', !io.applicant);
     showAuthor();
     const out = buildIchiran(est, res.F, io);
     ichiranInfo = out;
@@ -1046,7 +1057,9 @@
     $('#ic-printinfo').textContent = `印刷：A4縦・1ページ（${Math.round(sc * 100)}%）。下から約5cmは認証文のため空けています。`;
     // 注意点（相続関係説明図との違い）
     const legal = compute('legal');
-    const lst = [];
+    const lst = [], must = [];
+    if (!io.applicant) must.push('申出人が選ばれていません。一覧図には申出人の記名が必要です（不動産登記規則247条3項1号）。申出人を選んでください' + (io.selfAuthor ? '（「作成者は申出人」の転記も、申出人を選ぶと行われます）。' : '。'));
+    if (!ichiranAuthor(io).addr) must.push('作成者の住所が入力されていません。法務局の記載例では、作成者は作成した日を記載し、自身の住所を記載の上、記名します。');
     const exL = legal && !legal.error ? (legal.estates.find(e => e.decId === io.dec) || { excluded: [], heirs: [] }) : { excluded: [], heirs: [] };
     const renL = exL.excluded.filter(x => /放棄/.test(x.reason) && est.heirs.some(h => h.id === x.id)).map(x => nm(x.id));
     if (renL.length) lst.push(`相続放棄をした ${renL.join('・')} も、戸籍の記載に基づき相続人として記載しています。一覧図の写しには「相続放棄に関しては、本書面に記載されない」旨が付記されます。相続手続では、相続放棄申述受理証明書を併せて提出します。`);
@@ -1058,13 +1071,11 @@
     if (later.length) lst.push(`${later.join('・')} は被相続人より後に死亡していますが、相続開始の時の相続人として記載し、死亡の年月日は記載していません。その者の相続については、別に一覧図を作ります（上の「被相続人」で選べます）。`);
     if (decs.length > 1 && io.dec === decs[0]) lst.push(`数次相続があるため、${decs.slice(1).map(nm).join('・')} についても、それぞれ一覧図を作ります。`);
     if (!personOf(io.dec).address) lst.push('被相続人の最後の住所が入力されていません（一覧図の必要的記載事項です。不動産登記規則247条1項1号）。');
-    if (io.selfAuthor && !io.applicant) lst.push('「作成者は申出人」にしていますが、申出人が選ばれていません。申出人を選ぶと、その氏名・住所を作成者欄に転記します。');
     else if (io.selfAuthor && !personOf(io.applicant).address) lst.push('申出人の住所が入力されていないため、作成者の住所は空欄です（人物の「住所」に入力すると転記されます）。');
-    if (!ichiranAuthor(io).addr) lst.push('作成者の住所が入力されていません。法務局の記載例では、作成者は作成した日を記載し、自身の住所を記載の上、記名します。');
     if (io.zoku === 'ko') lst.push('続柄を「子」「配偶者」等とした一覧図は、相続税の申告など利用できない手続があります。');
     else lst.push('続柄（長男・二女等）は、入力された出生日・性別・父母から自動で付けています。戸籍の記載と照合し、違うときは人物の「続柄（説明図用）」を入力してください（第1次相続の被相続人との続柄に限り反映します）。');
     (est.warnings || []).forEach(w => lst.push(w));
-    notes.innerHTML = lst.length ? `<ul class="notes">${lst.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : '';
+    notes.innerHTML = must.map(t => `<div class="warn">⚠ ${esc(t)}</div>`).join('') + (lst.length ? `<ul class="notes">${lst.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : '');
   }
   function personOf(id) { return P(id) || {}; }
 

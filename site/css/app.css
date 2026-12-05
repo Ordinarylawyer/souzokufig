@@ -117,6 +117,7 @@ legend{font-size:12px;color:var(--acc);font-weight:700}
 @page a4i{size:A4 portrait;margin:15mm 15mm 50mm 15mm}
 #ichiranBox{overflow:auto;background:#fff;border:1px solid var(--line);border-radius:6px;padding:8px}
 #ichiranBox svg{max-width:100%;height:auto}
+select.need{outline:2px solid var(--warn);outline-offset:1px}
 #ichiranNotes .notes{font-size:12.5px;margin:6px 0 0 1.2em;padding:0}
 @page a4l{size:A4 landscape;margin:10mm}
 @page a4p{size:A4 portrait;margin:10mm}
