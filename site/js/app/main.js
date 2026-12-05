@@ -1330,8 +1330,8 @@
     const hana = add('甲野花子', 'F', { address: '大阪府大阪市北区西天満二丁目1番10号', honseki: '大阪府大阪市北区西天満二丁目1番' });
     const ichi = add('甲野一郎', 'M', { zokugara: '長男', address: '大阪府豊中市○○町1番1号' });
     const yoshi = add('甲野良子', 'F');
-    const ita = add('甲野一太', 'M', { address: '大阪府豊中市○○町1番1号', honseki: '大阪府豊中市○○町1番' });
-    const misa = add('甲野美咲', 'F', { address: '東京都千代田区○○一丁目2番3号', honseki: '大阪府豊中市○○町1番' });
+    const susu = add('甲野進', 'M', { address: '大阪府豊中市○○町1番1号', honseki: '大阪府豊中市○○町1番' });
+    const natsu = add('甲野夏美', 'F', { address: '東京都千代田区○○一丁目2番3号', honseki: '大阪府豊中市○○町1番' });
     const haru = add('乙山春子', 'F', { zokugara: '長女', address: '京都府京都市左京区○○町5番地', honseki: '京都府京都市左京区○○町5番地' });
     const ume = add('丙川梅子', 'F');
     const jiro = add('丙川次郎', 'M', { zokugara: '男', address: '奈良県奈良市○○町2番地', honseki: '奈良県奈良市○○町2番地' });
@@ -1347,8 +1347,8 @@
     ev('adoption', '1990-03-01', { child: sabu, parents: [taro, hana], special: false });
     ev('birth', '1958-01-10', { child: yoshi, legit: 'auto' });
     ev('marriage', '1983-10-10', { a: ichi, b: yoshi });
-    ev('birth', '1985-02-02', { child: ita, father: ichi, mother: yoshi, legit: 'auto' });
-    ev('birth', '1987-07-07', { child: misa, father: ichi, mother: yoshi, legit: 'auto' });
+    ev('birth', '1985-02-02', { child: susu, father: ichi, mother: yoshi, legit: 'auto' });
+    ev('birth', '1987-07-07', { child: natsu, father: ichi, mother: yoshi, legit: 'auto' });
     ev('death', '1993-08-01', { person: ichi });
     ev('death', '1998-05-20', { person: taro });
     ev('houki', '1998-07-01', { person: haru, decedent: taro });
@@ -1374,8 +1374,8 @@
     s.adjust[hana] = { items: [
       { person: sabu, share: '1/3', basis: 'heir', memo: '' },
       { person: sabu, share: '1/3', basis: 'joto', memo: '令和3年5月1日、乙山春子から相続分の譲渡' },
-      { person: ita, share: '1/6', basis: 'heir', memo: '' },
-      { person: misa, share: '1/6', basis: 'heir', memo: '' }], notes: [] };
+      { person: susu, share: '1/6', basis: 'heir', memo: '' },
+      { person: natsu, share: '1/6', basis: 'heir', memo: '' }], notes: [] };
     // 甲野三郎の相続：自筆証書遺言で相続分を指定（妻冬子3分の2、子三太3分の1）
     s.adjust[sabu] = { items: [
       { person: fuyu, share: '2/3', basis: 'shitei', memo: '令和5年1月10日付け自筆証書遺言' },
