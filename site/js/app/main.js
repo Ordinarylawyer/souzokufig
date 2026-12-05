@@ -410,7 +410,7 @@
         <td><select data-sec="items" data-i="${i}" data-f="person">${personOptions(x.person, true)}</select></td>
         <td><input data-sec="items" data-i="${i}" data-f="share" value="${esc(x.share || '')}" size="8" placeholder="1/3"></td>
         <td><select data-sec="items" data-i="${i}" data-f="basis">${sel(BASIS_OPTS, x.basis || 'heir')}</select></td>
-        <td><input data-sec="items" data-i="${i}" data-f="memo" value="${esc(x.memo || '')}" placeholder="遺言日・成立日等">${['hokatsu', 'sasero'].includes(x.basis) && x.person && deathEv(x.person) && deathEv(dec) && deathEv(x.person).date <= deathEv(dec).date ? `<label class="chk sm-chk"><input type="checkbox" data-sec="items" data-i="${i}" data-f="special" ${x.special ? 'checked' : ''}> 特段の事情・別段の意思あり（代襲者等に承継させる）</label>` : ''}</td>
+        <td><input data-sec="items" data-i="${i}" data-f="memo" value="${esc(x.memo || '')}" placeholder="遺言日・成立日等">${x.basis === 'sasero' ? `<label class="sm-lbl">代襲者に承継させる意思（特段の事情）<select data-sec="items" data-i="${i}" data-f="daishu" class="${esc(x.person && deathEv(x.person) && deathEv(dec) && deathEv(x.person).date <= deathEv(dec).date && !x.daishu ? 'need' : '')}">${sel([['', '（選択してください）'], ['no', 'なし'], ['yes', 'あり（先に死亡したときは代襲者に）']], x.daishu || '')}</select></label>` : ''}${x.basis === 'hokatsu' && x.person && deathEv(x.person) && deathEv(dec) && deathEv(x.person).date <= deathEv(dec).date ? `<label class="chk sm-chk"><input type="checkbox" data-sec="items" data-i="${i}" data-f="special" ${x.special ? 'checked' : ''}> 遺言に別段の意思表示あり（帰属先を別に入力）</label>` : ''}</td>
         <td><button class="sm danger" data-adj="del" data-sec="items" data-i="${i}">削除</button></td></tr>`).join('')}</tbody></table>` : '<p class="muted">入力なし（法定相続分のとおり）</p>'}</div>`;
     h += `<div class="panel"><div class="row between"><h2>注記（特定の財産など）</h2><button class="sm" data-adj="add" data-sec="notes">＋ 追加</button></div>
       <p class="hint">特定遺贈・特定財産承継遺言（「○○を相続させる」）の対象財産など、割合に表れない事項を説明図(3)の欄外に注記します。</p>
@@ -1293,7 +1293,14 @@
     ev('death', '2021-02-10', { person: hana });
     const hikari = add('社会福祉法人ひかり会', '', { third: true, address: '大阪府大阪市中央区○○一丁目1番1号' });
     s.rootId = taro;
-    s.adjust[taro] = { items: [{ person: hana, share: '9/20', basis: 'heir', memo: '' }, { person: ita, share: '9/100', basis: 'heir', memo: '' }, { person: misa, share: '9/100', basis: 'heir', memo: '' }, { person: jiro, share: '9/100', basis: 'heir', memo: '' }, { person: sabu, share: '9/50', basis: 'heir', memo: '' }, { person: hikari, share: '1/10', basis: 'hokatsu', memo: '平成9年1月10日付け公正証書遺言' }], notes: ['大阪市北区西天満二丁目1番の土地・建物 → 甲野花子（特定財産承継遺言）'] };
+    // 甲野太郎の公正証書遺言（平成9年1月10日付け）：ひかり会に10分の1を包括遺贈し、長男一郎に5分の1を相続させる（一郎が先に死亡したときはその子に相続させる旨の条項あり）。残りは遺産分割協議
+    s.adjust[taro] = { items: [
+      { person: hikari, share: '1/10', basis: 'hokatsu', memo: '平成9年1月10日付け公正証書遺言' },
+      { person: ichi, share: '1/5', basis: 'sasero', memo: '同遺言。一郎が先に死亡したときはその子に相続させる旨の条項あり', daishu: 'yes' },
+      { person: hana, share: '1/2', basis: 'kyogi', memo: '平成11年3月1日付け遺産分割協議' },
+      { person: sabu, share: '1/10', basis: 'kyogi', memo: '同協議' },
+      { person: jiro, share: '1/10', basis: 'kyogi', memo: '同協議' }],
+      notes: ['大阪市北区西天満二丁目1番の土地・建物 → 甲野花子（同遺産分割協議）'] };
     // 甲野太郎の出生から死亡までの戸籍：父甲野一の除籍だけが廃棄済みという例
     s.koseki[`${taro}:b2d`] = { status: 'todo', memo: '', parts: [
       { kind: 'joseki', text: '大阪府大阪市北区西天満二丁目1番 筆頭者 甲野太郎', status: 'got', memo: '' },
@@ -1407,7 +1414,7 @@
     const adjust = {};
     Object.entries(obj(src.adjust)).forEach(([k, v]) => {
       const m = mid(k); if (!m) return; const vv = obj(v);
-      adjust[m] = { items: arr(vv.items).map(x => ({ person: mid(obj(x).person), share: str(obj(x).share, 40), basis: pick(obj(x).basis, BASIS_OPTS.map(b => b[0]), 'heir'), memo: str(obj(x).memo, 200), special: obj(x).special ? '1' : '' })), notes: arr(vv.notes).map(x => str(x, 300)) };
+      adjust[m] = { items: arr(vv.items).map(x => ({ person: mid(obj(x).person), share: str(obj(x).share, 40), basis: pick(obj(x).basis, BASIS_OPTS.map(b => b[0]), 'heir'), memo: str(obj(x).memo, 200), special: obj(x).special ? '1' : '', daishu: pick(obj(x).daishu, ['', 'no', 'yes'], '') })), notes: arr(vv.notes).map(x => str(x, 300)) };
     });
     const sv = obj(src.view), sd = obj(src.diagram), si = obj(src.ichiran), doc = obj(src.doc);
     return Object.assign(emptyState(), {
