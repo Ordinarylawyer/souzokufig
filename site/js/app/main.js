@@ -106,6 +106,22 @@
     state.persons.forEach(p => { const v = d.calc[p.id] || d.calc['*']; if (v === 'concrete' && hasConcrete(p.id)) out[p.id] = true; });
     return out;
   }
+  // 最終の取得割合を、全員の分母をそろえて表示する関数を返す
+  function commonFormatter(final) {
+    const g = (a, b) => { while (b) { [a, b] = [b, a % b]; } return a; };
+    const D = final.filter(f => !f.share.isZero()).reduce((L, f) => L / g(L, f.share.d) * f.share.d, 1n);
+    const fmt = fr => fr.isZero() ? '0' : (D === 1n ? fr.toJa() : `${D}分の${fr.n * (D / fr.d)}`);
+    fmt.D = D; return fmt;
+  }
+  // 計算方法（相続ごと）を設定する。説明図と相続人・相続分の画面で共通
+  function setCalc(decId, v, ests) {
+    const c = state.diagram.calc;
+    if ('*' in c) { const all = c['*']; delete c['*']; (ests || []).forEach(e => { if (!(e.decId in c)) c[e.decId] = all; }); }
+    c[decId] = v;
+  }
+  function calcLabel(res) {
+    return res.estates.filter(e => !e.presumptive).map(e => `亡${nm(e.decId)}：${e.concrete ? '具体的事情を考慮' : '法定相続'}`).join('、');
+  }
   function computeDiagram() {
     if (!state.rootId || !P(state.rootId)) return null;
     try { return E.computeAll(state, state.rootId, { baseDate: state.opts.baseDate || today(), illegit2001: state.opts.illegit2001, illegit2001ByDec: state.opts.illegitByDec || {}, concreteFor: diagramCalcFor(), today: today() }); }
@@ -367,17 +383,23 @@
   }
   function renderResult() {
     const el = $('#resultBody');
-    const mode = state.view.resultMode || 'legal';
-    $$('#resMode button').forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
-    const res = compute(mode);
+    // 計算方法は説明図と共通（相続ごとに法定相続／具体的事情）
+    migrateDiagram(state.diagram);
+    const res = computeDiagram();
     if (!res) { el.innerHTML = '<p class="muted">入力タブで被相続人を選択してください。</p>'; return; }
     if (res.error) { el.innerHTML = `<p class="warn">計算エラー：${esc(res.error)}</p>`; return; }
+    const realEsts = res.estates.filter(e => !e.presumptive);
+    const allLegal = realEsts.every(e => !e.concrete), allConc = realEsts.every(e => e.concrete || !hasConcrete(e.decId)) && realEsts.some(e => e.concrete);
+    $$('#resMode button').forEach(b => b.classList.toggle('on', b.dataset.mode === 'legal' ? allLegal : allConc));
     let h = '';
-    const shareHead = mode === 'concrete' ? '具体的な相続分' : '法定相続分';
     res.estates.forEach((est, i) => {
       const dec = P(est.decId);
+      const mode = est.concrete ? 'concrete' : 'legal';
+      const shareHead = mode === 'concrete' ? '具体的な相続分' : '法定相続分';
+      const can = !est.presumptive && hasConcrete(est.decId);
       h += `<section class="estate"><h3>${i === 0 ? (est.presumptive ? '推定相続人' : '第1次相続') : `第${i + 1}次相続（数次相続）`}　被相続人 ${esc(dec.name)}</h3>
         <div class="meta">${est.presumptive ? `基準日 ${wa(est.T.date)}（生存中：推定相続人）` : `相続開始 ${wa(est.T.date)}${est.T.time ? ' ' + esc(est.T.time) : ''}${(() => { const dc = deathEv(est.decId)?.cause; return dc === 'shisso' || dc === 'kinan' ? '（失踪宣告により死亡とみなされた日）' : dc === 'nintei' ? '（認定死亡）' : ''; })()}`}　適用法令：<b>${esc(est.period.name)}</b>　${orderLabel(est.order)}${i > 0 ? `　<span class="muted">（この遺産は第1次の被相続人の遺産の ${est.frac.toJa()}）</span>` : ''}</div>`;
+      if (!est.presumptive) h += `<div class="row noprint"><label>計算方法<select class="res-calc" data-d="${esc(est.decId)}"><option value="legal" ${mode === 'legal' ? 'selected' : ''}>法定相続で計算</option>${can ? `<option value="concrete" ${mode === 'concrete' ? 'selected' : ''}>具体的事情を考慮して計算</option>` : ''}</select>${can ? '' : '<small class="muted">（具体的事情の入力なし）</small>'}</label></div>`;
       if (est.illegitRelevant) {
         const v = (state.opts.illegitByDec || {})[est.decId] || state.opts.illegit2001 || 'equal';
         h += `<div class="row noprint"><label>この相続の嫡出でない子（平成13年7月1日〜平成25年9月4日開始）<select class="ill-dec" data-dec="${esc(est.decId)}"><option value="equal" ${v === 'equal' ? 'selected' : ''}>嫡出子と同等（最大決平25.9.4の趣旨）</option><option value="half" ${v === 'half' ? 'selected' : ''}>2分の1（遺産分割等で確定的となった法律関係がある）</option></select></label></div>`;
@@ -400,13 +422,15 @@
       h += `<details><summary>根拠</summary>${est.basis.map(b => `<p class="basis">${esc(b)}</p>`).join('')}</details></section>`;
     });
     if (res.estates.length > 1 || res.final.length) {
-      h += `<section class="estate final"><h3>最終的な取得割合（数次相続を通算${mode === 'concrete' ? '・具体的事情を反映' : ''}）</h3><table class="tbl"><thead><tr><th>氏名</th><th>取得割合</th><th>経路</th></tr></thead><tbody>`;
+      const cf = commonFormatter(res.final);
+      h += `<section class="estate final"><h3>最終的な取得割合（数次相続を通算）</h3><p class="meta">計算方法：${esc(calcLabel(res))}</p><table class="tbl"><thead><tr><th>氏名</th><th>取得割合${cf.D > 1n ? `（分母を${cf.D}にそろえて表示）` : ''}</th><th>経路</th></tr></thead><tbody>`;
       res.final.slice().sort((a, b) => Number(b.share.n * 1000000n / b.share.d) - Number(a.share.n * 1000000n / a.share.d)).forEach(f => {
-        h += `<tr><td><b>${esc(nm(f.id))}</b>${f.noHeir ? ' <span class="warn-t">（死亡・相続人なし）</span>' : ''}</td><td class="num">${f.share.toJa()}</td><td><small>${f.routes.map(r => r.route.map(x => '亡' + nm(x)).join('→') + ' から ' + r.portion.toJa()).map(esc).join('<br>')}</small></td></tr>`;
+        h += `<tr><td><b>${esc(nm(f.id))}</b>${f.noHeir ? ' <span class="warn-t">（死亡・相続人なし）</span>' : ''}</td><td class="num">${cf(f.share)}${cf.D > 1n && f.share.d !== cf.D ? `<br><small class="muted">（${f.share.toJa()}）</small>` : ''}</td><td><small>${f.routes.map(r => r.route.map(x => '亡' + nm(x)).join('→') + ' から ' + r.portion.toJa()).map(esc).join('<br>')}</small></td></tr>`;
       });
-      h += `</tbody><tfoot><tr><td>合計</td><td class="num">${res.total.eq(E.Fr.of(1)) ? "1" : res.total.toJa()}</td><td>${res.total.eq(E.Fr.of(1)) ? '✓' : '<span class="warn-t">1にならない（相続人不存在の遺産等があります）</span>'}</td></tr></tfoot></table></section>`;
+      h += `</tbody><tfoot><tr><td>合計</td><td class="num">${res.total.eq(E.Fr.of(1)) ? (cf.D > 1n ? `${cf.D}分の${cf.D}` : '1') : cf(res.total)}</td><td>${res.total.eq(E.Fr.of(1)) ? '✓' : '<span class="warn-t">1にならない（相続人不存在の遺産等があります）</span>'}</td></tr></tfoot></table></section>`;
     }
     el.innerHTML = h;
+    $$('.res-calc').forEach(sl => sl.onchange = () => { setCalc(sl.dataset.d, sl.value, realEsts); save(); renderResult(); });
     $$('.ill-dec').forEach(sel => sel.onchange = () => { state.opts.illegitByDec = Object.assign({}, state.opts.illegitByDec, { [sel.dataset.dec]: sel.value }); renderResult(); });
     updateReportLink();
   }
@@ -486,9 +510,7 @@
     const finalMap = new Map(res.final.map(f => [f.id, f]));
     const cDec = new Set(res.estates.filter(e => e.concrete).map(e => e.decId)); // 具体的事情を考慮して計算した相続
     // 最終の取得割合は分母をそろえて表示する
-    const bigGcd = (a, b) => { while (b) { [a, b] = [b, a % b]; } return a; };
-    const commonD = res.final.filter(f => !f.share.isZero()).reduce((L, f) => L / bigGcd(L, f.share.d) * f.share.d, 1n);
-    const commonJa = fr => fr.isZero() ? '0' : (commonD === 1n ? fr.toJa() : `${commonD}分の${fr.n * (commonD / fr.d)}`);
+    const commonJa = commonFormatter(res.final);
     const saitenMap = new Map(); // 再転相続人として放棄した者 -> [{est, via}]
     res.estates.forEach(est => (est.saiten || []).forEach(sv => sv.persons.forEach(pid => { if (!saitenMap.has(pid)) saitenMap.set(pid, []); saitenMap.get(pid).push({ est, via: sv.via }); })));
     const decIds = new Set(res.estates.map(e => e.decId));
@@ -807,7 +829,7 @@
       const can = hasConcrete(e.decId), v = e.concrete ? 'concrete' : 'legal';
       return `<label>亡${esc(nm(e.decId))}の相続<select class="dg-calc" data-d="${esc(e.decId)}" ${state.diagram.showShare ? '' : 'disabled'}><option value="legal" ${v === 'legal' ? 'selected' : ''}>法定相続で計算</option>${can ? `<option value="concrete" ${v === 'concrete' ? 'selected' : ''}>具体的事情を考慮して計算</option>` : ''}</select>${can ? '' : '<small class="muted">（具体的事情の入力なし）</small>'}</label>`;
     }).join('') : '';
-    $$('.dg-calc').forEach(sl => sl.onchange = () => { state.diagram.calc[sl.dataset.d] = sl.value; delete state.diagram.calc['*']; ests.forEach(e => { if (!(e.decId in state.diagram.calc)) state.diagram.calc[e.decId] = e.concrete ? 'concrete' : 'legal'; }); save(); renderDiagram(); });
+    $$('.dg-calc').forEach(sl => sl.onchange = () => { setCalc(sl.dataset.d, sl.value, ests); save(); renderDiagram(); });
     el.innerHTML = buildDiagram(res, Object.assign({}, state.diagram, { legalRes: res.estates.some(e => e.concrete) ? compute('legal') : null }));
     buildPrint();
   }
@@ -1397,7 +1419,8 @@
     else if (act === 'addShikkaku') openEvent(null, '', 'shikkaku', id);
     else if (act === 'addHouki') openEvent(null, '', 'houki', id);
   });
-  $$('#resMode button').forEach(b => b.onclick = () => { state.view.resultMode = b.dataset.mode; save(); renderResult(); });
+  // 一括切替：すべて法定相続で計算／すべて具体的事情を考慮（入力がある相続のみ）
+  $$('#resMode button').forEach(b => b.onclick = () => { migrateDiagram(state.diagram); state.diagram.calc = b.dataset.mode === 'concrete' ? { '*': 'concrete' } : {}; save(); renderResult(); });
   $('#addPerson').onclick = () => openPerson(null);
   $('#addEvent').onclick = () => openEvent(null);
   $('#pdlg-ok').onclick = e => { e.preventDefault(); if (savePerson()) { $('#pdlg').close(); renderPane(); } };
@@ -1496,9 +1519,9 @@
   function updateReportLink() {
     const a = $('#reportLink'); if (!a) return;
     const base = a.getAttribute('href').split('&')[0];
-    const res = compute(state.view.resultMode || 'legal');
+    const res = computeDiagram();
     let target = '';
-    if (res && !res.error) target = res.estates.map((e, i) => `第${i + 1}次：相続開始 ${e.T.date}（${e.period.name}）・${orderLabel(e.order)}・取得者${e.heirs.length}人`).join('\n') + `\n表示：${state.view.resultMode === 'concrete' ? '具体的事情を反映' : '法定相続分'}`;
+    if (res && !res.error) target = res.estates.map((e, i) => `第${i + 1}次：相続開始 ${e.T.date}（${e.period.name}）・${orderLabel(e.order)}・取得者${e.heirs.length}人`).join('\n') + `\n計算方法：${calcLabel(res)}`;
     a.setAttribute('href', base + '&target=' + encodeURIComponent(target));
   }
   $('#exportJson').onclick = saveJson;
