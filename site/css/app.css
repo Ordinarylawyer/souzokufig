@@ -110,6 +110,9 @@ legend{font-size:12px;color:var(--acc);font-weight:700}
   #ichiranPrint{display:block!important}
   body[data-print=inin] #ichiranPrint{display:none!important}
   body[data-print=inin] #ininPrint{display:block!important}
+  body[data-print=moushide] #ichiranPrint,body[data-print=moushide] #ininPrint{display:none!important}
+  body[data-print=moushide] #moPrint{display:block!important}
+  body[data-print=moushide] #moPrint .mo-page{page:a4m;box-shadow:none;border:0;margin:0;padding:0;min-height:0}
   body[data-print=kennin] .pane,body[data-print=kennin] header,body[data-print=kennin] .tabs{display:none!important}
   body[data-print=kennin] #pane-kennin{display:block!important}
   body[data-print=kennin] #knPages{display:block!important}
@@ -137,6 +140,7 @@ legend{font-size:12px;color:var(--acc);font-weight:700}
 #ichiranPrint{display:none}
 @page a4i{size:A4 portrait;margin:15mm 15mm 50mm 15mm}
 @page a4w{size:A4 portrait;margin:35mm 30mm 30mm 30mm}
+@page a4m{size:A4 portrait;margin:12mm 18mm 10mm 22mm}
 @page a4k{size:A4 portrait;margin:12mm 15mm 10mm 20mm}
 #ichiranBox{overflow:auto;background:#fff;border:1px solid var(--line);border-radius:6px;padding:8px}
 #ichiranBox svg{max-width:100%;height:auto}
@@ -302,3 +306,31 @@ select.need{outline:2px solid var(--warn);outline-offset:1px}
 .hk-addr2{font-size:8.5pt;margin-top:1mm}
 .fixed-p{display:block;padding:4px 0;font-weight:600}
 .hk-shushi-izou{letter-spacing:.05em}
+
+/* 法定相続情報一覧図の保管及び交付の申出書 */
+#moPrint{display:none}
+.mo-page{width:170mm;min-height:270mm;box-sizing:content-box;margin:0 auto 16px;padding:12mm 18mm 10mm 22mm;background:#fff;color:#000;border:1px solid var(--line);font-family:'Noto Serif JP','Yu Mincho','YuMincho','Hiragino Mincho ProN','MS Mincho',serif;font-size:10pt;line-height:1.45;position:relative}
+.mo-page .mo-v{font-size:10.5pt}
+.mo-form{text-align:right;font-size:8.5pt}
+.mo-title{text-align:center;font-size:14pt;letter-spacing:.3em;margin:1mm 0 1mm}
+.mo-ho{font-size:9pt;margin:0 0 1mm 8mm}
+.mo-t{width:100%;border-collapse:collapse;border:.8mm solid #000}
+.mo-t th,.mo-t td{border:.3mm solid #000;padding:1mm 2.4mm;vertical-align:top;text-align:left;font-weight:400}
+.mo-t th{width:30mm;letter-spacing:.15em}
+.mo-t .mo-no{width:42mm;font-size:8.5pt}
+.mo-cb{display:inline-block;width:1.2em;font-family:sans-serif}
+.mo-small{font-size:7.5pt;line-height:1.3}
+.mo-fd{display:flex;gap:3mm}
+.mo-sep{border-left:.3mm dashed #000;padding-left:3mm}
+.mo-decl{border:.8mm solid #000;border-top:0;padding:1.5mm 3mm;font-size:10pt}
+.mo-to{text-align:right;margin-top:1mm}
+.mo-rcv{border:.3mm solid #000;border-top:0;padding:1.2mm 3mm;font-size:8.5pt;line-height:1.4}
+.mo-office{display:flex;justify-content:space-between;margin-top:3mm}
+.mo-office table{border-collapse:collapse}
+.mo-office td{border:.3mm solid #000;width:22mm;height:5mm;text-align:center;font-size:7.5pt;white-space:nowrap}
+.mo-office tr+tr td{height:12mm}
+#ic-moform .mo-cand{margin:3px 0 3px 1em;font-size:.92em}
+#ic-moform .mo-pick{padding:1px 8px;margin:1px 2px}
+#ic-moform .mo-pick.on{background:var(--acc);color:#fff}
+#ic-moform .grid2{margin:6px 0}
+@media print{ #moBox{display:none!important} }
