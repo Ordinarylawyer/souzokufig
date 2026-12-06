@@ -1458,6 +1458,116 @@
     s.doc = { author: '', created: '' };
     return s;
   }
+  // サンプルの一覧。complex は既定の複雑な事例、それ以外は法務局「主な法定相続情報一覧図の様式及び記載例」の事例に沿ったもの（人名・住所等は架空）
+  const SAMPLES = [
+    ['complex', '複雑な事例（数次相続・代襲・相続放棄・嫡出でない子・養子・遺言等）'],
+    ['spouseKids', '法務局の記載例：配偶者・子'],
+    ['illegit', '法務局の記載例：配偶者・子（嫡出でない子を含む。平成13年6月30日以前の開始）'],
+    ['manyKids', '法務局の記載例：配偶者・子（子が多い場合）'],
+    ['kidsOnly', '法務局の記載例：子のみ'],
+    ['spouseParent', '法務局の記載例：配偶者・父母の一方'],
+    ['spouseParents', '法務局の記載例：配偶者・父母'],
+    ['spouseSiblings', '法務局の記載例：配偶者・兄弟姉妹'],
+    ['halfSiblings', '法務局の記載例：配偶者・兄弟姉妹（父母の一方のみを同じくする者を含む）'],
+    ['daishu', '法務局の記載例：代襲相続'],
+    ['saidaishu', '法務局の記載例：再代襲'],
+    ['kadoku', '法務局の記載例：家督相続（明治民法・戸主の死亡）'],
+    ['adopt', '法務局の記載例：配偶者・子（養子を含む）'],
+    ['list', '法務局の記載例：列挙形式（配偶者・子）'],
+  ];
+  function sampleOf(key) { return key && key !== 'complex' && SAMPLES.some(x => x[0] === key) ? simpleSample(key) : sample(); }
+  function simpleSample(key) {
+    const s = emptyState();
+    const add = (name, sex, o = {}) => { const id = uid('p'); s.persons.push(Object.assign({ id, name, sex, zokugara: '', honseki: '', address: '', toukiAddress: '', honsekiHist: '', note: '' }, o)); return id; };
+    const ev = (type, date, o) => s.events.push(Object.assign({ id: uid('e'), type, date }, o));
+    const ADDR = n => `大阪府大阪市中央区○○町${n}丁目${n}番${n}号`;
+    const birth = (id, date, f, m) => ev('birth', date, Object.assign({ child: id, legit: 'auto' }, f ? { father: f } : {}, m ? { mother: m } : {}));
+    const old = key === 'kadoku';
+    const dec = add('乙野太郎', 'M', { honseki: '大阪府大阪市中央区○○町一丁目1番', address: ADDR(1) });
+    let app = '';
+    const spouse = (date, born) => { const w = add('乙野花子', 'F', { address: ADDR(1) }); birth(w, born || '1952-05-05'); ev('marriage', date, { a: dec, b: w }); return w; };
+    const kid = (name, sex, date, f, m, n) => { const k = add(name, sex, { address: ADDR(n || 2) }); birth(k, date, f, m); return k; };
+    if (['spouseParent', 'spouseParents', 'spouseSiblings', 'halfSiblings'].includes(key)) {
+      // 子のない被相続人：父母（・兄弟姉妹）
+      const fa = add('乙野一男', 'M', { address: ADDR(3) }), mo = add('乙野和子', 'F', { address: ADDR(3) });
+      birth(fa, '1948-02-02'); birth(mo, '1950-03-03');
+      if (key === 'halfSiblings') {
+        // 父の前婚の子（父のみを同じくする兄）
+        const ex = add('丙田幸子', 'F'); birth(ex, '1949-09-09');
+        ev('marriage', '1970-04-01', { a: fa, b: ex });
+        kid('乙野一郎', 'M', '1972-07-07', fa, ex, 4);
+        ev('divorce', '1975-03-31', { a: fa, b: ex });
+      }
+      ev('marriage', '1977-04-01', { a: fa, b: mo });
+      if (key === 'spouseSiblings') kid('乙野一郎', 'M', '1978-06-06', fa, mo, 4);
+      birth(dec, '1980-01-10', fa, mo);
+      if (key === 'spouseSiblings' || key === 'halfSiblings') kid('乙野春子', 'F', '1983-08-08', fa, mo, 5);
+      if (key === 'spouseSiblings') kid('乙野二郎', 'M', '1986-10-10', fa, mo, 6);
+      app = spouse('2008-11-11', '1982-12-12');
+      if (key === 'spouseParent') ev('death', '2015-04-04', { person: fa });
+      if (key === 'spouseSiblings' || key === 'halfSiblings') { ev('death', '2015-04-04', { person: fa }); ev('death', '2020-09-30', { person: mo }); }
+      ev('death', '2024-03-01', { person: dec });
+    } else if (old) {
+      // 明治民法：戸主の死亡による家督相続（第一種法定家督相続人）
+      birth(dec, '1880-01-10');
+      const w = add('乙野ハナ', 'F'); birth(w, '1885-05-05'); ev('marriage', '1903-04-01', { a: dec, b: w });
+      app = kid('乙野一郎', 'M', '1905-06-06', dec, w);
+      kid('乙野二郎', 'M', '1908-08-08', dec, w, 3);
+      kid('乙野ハル', 'F', '1910-10-10', dec, w, 4);
+      ev('death', '1935-04-01', { person: dec, koshu: true, kadokuHeir: '' });
+    } else {
+      birth(dec, key === 'saidaishu' ? '1930-01-10' : '1950-01-10');
+      const w = spouse(key === 'saidaishu' ? '1955-04-01' : '1975-04-01', key === 'saidaishu' ? '1933-05-05' : '1952-05-05');
+      app = w;
+      if (key === 'illegit') {
+        app = kid('乙野一郎', 'M', '1977-06-06', dec, w);
+        const um = add('丙山梅子', 'F'); birth(um, '1955-02-02');
+        const j = kid('丙山次郎', 'M', '1980-07-07', null, um, 3);
+        ev('ninchi', '1981-01-15', { child: j, parent: dec });
+        ev('death', '2000-05-01', { person: dec });
+      } else if (key === 'manyKids') {
+        ['一郎', '春子', '二郎', '夏子', '三郎', '秋子', '四郎', '冬子'].forEach((n, i) => kid('乙野' + n, n.endsWith('郎') ? 'M' : 'F', `${1976 + i * 2}-0${(i % 9) + 1}-15`, dec, w, i + 2));
+        ev('death', '2024-03-01', { person: dec });
+      } else if (key === 'kidsOnly') {
+        app = kid('乙野一郎', 'M', '1977-06-06', dec, w);
+        kid('乙野春子', 'F', '1979-09-09', dec, w, 3);
+        ev('death', '2015-02-01', { person: w });
+        ev('death', '2024-03-01', { person: dec });
+      } else if (key === 'daishu') {
+        const ichi = kid('乙野一郎', 'M', '1977-06-06', dec, w);
+        kid('乙野春子', 'F', '1979-09-09', dec, w, 3);
+        const yo = add('乙野良子', 'F'); birth(yo, '1978-03-03'); ev('marriage', '2003-05-05', { a: ichi, b: yo });
+        kid('乙野健', 'M', '2005-04-04', ichi, yo, 4); kid('乙野彩', 'F', '2008-08-08', ichi, yo, 4);
+        ev('death', '2020-10-10', { person: ichi });
+        ev('death', '2024-03-01', { person: dec });
+      } else if (key === 'saidaishu') {
+        const ichi = kid('乙野一郎', 'M', '1956-06-06', dec, w);
+        kid('乙野春子', 'F', '1959-09-09', dec, w, 3);
+        const yo = add('乙野良子', 'F'); birth(yo, '1958-03-03'); ev('marriage', '1980-05-05', { a: ichi, b: yo });
+        const ken = kid('乙野健', 'M', '1982-04-04', ichi, yo, 4);
+        const mi = add('乙野美和', 'F'); birth(mi, '1984-02-02'); ev('marriage', '2008-06-06', { a: ken, b: mi });
+        kid('乙野翔', 'M', '2010-01-01', ken, mi, 5); kid('乙野葵', 'F', '2012-12-12', ken, mi, 5);
+        ev('death', '2010-10-10', { person: ichi });
+        ev('death', '2018-03-03', { person: ken });
+        ev('death', '2019-01-20', { person: w });
+        ev('death', '2024-03-01', { person: dec });
+        app = s.persons.find(x => x.name === '乙野春子').id;
+      } else if (key === 'adopt') {
+        kid('乙野一郎', 'M', '1977-06-06', dec, w); kid('乙野春子', 'F', '1979-09-09', dec, w, 3);
+        const sb = kid('乙野三郎', 'M', '1982-02-02', null, null, 4);
+        ev('adoption', '2005-04-01', { child: sb, parents: [dec, w], special: false });
+        ev('death', '2024-03-01', { person: dec });
+      } else {
+        // spouseKids・list
+        kid('乙野一郎', 'M', '1977-06-06', dec, w); kid('乙野春子', 'F', '1979-09-09', dec, w, 3);
+        ev('death', '2024-03-01', { person: dec });
+      }
+    }
+    s.rootId = dec;
+    s.ichiran = Object.assign({}, s.ichiran, { dec, applicant: app, selfAuthor: true, style: key === 'list' ? 'list' : 'tree' });
+    s.doc = { author: '', created: '' };
+    return s;
+  }
   function download(name, text, type) {
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
   }
@@ -1581,7 +1691,16 @@
   $('#hdrSave').onclick = saveJson; $('#hdrAnon').onclick = saveAnon; $('#exportAnon').onclick = saveAnon;
   $('#hdrLoad').onclick = () => $('#hdrFile').click();
   $('#hdrFile').onchange = ev => { const f = ev.target.files[0]; if (f) f.text().then(loadText); ev.target.value = ''; };
-  $('#hdrSample').onclick = () => $('#loadSample').click();
+  // サンプルを選んで読み込む（ヘッダー：選択用のダイアログ／データタブ：選択欄）
+  const sampleOpts = sel => SAMPLES.map(([k, l]) => `<option value="${esc(k)}" ${k === sel ? 'selected' : ''}>${esc(l)}</option>`).join('');
+  function loadSampleKey(key) { state = sampleOf(key); save(); setTab(key && key !== 'complex' ? 'ichiran' : 'input'); notify('サンプルを読み込みました'); }
+  $('#sampleSel').innerHTML = sampleOpts('complex');
+  $('#hdrSample').onclick = () => {
+    const d = $('#sdlg'); $('#sdlg-sel').innerHTML = sampleOpts($('#sampleSel').value || 'complex');
+    $('#sdlg-ok').onclick = e => { e.preventDefault(); const k = $('#sdlg-sel').value; $('#sampleSel').value = k; d.close(); loadSampleKey(k); };
+    $('#sdlg-no').onclick = e => { e.preventDefault(); d.close(); };
+    d.showModal();
+  };
   $('#hdrClear').onclick = () => $('#clearAll').click();
   // 誤りの報告：Issue のフォームの「対象」欄に、時期・順位・人数を入れて開く（氏名等は入れない）
   function updateReportLink() {
@@ -1594,7 +1713,7 @@
   }
   $('#exportJson').onclick = saveJson;
   $('#importJson').onchange = ev => { const f = ev.target.files[0]; if (f) f.text().then(loadText); ev.target.value = ''; };
-  $('#loadSample').onclick = async () => { if (state.persons.length && !(await ask('現在のデータを消去してサンプルを読み込みますか？'))) return; state = sample(); save(); setTab('input'); };
+  $('#loadSample').onclick = async () => { if (state.persons.length && !(await ask('現在のデータを消去してサンプルを読み込みますか？'))) return; loadSampleKey($('#sampleSel').value); };
   $('#clearAll').onclick = async () => { if (!(await ask('すべてのデータを消去しますか？'))) return; state = emptyState(); save(); setTab('input'); };
   $('#copyJson').onclick = () => { navigator.clipboard.writeText(JSON.stringify(state, null, 2)).then(() => notify('JSONをコピーしました'), () => notify('コピーできませんでした')); };
   $('#pasteJsonBtn').onclick = () => loadText($('#pasteJson').value);
