@@ -388,7 +388,7 @@
           <label class="chk span-all"><input type="checkbox" id="f-wcorp" ${w.corp ? 'checked' : ''}> 成年後見人等は法人（人物に登録していないとき）</label>
           <label>代表者の資格<input id="f-wrtitle" value="${esc(w.repTitle || '')}" placeholder="例：理事長"></label><label>代表者の氏名<input id="f-wrname" value="${esc(w.repName || '')}"></label>
           <label class="chk span-all" id="f-wdairiWrap"><input type="checkbox" id="f-wdairi" ${w.dairi ? 'checked' : ''}> <span id="f-wdairiLabel">相続の承認・放棄等について代理権を付与する旨の審判がある（民法876条の4第1項・876条の9第1項）</span></label>
-          <small class="hint span-all">任意後見人は、任意後見監督人が選任された後における任意後見契約の受任者で（任意後見契約に関する法律2条4号）、契約で付与された代理権の範囲で代理します。成年後見人等が法人のときは、その代表者事項証明書を必要書類に加えます。成年被後見人の法律行為は成年後見人が代表します（民法859条1項）。被保佐人が相続の承認・放棄をするには保佐人の同意が必要です（民法13条1項6号）。被補助人は、補助人の同意を要する旨の審判（民法17条1項）があればその同意が必要です。代理権を付与する旨の審判があれば、保佐人・補助人が代理して申述等をします。後見等があると、戸籍一覧にこの人の後見登記等の登記事項証明書（後見登記等に関する法律10条1項）を加えます。</small>
+          <small class="hint span-all">任意後見人は、任意後見監督人が選任された後における任意後見契約の受任者で（任意後見契約に関する法律2条4号）、契約で付与された代理権の範囲で代理します。成年後見人等が法人のときは、その代表者事項証明書を必要書類に加えます。成年被後見人の法律行為は成年後見人が代表します（民法859条1項）。被保佐人が相続の承認・放棄をするには保佐人の同意が必要です（民法13条1項6号）。被補助人は、補助人の同意を要する旨の審判（民法17条1項）があればその同意が必要です。代理権を付与する旨の審判があれば、保佐人・補助人が代理して申述等をします。後見等があると、必要書類一覧にこの人の後見登記等の登記事項証明書（後見登記等に関する法律10条1項）を加えます。</small>
         </div>
       </fieldset>`;
     const live = (inp, hint) => { const f = () => { const v = $(inp).value; const r = parseDate(v); $(hint).textContent = !v ? '' : r ? '→ ' + wa(r) + '（' + r + '）' : '日付を読み取れません'; $(hint).className = 'hint' + (v && !r ? ' warn-t' : ''); }; $(inp).addEventListener('input', f); f(); };
@@ -513,7 +513,7 @@
   // 普通隠居は満60年以上（明治民法752条1号）。特別隠居（疾病等・裁判所の許可：753条、婚姻による他家入籍：754条）と女戸主の隠居（755条）は年齢を問わない
   const INKYO_FROM = '1898-07-16', INKYO_TO = '1947-05-02';
   const inkyoCand = id => { const q = P(id); if (!q || q.third) return false; const b = birthEv(id)?.date, d = deathEv(id)?.date; return !(b && b > INKYO_TO) && !(d && d < INKYO_FROM); };
-  const inkyoKind = (id, iso) => { const b = birthEv(id)?.date; const at = iso || INKYO_TO; const age = b ? ageOn(b, at) : null; return age !== null && age >= 60 ? `普通隠居（満60年以上：明治民法752条）も可能です（${wa(at)}の時点で満${age}歳）。` : `${age !== null ? `${wa(at)}の時点で満${age}歳なので普通隠居（満60年以上：明治民法752条1号）はできず、` : ''}特別隠居（疾病・本家の相続又は再興その他やむを得ない事由による裁判所の許可：753条、婚姻による他家入籍：754条）${P(id)?.sex === 'F' ? 'か、女戸主の隠居（年齢を問わない：755条）' : ''}に限られます。特別隠居の裁判所の許可の裁判書等は保存期間を経過しているのが通常なので、隠居の事実は戸籍（除籍）の隠居の記載で確認することになります（戸籍一覧の「出生から隠居までの戸籍」）。`; };
+  const inkyoKind = (id, iso) => { const b = birthEv(id)?.date; const at = iso || INKYO_TO; const age = b ? ageOn(b, at) : null; return age !== null && age >= 60 ? `普通隠居（満60年以上：明治民法752条）も可能です（${wa(at)}の時点で満${age}歳）。` : `${age !== null ? `${wa(at)}の時点で満${age}歳なので普通隠居（満60年以上：明治民法752条1号）はできず、` : ''}特別隠居（疾病・本家の相続又は再興その他やむを得ない事由による裁判所の許可：753条、婚姻による他家入籍：754条）${P(id)?.sex === 'F' ? 'か、女戸主の隠居（年齢を問わない：755条）' : ''}に限られます。特別隠居の裁判所の許可の裁判書等は保存期間を経過しているのが通常なので、隠居の事実は戸籍（除籍）の隠居の記載で確認することになります（必要書類一覧の「出生から隠居までの戸籍」）。`; };
   function openEvent(id, presetPerson, presetType, presetDec) {
     const e = id ? state.events.find(x => x.id === id) : { type: presetType || 'marriage', date: '', decedent: presetDec };
     edlg = { id };
@@ -1595,7 +1595,7 @@
     if (!m.kyoku) warn.push('申出書：申出先の法務局を入力してください。');
     return warn;
   }
-  // ===== 戸籍一覧 =====
+  // ===== 必要書類一覧 =====
   function buildKoseki(res, resC, resK) {
     const F = res.F; const items = []; const seen = new Set();
     let cat = 'legal'; // legal：法定相続分の確認に必要／concrete：具体的事情を踏まえる場合に追加で必要
@@ -1821,7 +1821,7 @@
         <td><small>${it.doc ? '' : (p.honseki ? '本籍 ' + esc(p.honseki) : '') + (p.honsekiHist && !parts.length ? '<br>' + esc(p.honsekiHist).replace(/\n/g, '<br>') : '')}</small></td>
         <td>${stat}
           <input class="km" data-k="${esc(it.key)}" value="${esc(k.memo || '')}" placeholder="${esc(parts.length ? 'この書類全体のメモ' : 'メモ（請求先・取得日等）')}">
-          ${st === 'haiki' ? `<div class="haiki">${parts.length ? '廃棄・滅失により交付を受けられない除籍・改製原戸籍について、' : ''}市区町村長の「除籍等の謄本を交付することができない」旨の証明書（いわゆる廃棄証明書・告知書）を取得してください。相続登記では、戸籍・残存する除籍等の謄本に加えこの証明書があれば足り、「他に相続人はない」旨の相続人全員の証明書は不要です（平成28年3月11日法務省民二第219号通達。明治5年式戸籍（壬申戸籍）を除く）。</div>` : ''}${st === 'lost' ? `<div class="haiki">遺言書を紛失したときは、遺言の内容を他の資料で確認することになります。公正証書遺言は公証役場で謄本の交付を受けられ、法務局に保管されている自筆証書遺言は遺言書情報証明書の交付を受けられます。検認を経た自筆証書遺言は、検認の調書（家事事件手続法211条）を含む家庭裁判所の事件記録の謄写等を請求できます（同法47条1項。当事者以外は利害関係の疎明と家庭裁判所の許可が必要。記録の保存期間を経過していることもあります）。戸籍一覧に「検認調書の謄写」を加えています。</div>` : ''}</td></tr>`;
+          ${st === 'haiki' ? `<div class="haiki">${parts.length ? '廃棄・滅失により交付を受けられない除籍・改製原戸籍について、' : ''}市区町村長の「除籍等の謄本を交付することができない」旨の証明書（いわゆる廃棄証明書・告知書）を取得してください。相続登記では、戸籍・残存する除籍等の謄本に加えこの証明書があれば足り、「他に相続人はない」旨の相続人全員の証明書は不要です（平成28年3月11日法務省民二第219号通達。明治5年式戸籍（壬申戸籍）を除く）。</div>` : ''}${st === 'lost' ? `<div class="haiki">遺言書を紛失したときは、遺言の内容を他の資料で確認することになります。公正証書遺言は公証役場で謄本の交付を受けられ、法務局に保管されている自筆証書遺言は遺言書情報証明書の交付を受けられます。検認を経た自筆証書遺言は、検認の調書（家事事件手続法211条）を含む家庭裁判所の事件記録の謄写等を請求できます（同法47条1項。当事者以外は利害関係の疎明と家庭裁判所の許可が必要。記録の保存期間を経過していることもあります）。必要書類一覧に「検認調書の謄写」を加えています。</div>` : ''}</td></tr>`;
     });
     h += '</tbody></table>';
     h += `<div class="note">ℹ 出生から死亡までの戸籍は、通常、現在戸籍（除籍）・改製原戸籍・転籍前の除籍など複数通に分かれます。廃棄・滅失しているのは保存期間を経過した古い除籍・改製原戸籍の一部であることが多いため、1通ずつ取得状況を付けられます。除籍簿・改製原戸籍簿の保存期間は当該年度の翌年から150年（戸籍法施行規則5条4項）。廃棄済みの部分は、残存する戸籍・除籍等で相続人を確定できるかを確認し、廃棄証明書を添付します。戸籍に記載されている者又はその配偶者・直系尊属・直系卑属は、磁気ディスクで調製された戸籍・除籍の謄本を本籍地以外の指定市町村長にも請求できます（戸籍法120条の2第1項1号・10条1項）。</div>`;
@@ -2139,7 +2139,7 @@
     return null;
   }
   // 相続放棄の申述人 x が添付する（はずの）戸籍：裁判所ウェブサイト「相続の放棄の申述」の標準的な添付書類（申述人の順位ごと）。
-  // 戸籍一覧の行（items）のキー -> 'full'（全部）| 'death'（死亡の記載のあるものだけ）。申述人自身の戸籍謄本・被相続人の住民票除票等は含めない
+  // 必要書類一覧の行（items）のキー -> 'full'（全部）| 'death'（死亡の記載のあるものだけ）。申述人自身の戸籍謄本・被相続人の住民票除票等は含めない
   function renounceDocs(F, dec, x, date, items) {
     const pos = knRenPos(F, dec, x, date); if (!pos) return null;
     const keys = new Set(items.map(it => it.key)), map = new Map();
@@ -2155,7 +2155,7 @@
     }
     return { pos, map };
   }
-  // 遺言書検認申立書の添付書類。戸籍一覧（法定相続分の確認に必要な戸籍）から作り、
+  // 遺言書検認申立書の添付書類。必要書類一覧（法定相続分の確認に必要な戸籍）から作り、
   // 同じ遺言者（被相続人）についての相続放棄の申述事件の事件番号が入力されていれば、その事件で提出済みのはずの戸籍を除く
   // （裁判所ウェブサイトの「相続の放棄の申述」の標準的な添付書類〔申述人の順位ごと〕による）
   function knAttach(res, dec) {
@@ -2214,9 +2214,9 @@
   function knAttInfo(dec) {
     const att = knAttach(compute('legal'), dec);
     const ext = knExtra(knState(), knParties(knState()).list);
-    let h = `<b>添付書類</b>（戸籍一覧から作ります）<ul class="kn-attl">${att.lines.concat(ext).map(l => `<li>${esc(l.label)}　${esc(l.n === '' ? '（通数未入力）' : l.n + '通')}</li>`).join('') || '<li>（戸籍一覧から添付する戸籍はありません）</li>'}</ul>`;
+    let h = `<b>添付書類</b>（必要書類一覧から作ります）<ul class="kn-attl">${att.lines.concat(ext).map(l => `<li>${esc(l.label)}　${esc(l.n === '' ? '（通数未入力）' : l.n + '通')}</li>`).join('') || '<li>（必要書類一覧から添付する戸籍はありません）</li>'}</ul>`;
     if (att.used.length) h += `<div>${esc(att.used.join('、'))}で提出済みのはずの戸籍（${esc([...att.deducted].map(([key, how]) => { const it = buildKoseki(compute('legal'), null, null).find(x => x.key === key); return (it ? it.title : key) + (how === 'death' ? 'のうち死亡の記載のあるもの' : ''); }).join('、'))}）を除き、「${esc(att.lines.length ? 'その余の添付書類' : '添付書類')}は、${esc(att.used.join('、'))}で提出済み」と記載します。</div>`;
-    h += `<p class="hint">通数は、戸籍一覧で連続した戸籍を1通ずつ入力していればその数（不要・廃棄滅失を除く）を数えます。同じ書類は1通で足ります（相続人の戸籍が遺言者の戸籍と同じときは、戸籍一覧でその相続人の現在の戸籍を「不要」にすると添付書類から外れます）。相続放棄の申述事件の事件番号を戸籍一覧の相続放棄申述受理証明書の行に入力すると、その事件に添付したはずの戸籍（裁判所ウェブサイトの「相続の放棄の申述」の標準的な添付書類のうち、申述人の順位〔配偶者・子等は被相続人の死亡の記載のある戸籍、直系尊属・兄弟姉妹等は被相続人の出生から死亡までの戸籍等〕に応じたもの）を除いて「提出済み」と記載します。相続放棄の申述も相続が開始した地を管轄する家庭裁判所に申述する（家事事件手続法201条1項）ので、通常は検認と同じ家庭裁判所の事件です。裁判所ウェブサイトの検認の案内には、先行事件で提出済みの書類の扱いの記載はないので（相続の放棄の申述の案内には、先行する相続放棄等の事件で提出済みのものは不要との記載があります）、申立ての際に家庭裁判所に確認してください。</p>`;
+    h += `<p class="hint">通数は、必要書類一覧で連続した戸籍を1通ずつ入力していればその数（不要・廃棄滅失を除く）を数えます。同じ書類は1通で足ります（相続人の戸籍が遺言者の戸籍と同じときは、必要書類一覧でその相続人の現在の戸籍を「不要」にすると添付書類から外れます）。相続放棄の申述事件の事件番号を必要書類一覧の相続放棄申述受理証明書の行に入力すると、その事件に添付したはずの戸籍（裁判所ウェブサイトの「相続の放棄の申述」の標準的な添付書類のうち、申述人の順位〔配偶者・子等は被相続人の死亡の記載のある戸籍、直系尊属・兄弟姉妹等は被相続人の出生から死亡までの戸籍等〕に応じたもの）を除いて「提出済み」と記載します。相続放棄の申述も相続が開始した地を管轄する家庭裁判所に申述する（家事事件手続法201条1項）ので、通常は検認と同じ家庭裁判所の事件です。裁判所ウェブサイトの検認の案内には、先行事件で提出済みの書類の扱いの記載はないので（相続の放棄の申述の案内には、先行する相続放棄等の事件で提出済みのものは不要との記載があります）、申立ての際に家庭裁判所に確認してください。</p>`;
     return h;
   }
   // 警告（フォームを作り直さずに更新できるよう分けておく）
@@ -2229,7 +2229,7 @@
     if (k.applicant) { const r = knRep(k); repWarn(r, knApp(k).name || '申立人', false, k.applicant, parseDate(k.date || '') || today()).forEach(t => warn.push(t)); }
     if (!dp.address) warn.push('遺言者の最後の住所が入力されていません（管轄の家庭裁判所の判定にも使います）。');
     const todo = buildKoseki(res || compute('legal'), null, null).filter(it => kosekiStatus(state.koseki[it.key]) === 'todo');
-    if (todo.length) warn.push(`戸籍一覧に未取得の書類が${todo.length}件あります。戸籍の取得が済んでいないと、相続人等が不足している可能性があります（申立て時点で判明している相続人全員と受遺者を記載します）。`);
+    if (todo.length) warn.push(`必要書類一覧に未取得の書類が${todo.length}件あります。戸籍の取得が済んでいないと、相続人等が不足している可能性があります（申立て時点で判明している相続人全員と受遺者を記載します）。`);
     if (list.some(o => !(P(o.id) || {}).address)) warn.push('住所が入力されていない相続人等がいます。');
     if (list.length > 6) warn.push(`相続人等が${list.length}人いるので、相続人等目録を続きのページにも出します。`);
     return warn.map(t => `<div class="warn">⚠ ${esc(t)}</div>`).join('');
@@ -2283,8 +2283,8 @@
       <label class="span-all">場所<input id="kn-place" value="${esc(k.place)}" placeholder="例：申立人の自宅金庫"></label>
       <label class="span-all">特記事項・その他<textarea id="kn-notes" rows="2">${esc(k.notes)}</textarea></label>
       <div class="span-all kn-attinfo">${knAttInfo(dec)}</div>
-      <label>添付書類：遺言者の戸（除）籍謄本の通数（空欄なら戸籍一覧から）<input id="kn-att1" value="${esc(k.att1)}" size="3" inputmode="numeric"></label>
-      <label>添付書類：相続人全員の戸籍謄本の通数（空欄なら戸籍一覧から）<input id="kn-att2" value="${esc(k.att2)}" size="3" inputmode="numeric"></label>
+      <label>添付書類：遺言者の戸（除）籍謄本の通数（空欄なら必要書類一覧から）<input id="kn-att1" value="${esc(k.att1)}" size="3" inputmode="numeric"></label>
+      <label>添付書類：相続人全員の戸籍謄本の通数（空欄なら必要書類一覧から）<input id="kn-att2" value="${esc(k.att2)}" size="3" inputmode="numeric"></label>
       <label class="chk span-all"><input type="checkbox" id="kn-sign" ${k.signName ? 'checked' : ''}> 申立人の氏名を記名欄に記載する（押印は別途）</label>
     </div>`;
     h += `<h3>相続人等目録</h3><table class="tbl"><thead><tr><th>載せる</th><th>区分</th><th>氏名</th><th>続柄</th><th>住所</th></tr></thead><tbody>`;
@@ -2521,7 +2521,7 @@
     return pos.via.length === 0 ? { n: '5', other: '' } : { n: '6', other: '' };
   }
   // 添付書類：申述人の戸籍謄本と、申述人の順位に応じた戸籍（renounceDocs）。同じ被相続人について先行する相続放棄の申述事件
-  // （戸籍一覧に事件番号を入力したもの）で提出済みのものは除く（裁判所ウェブサイト「相続の放棄の申述」の注記）
+  // （必要書類一覧に事件番号を入力したもの）で提出済みのものは除く（裁判所ウェブサイト「相続の放棄の申述」の注記）
   function hkAttach(dec, x, r, rep, via, izou) {
     const out = { rows: [], total: '', jumin: true, used: [], extras: [], pos: null };
     let res = null; try { res = compute('legal'); } catch (e) { res = null; }
@@ -2653,7 +2653,7 @@
       if (h.via && ((state.adjust || {})[dec] || { items: [] }).items.some(y => y.person === viaList(h.via)[0] && ['kyogi', 'chotei', 'shinpan'].includes(y.basis))) w.push(`亡${nm(viaList(h.via)[0])}は、被相続人の遺産分割（具体的事情タブ）の当事者として取得者になっています。遺産分割は相続財産の処分に当たり得るので（民法921条1号）、亡${nm(viaList(h.via)[0])}が単純承認したものとみなされていないか確認してください。`);
       const kd = parseDate(h.know || '');
       if (kd) { const [y, m, d] = kd.split('-').map(Number); const lim = new Date(Date.UTC(y, m - 1 + 3, d)); const limIso = lim.toISOString().slice(0, 10); if (refDate > limIso) w.push(`相続の開始を知った日（${wa(kd)}）から3か月を経過しているおそれがあります（民法915条1項）。熟慮期間の起算点・伸長の有無を確認してください。`); if (kd < (deathEv(dec)?.date || '')) w.push('相続の開始を知った日が、被相続人の死亡日より前になっています。'); }
-      if (att.rows.some(l => l.n === '')) w.push('戸籍一覧で、連続した戸籍を1通ずつ入力していないものがあるため、戸籍の合計通数を空欄にしています。');
+      if (att.rows.some(l => l.n === '')) w.push('必要書類一覧で、連続した戸籍を1通ずつ入力していないものがあるため、戸籍の合計通数を空欄にしています。');
     }
     if (!dp.address) w.push('被相続人の最後の住所が入力されていません（管轄の家庭裁判所の判定にも使います）。');
     return w.map(t => `<div class="warn">⚠ ${esc(t)}</div>`).join('');
@@ -2665,8 +2665,8 @@
     const r = h.applicant ? repInfo(h.applicant, h.rep, refDate) : { reps: [], need: false, minor: false, consent: '', cands: [], ward: '' };
     const att = hkAttach(dec, h.applicant, r, h.rep, h.via, h.izou);
     $('#hk-warn').innerHTML = hkWarnHtml(h, dec, r, att, refDate);
-    $('#hk-attinfo').innerHTML = `<b>添付書類</b>（戸籍一覧から作ります）<ul class="kn-attl">${att.rows.map(l => `<li>${esc(l.label)}　${esc(l.n === '' ? '（通数未入力）' : l.n + '通')}</li>`).join('') || '<li>（申述人を選んでください）</li>'}${att.jumin && h.applicant ? '<li>被相続人の住民票除票又は戸籍附票</li>' : ''}${att.extras.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`
-      + (att.used.length ? `<div>同じ被相続人について先行する相続放棄の申述事件（${esc(att.used.join('、'))}）で提出済みのはずの戸籍等（被相続人の住民票除票等を含む）を除き、「その余の添付書類は、${esc(att.used.join('、'))}で提出済み」と記載します（戸籍一覧の相続放棄申述受理証明書の行に入力した事件番号）。</div>` : '')
+    $('#hk-attinfo').innerHTML = `<b>添付書類</b>（必要書類一覧から作ります）<ul class="kn-attl">${att.rows.map(l => `<li>${esc(l.label)}　${esc(l.n === '' ? '（通数未入力）' : l.n + '通')}</li>`).join('') || '<li>（申述人を選んでください）</li>'}${att.jumin && h.applicant ? '<li>被相続人の住民票除票又は戸籍附票</li>' : ''}${att.extras.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`
+      + (att.used.length ? `<div>同じ被相続人について先行する相続放棄の申述事件（${esc(att.used.join('、'))}）で提出済みのはずの戸籍等（被相続人の住民票除票等を含む）を除き、「その余の添付書類は、${esc(att.used.join('、'))}で提出済み」と記載します（必要書類一覧の相続放棄申述受理証明書の行に入力した事件番号）。</div>` : '')
       + `<p class="hint">裁判所ウェブサイト「相続の放棄の申述」の標準的な添付書類（共通：被相続人の住民票除票又は戸籍附票、申述人の戸籍謄本。申述人の順位に応じて、配偶者・子等は被相続人の死亡の記載のある戸籍〔代襲者は被代襲者の死亡の記載のある戸籍も〕、直系尊属・兄弟姉妹等は被相続人の出生から死亡までの戸籍、死亡している子の戸籍等）によります。同じ書類は1通で足り、同じ被相続人について先行する事件で提出済みのものは不要です。</p>`;
     $('#hkPages').innerHTML = buildHouki(h, dec, r, att);
     paginate($('#hkPages'), h.izou ? '包括遺贈放棄' : '相続放棄');
@@ -2796,7 +2796,7 @@
     // ページ数：申立書2枚＋相続人等目録（6人ごとに1枚）。フッターは「遺言書検認（k／全体）」
     const nList = Math.max(1, Math.ceil(list.length / 6)), total = 2 + nList;
     const foot = i => `<div class="kn-foot">遺言書検認（${zen(i)}／${zen(total)}）</div>`;
-    // 添付書類（戸籍一覧から。先行する相続放棄の申述事件で提出済みのはずのものを除く）。関連事件番号欄は空欄のまま
+    // 添付書類（必要書類一覧から。先行する相続放棄の申述事件で提出済みのはずのものを除く）。関連事件番号欄は空欄のまま
     const att = knAttach(compute('legal'), dec);
     const nOf = l => l.main === 1 && k.att1 ? k.att1 : l.main === 2 && k.att2 ? k.att2 : (l.n === '' ? '' : String(l.n));
     let attLines = att.lines.slice();
