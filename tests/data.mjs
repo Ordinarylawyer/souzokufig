@@ -28,5 +28,13 @@ ok(cf('大阪府', '堺市堺区').join() === '大阪家庭裁判所堺支部', 
 ok(cf('東京都', '立川市').join() === '東京家庭裁判所立川支部', '管轄：立川市 → 東京家庭裁判所立川支部');
 ok(cf('兵庫県', '神戸市西区').join() === '神戸家庭裁判所明石支部', '管轄：神戸市西区 → 神戸家庭裁判所明石支部');
 ok(cf('青森県', '青森市').length === 2, '管轄：青森市は区域により本庁と弘前支部に分かれる');
+// 支部は、地方裁判所及び家庭裁判所支部設置規則の別表にあるものだけ（本庁は「○○家庭裁判所」）
+{ const kisoku = JSON.parse(fs.readFileSync(path.join(site, '../tools/shibu-kisoku.json'), 'utf8'));
+  const branches = new Set(Object.keys(kisoku.branches));
+  ok(branches.size === 203, '設置規則の別表：家庭裁判所の支部は203');
+  const bad = new Set();
+  Object.values(D.courts.p).forEach(m => Object.values(m).forEach(l => l.forEach(x => { if (/支部$/.test(x.c) ? !branches.has(x.c) : !/^\S+家庭裁判所$/.test(x.c)) bad.add(x.c); })));
+  ok(bad.size === 0, '管轄：支部は設置規則の別表にあるもの' + (bad.size ? '（' + [...bad].join('、') + '）' : ''));
+}
 console.log(`data: PASS ${pass} / FAIL ${fail}`);
 process.exit(fail ? 1 : 0);

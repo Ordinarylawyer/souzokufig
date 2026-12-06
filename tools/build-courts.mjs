@@ -19,6 +19,9 @@ const ken = {}; let prefNames = {};
 const unesc = s => s.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, ' ');
 // 表記のゆれ（ケ・ヶ、曾・曽、全角括弧）をそろえる。「球麿村」は管轄区域表の誤記（球磨村）
 const norm = s => s.replace(/ヶ/g, 'ケ').replace(/曾/g, '曽').replace(/球麿/g, '球磨').replace(/瀦/g, '潴').replace(/（/g, '(').replace(/）/g, ')').replace(/[ \t\u3000]+/g, ' ');
+// 地方裁判所及び家庭裁判所支部設置規則の別表（支部→管轄区域を構成する簡易裁判所）。簡易裁判所→家庭裁判所支部の対応で、管轄区域表の支部欄を検算する
+const kisoku = JSON.parse(fs.readFileSync(path.join(root, 'tools/shibu-kisoku.json'), 'utf8'));
+const kanToShibu = {}; Object.entries(kisoku.branches).forEach(([b, ks]) => ks.forEach(k => { kanToShibu[norm(k)] = b; }));
 const text = h => norm(unesc(h.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, ''))).split('\n').map(s => s.trim()).filter(Boolean);
 const famName = s => { const t = (s || '').split(/\s/)[0]; return t.replace('地方・家庭裁判所', '家庭裁判所'); };
 // 区域の説明を市区町村の単位に分ける
@@ -74,7 +77,7 @@ function units(lines) {
   return out;
 }
 const files = fs.readdirSync(dir).filter(f => f.endsWith('.html') && f !== 'idx.html' && f !== 'index.html');
-const data = {}, asof = {}, report = { unmatched: [], unusedUnits: [] };
+const data = {}, asof = {}, report = { unmatched: [], unusedUnits: [], ruleMismatch: [] };
 for (const f of files) {
   const s = fs.readFileSync(path.join(dir, f), 'utf8');
   const pref = (s.match(/<span class="c-breadcrumb-label">(.+?)内の管轄区域表<\/span>/) || [])[1];
@@ -89,8 +92,13 @@ for (const f of files) {
       const i = cells.indexOf('地方・家庭裁判所');
       const honcho = famName(cells[i + 2]);
       const j = cells.indexOf('支部', i), shibu = j > 0 ? famName(cells[j + 1]) : '';
+      const kan = (cells[cells.indexOf('簡易裁判所') + 1] || '').split(/\s/)[0];
       const k = cells.indexOf('家裁出張所'), sho = k > 0 && cells[k + 1] !== '簡易裁判所' ? (cells[k + 1] || '').split(/\s/)[0] : '';
-      areas.push({ court: shibu && /家庭裁判所/.test(shibu) ? shibu : honcho, outpost: sho, units: units(cur), src: cur.join(' ') });
+      const court = shibu && /家庭裁判所/.test(shibu) ? shibu : honcho;
+      // 規則による検算：簡易裁判所が支部の管轄区域に含まれていればその支部、含まれていなければ本庁
+      const byRule = kanToShibu[norm(kan)] || honcho;
+      if (byRule !== court) report.ruleMismatch.push(`${pref}：${cur.join(' ').slice(0, 40)}（${kan}）管轄区域表=${court}／規則=${byRule}`);
+      areas.push({ court, outpost: sho, units: units(cur), src: cur.join(' ') });
       cur = [];
     }
   }
@@ -128,4 +136,5 @@ for (const f of files) {
 const outDir = path.join(root, 'site/data/court'); fs.mkdirSync(outDir, { recursive: true });
 fs.writeFileSync(path.join(outDir, 'courts.js'), `// 市区町村→家庭裁判所（本庁・支部）・家裁出張所（裁判所ウェブサイト「裁判所の管轄区域」の管轄区域表（${got}取得）をもとに作成）\n// c：家庭裁判所、o：家裁出張所、n：一部の区域だけが管轄となる場合の区域の説明\nwindow.__souzokuCourts(${JSON.stringify({ got, asof, p: data })});\n`);
 fs.writeFileSync('/tmp/kan/report.json', JSON.stringify(report, null, 1));
-console.log('prefs', Object.keys(data).length, 'unmatched', report.unmatched.length, 'unused', report.unusedUnits.length);
+console.log('prefs', Object.keys(data).length, 'unmatched', report.unmatched.length, 'unused', report.unusedUnits.length, 'rule-mismatch', report.ruleMismatch.length);
+report.ruleMismatch.forEach(x => console.log('  ' + x));
