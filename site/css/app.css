@@ -85,6 +85,9 @@ legend{font-size:12px;color:var(--acc);font-weight:700}
 .koseki tr.cat-ichiran>td{background:#eef6ef}
 .koseki tr.kcat-sep.cat-ichiran>td{color:#2f6b3d;border-left-color:#7fbf8f!important}
 .kcat-sw.cat-ichiran,.cat-ichiran .kcat-tag{background:#d8eedd;border-color:#86c296;color:#2f6b3d}
+.koseki tr.cat-icsub>td{background:#f1f1f1;color:#555}
+.koseki tr.kcat-sep.cat-icsub>td{color:#555;border-left-color:#aaa!important}
+.kcat-sw.cat-icsub,.cat-icsub .kcat-tag{background:#e6e6e6;border-color:#aaa;color:#444}
 .koseki tr.cat-iccopy>td{background:#e9f4f6}
 .koseki tr.kcat-sep.cat-iccopy>td{color:#1f6672;border-left-color:#7cc0cc!important}
 .kcat-sw.cat-iccopy,.cat-iccopy .kcat-tag{background:#d6edf1;border-color:#7cc0cc;color:#1f6672}

@@ -1810,6 +1810,8 @@
         if (est.inkyo) icAdd(`${X}:b2i`, X, `${xn}の出生から隠居までの戸籍（除籍・改製原戸籍）謄本（隠居及び家督相続の記載のあるもの）`, `${dl}の法定相続情報一覧図（不動産登記規則247条3項2号）`, K);
         else icAdd(`${X}:b2d`, X, `${xn}の出生から死亡までの連続した戸籍（除籍・改製原戸籍）謄本`, `${dl}の法定相続情報一覧図（不動産登記規則247条3項2号）`, K);
         if (!est.inkyo) icAdd(`${X}:jumin`, X, `${xn}の住民票の除票（取得できないときは戸籍の附票の写し）`, `${dl}の最後の住所の確認（法定相続情報一覧図。不動産登記規則247条3項3号）`, K);
+        // 被相続人の最後の住所は一覧図に必ず記載される（不動産登記規則247条1項1号）ので、住民票除票も一覧図の写しで代わり得る
+        if (!est.inkyo) coverAdd(`${X}:jumin`, K);
         est.excluded.forEach(x => {
           // 相続開始前に死亡した者（代襲なし）・廃除された者は一覧図に記載されないが、一覧図が相続人を確定しているので、その確認のための戸籍も一覧図の写しで代えられる
           if (/先に死亡|同時死亡|開始前に死亡/.test(x.reason)) coverAdd(`${x.id}:death`, K);
@@ -1873,7 +1875,11 @@
       if (it && it.ic) { [J1, J2].forEach(j => { if (!it.purposes.includes(j)) it.purposes.push(j); }); it.cat = 'touki'; return; }
       add(key, f.id, `${nm(f.id)}の住民票の写し（又は戸籍の附票）`, J1); add(key, f.id, '', J2);
     });
-    const ORD = { legal: 0, concrete: 1, ichiran: 2, iccopy: 3, touki: 4 };
+    // 法定相続情報一覧図の写しを取得済みにしたときは、その一覧図を作るために必要となった戸籍等（一覧図で代替可能となり得るもの）を、
+    // 収集・管理の優先度に合わせて最後の区分にまとめる
+    const icGot = K => (state.koseki[`${K}:iccopy`] || {}).status === 'got';
+    items.forEach(it => { if ((it.icCover || []).some(icGot)) { it.cat = 'icsub'; it.icSub = it.icCover.filter(icGot); } });
+    const ORD = { legal: 0, concrete: 1, ichiran: 2, iccopy: 3, touki: 4, icsub: 5 };
     return items.map((it, i) => Object.assign(it, { i })).sort((a, b) => (a.cat === b.cat ? a.i - b.i : ORD[a.cat] - ORD[b.cat]));
   }
   const KS = { todo: '未取得', got: '取得済', haiki: '廃棄・滅失（交付不能）', na: '不要' };
@@ -1920,13 +1926,13 @@
     const cnt = { todo: 0, got: 0, haiki: 0, na: 0, lost: 0 };
     const stOf = it => { const st = kosekiStatus(state.koseki[it.key]), o = ksFor(it); return Object.prototype.hasOwnProperty.call(o, st) ? st : (o.todo ? 'todo' : 'na'); };
     items.forEach(it => { cnt[stOf(it)]++; });
-    const nCat = { legal: 0, concrete: 0, ichiran: 0, iccopy: 0, touki: 0 }; allItems.forEach(it => nCat[it.cat]++);
+    const nCat = { legal: 0, concrete: 0, ichiran: 0, iccopy: 0, touki: 0, icsub: 0 }; allItems.forEach(it => nCat[it.cat]++);
     const nIc = allItems.filter(it => it.ic).length;
-    const CAT = { legal: '法定相続分', concrete: '具体的事情', ichiran: '一覧図のみ', iccopy: '一覧図の写し', touki: '登記・調停' };
-    const SEP = { iccopy: 'ここから下は、交付を受けた法定相続情報一覧図の写し（被相続人ごと。取得済みにすると、遺言書の検認・相続放棄の申述の添付書類で、戸籍に代えることができます）', concrete: 'ここから下は、具体的事情を踏まえる場合に追加で必要なもの', ichiran: 'ここから下は、法定相続情報一覧図の申出にだけ必要なもの（戸籍の記載だけで判断するため、相続放棄をした者等も含む）', touki: 'ここから下は、相続登記・遺産分割調停をする場合に必要なもの（「一覧図」の印があるものは、一覧図に相続人の住所を記載するときは、法定相続情報一覧図の申出にも必要）' };
+    const CAT = { legal: '法定相続分', concrete: '具体的事情', ichiran: '一覧図のみ', iccopy: '一覧図の写し', touki: '登記・調停', icsub: '一覧図で代替' };
+    const SEP = { icsub: 'ここから下は、法定相続情報一覧図で代替可能となり得るもの（取得済みにした一覧図の写しを作るために必要となった戸籍等。手続によっては一覧図の写しに代えて提出できます。提出先の運用を確認してください）', iccopy: 'ここから下は、交付を受けた法定相続情報一覧図の写し（被相続人ごと。取得済みにすると、遺言書の検認・相続放棄の申述の添付書類で、戸籍に代えることができます）', concrete: 'ここから下は、具体的事情を踏まえる場合に追加で必要なもの', ichiran: 'ここから下は、法定相続情報一覧図の申出にだけ必要なもの（戸籍の記載だけで判断するため、相続放棄をした者等も含む）', touki: 'ここから下は、相続登記・遺産分割調停をする場合に必要なもの（「一覧図」の印があるものは、一覧図に相続人の住所を記載するときは、法定相続情報一覧図の申出にも必要）' };
     const icLabel = it => icDecs.length > 1 ? '一覧図：' + it.ic.slice().sort((a, b) => icDecs.indexOf(a) - icDecs.indexOf(b)).map(decLabel).join('・') : '一覧図';
     let h = `<p class="summary">${icOnly ? '法定相続情報一覧図の申出に必要なもの ' : '全'}${items.length}件：未取得 ${cnt.todo}／取得済 ${cnt.got}／廃棄・滅失あり ${cnt.haiki}／不要 ${cnt.na}${cnt.lost ? `／紛失 ${cnt.lost}` : ''}</p>`;
-    h += `<div class="kcat-legend"><span class="kcat-sw cat-legal">${esc(CAT.legal)}</span> 法定相続分（相続人の範囲と割合）の確認に必要なもの ${nCat.legal}件　<span class="kcat-sw cat-concrete">${esc(CAT.concrete)}</span> 具体的事情（遺言・遺産分割・相続分の譲渡等）を踏まえて取得者を確認する場合に追加で必要なもの ${nCat.concrete}件${nCat.ichiran ? `　<span class="kcat-sw cat-ichiran">${esc(CAT.ichiran)}</span> 法定相続情報一覧図の申出にだけ必要なもの ${nCat.ichiran}件` : ''}${nCat.iccopy ? `　<span class="kcat-sw cat-iccopy">${esc(CAT.iccopy)}</span> 交付を受けた法定相続情報一覧図の写し（取得済みにすると検認・相続放棄で戸籍に代えられます） ${nCat.iccopy}件` : ''}${nCat.touki ? `　<span class="kcat-sw cat-touki">${esc(CAT.touki)}</span> 相続登記・遺産分割調停をする場合に必要なもの ${nCat.touki}件` : ''}`
+    h += `<div class="kcat-legend"><span class="kcat-sw cat-legal">${esc(CAT.legal)}</span> 法定相続分（相続人の範囲と割合）の確認に必要なもの ${nCat.legal}件　<span class="kcat-sw cat-concrete">${esc(CAT.concrete)}</span> 具体的事情（遺言・遺産分割・相続分の譲渡等）を踏まえて取得者を確認する場合に追加で必要なもの ${nCat.concrete}件${nCat.ichiran ? `　<span class="kcat-sw cat-ichiran">${esc(CAT.ichiran)}</span> 法定相続情報一覧図の申出にだけ必要なもの ${nCat.ichiran}件` : ''}${nCat.iccopy ? `　<span class="kcat-sw cat-iccopy">${esc(CAT.iccopy)}</span> 交付を受けた法定相続情報一覧図の写し（取得済みにすると検認・相続放棄で戸籍に代えられます） ${nCat.iccopy}件` : ''}${nCat.touki ? `　<span class="kcat-sw cat-touki">${esc(CAT.touki)}</span> 相続登記・遺産分割調停をする場合に必要なもの ${nCat.touki}件` : ''}${nCat.icsub ? `　<span class="kcat-sw cat-icsub">${esc(CAT.icsub)}</span> 法定相続情報一覧図で代替可能となり得るもの ${nCat.icsub}件` : ''}`
       + (icDecs.length ? `<br><span class="kic-tag">一覧図</span> 法定相続情報一覧図の保管及び写しの交付の申出（不動産登記規則247条）に必要なもの ${nIc}件${icDecs.length > 1 ? '（数次相続では被相続人ごとに一覧図を作るので、どの被相続人の一覧図に必要かを示します）' : ''}<label class="chk noprint kic-only"><input type="checkbox" id="kosekiIc" ${icOnly ? 'checked' : ''}> 法定相続情報一覧図の申出に必要なものだけ表示</label>` : '')
       + `<br><small class="muted">左端の線は取得状況（灰：未取得、緑：取得済、橙：廃棄・滅失あり、赤：紛失、点線：不要）</small></div>`;
     if (icDecs.length) h += `<p class="kic-note"><small>法定相続情報一覧図の申出には、「一覧図」の印の書類のほか、申出人の氏名・住所を確認できる公的書類（運転免許証・マイナンバーカード表面の写しに原本と相違ない旨を記載して記名したもの、住民票記載事項証明書等。不動産登記規則247条3項6号）、代理人による申出のときは委任状等の代理人の権限を証する書面（同項7号）が必要です。相続人の戸籍謄抄本は、被相続人の死亡日以後の証明日のものを用意します。兄弟姉妹が相続人となる場合などは、被相続人の親等に係る戸除籍謄本等が求められることがあります（法務局の案内）。共通する書類は、同じ申出人が同じ登記所に同時に申し出るときは1通で足ります。</small></p>`;
@@ -2391,7 +2397,8 @@
     if (k.applicant === KN_MANUAL && !k.appManual.name) warn.push('申立人の氏名が入力されていません。');
     if (k.applicant) { const r = knRep(k); repWarn(r, knApp(k).name || '申立人', false, k.applicant, parseDate(k.date || '') || today()).forEach(t => warn.push(t)); }
     if (!dp.address) warn.push('遺言者の最後の住所が入力されていません（管轄の家庭裁判所の判定にも使います）。');
-    const todo = buildKoseki(res || compute('legal'), null, null).filter(it => !/:iccopy$/.test(it.key) && kosekiStatus(state.koseki[it.key]) === 'todo');
+    const icCov = k.useIc ? icCoverMap(res || compute('legal')) : new Map();
+    const todo = buildKoseki(res || compute('legal'), null, null).filter(it => !/:iccopy$/.test(it.key) && !icCov.has(it.key) && kosekiStatus(state.koseki[it.key]) === 'todo');
     if (todo.length) warn.push(`必要書類一覧に未取得の書類が${todo.length}件あります。戸籍の取得が済んでいないと、相続人等が不足している可能性があります（申立て時点で判明している相続人全員と受遺者を記載します）。`);
     if (list.some(o => !(P(o.id) || {}).address)) warn.push('住所が入力されていない相続人等がいます。');
     if (list.length > 6) warn.push(`相続人等が${list.length}人いるので、相続人等目録を続きのページにも出します。`);
