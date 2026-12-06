@@ -185,8 +185,8 @@ select.need{outline:2px solid var(--warn);outline-offset:1px}
 /* 遺言書検認申立書（裁判所の様式と同じ配置） */
 .kn-form{margin-bottom:10px}
 #knPages{margin-top:14px}
-.kn-page{width:175mm;min-height:270mm;box-sizing:border-box;margin:0 auto 16px;padding:12mm 15mm 10mm 20mm;box-sizing:content-box;background:#fff;color:#000;border:1px solid var(--line);box-shadow:0 1px 4px rgba(0,0,0,.08);font-family:'Noto Serif JP','Yu Mincho','Hiragino Mincho ProN',serif;font-size:9.5pt;line-height:1.5;position:relative}
-.kn-page .kn-v{font-family:'Noto Sans JP','Yu Gothic',sans-serif;font-size:10.5pt;color:#000}
+.kn-page{width:175mm;min-height:270mm;box-sizing:border-box;margin:0 auto 16px;padding:12mm 15mm 10mm 20mm;box-sizing:content-box;background:#fff;color:#000;border:1px solid var(--line);box-shadow:0 1px 4px rgba(0,0,0,.08);font-family:'Noto Serif JP','Yu Mincho','YuMincho','Hiragino Mincho ProN','MS Mincho',serif;font-size:9.5pt;line-height:1.5;position:relative}
+.kn-page .kn-v{font-family:'Noto Serif JP','Yu Mincho','YuMincho','Hiragino Mincho ProN','MS Mincho',serif;font-size:10.5pt;color:#000}
 .kn-t{width:100%;border-collapse:collapse;margin:0 0 3.5mm}
 .kn-t td,.kn-t th{border:.3mm solid #000;padding:1.2mm 2mm;vertical-align:middle;font-weight:400;text-align:left}
 .kn-thick{border:.8mm solid #000}

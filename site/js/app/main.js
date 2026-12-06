@@ -1655,7 +1655,10 @@
     ['inkyo', '法務局の記載例：隠居による家督相続と死亡による遺産相続（明治民法）'],
     ['adopt', '法務局の記載例：配偶者・子（養子を含む）'],
   ];
-  function sampleOf(key) { return key && key !== 'complex' && SAMPLES.some(x => x[0] === key) ? simpleSample(key) : sample(); }
+  // サンプルの住所の郵便番号（同梱の郵便番号データで引いたもの。○○の部分は架空なので、町域が分からない住所は市区町村の郵便番号）
+  const SAMPLE_ZIP = [['大阪府大阪市北区西天満', '530-0047'], ['大阪府大阪市中央区', '539-0000'], ['大阪府豊中市', '560-0000'], ['京都府京都市左京区', '606-0000'], ['奈良県奈良市', '630-0000'], ['東京都千代田区', '100-0000']];
+  function fillSampleZip(s) { s.persons.forEach(p => { const z = p.address && SAMPLE_ZIP.find(([a]) => p.address.startsWith(a)); if (z) p.zip = z[1]; }); return s; }
+  function sampleOf(key) { return fillSampleZip(key && key !== 'complex' && SAMPLES.some(x => x[0] === key) ? simpleSample(key) : sample()); }
   function simpleSample(key) {
     const s = emptyState();
     const add = (name, sex, o = {}) => { const id = uid('p'); s.persons.push(Object.assign({ id, name, sex, zokugara: '', honseki: '', address: '', toukiAddress: '', honsekiHist: '', note: '' }, o)); return id; };
@@ -1880,6 +1883,10 @@
     const nameCell = p => `<div class="kn-furi">${v(p.kana || '')}</div><div class="kn-name">${v(p.name || '')}</div>`;
     const dateTxt = k.date || '令和　　年　　月　　日';
     const ct = k.court ? k.court : '';
+    // ページ数：申立書2枚＋相続人等目録（6人ごとに1枚）。フッターは「遺言書検認（k／全体）」
+    const nList = Math.max(1, Math.ceil(list.length / 6)), total = 2 + nList;
+    const zen = n => String(n).replace(/[0-9]/g, c => String.fromCharCode(c.charCodeAt(0) + 0xFEE0));
+    const foot = i => `<div class="kn-foot">遺言書検認（${zen(i)}／${zen(total)}）</div>`;
     const page1 = `<div class="kn-page">
       <div class="kn-top"><div class="kn-uke"><div class="kn-uke-l">受付印</div><div class="kn-uke-b"><div>収入印紙　　　　円</div><div>予納郵便切手　　　　円</div></div></div>
         <div class="kn-topr"><div class="kn-title">遺 言 書 検 認 申 立 書</div><div class="kn-inshi"><div>（この欄に収入印紙を貼ってください。遺言書１通につき８００円分）</div><div class="kn-r">（貼った印紙に押印しないでください。）</div></div></div></div>
@@ -1896,7 +1903,7 @@
         <tr><th>フリガナ<br>氏　　名</th><td>${nameCell(dp)}</td><td class="kn-bd">${eraBlock(dd?.date, ['平成', '令和'], '死亡')}</td></tr>
       </table>
       <div class="kn-note">（注）太枠の中だけ記入してください。　※の部分は、当てはまる番号を〇で囲んでください。</div>
-      <div class="kn-foot">遺言書検認（１／３）</div></div>`;
+      ${foot(1)}</div>`;
     const kd = k.keepDate ? (eraOf(parseDate(k.keepDate) || '') || null) : null;
     const kdTxt = kd && kd.era !== '平成' && kd.era !== '令和' ? null : kd;
     const ymd = (sel) => kdTxt && String(k.keep) === String(sel) ? `<span class="kn-o">${kdTxt.era}</span> ${v(kdTxt.y)}年${v(kdTxt.m)}月${v(kdTxt.d)}日` : '平成・令和　　年　　月　　日';
@@ -1911,20 +1918,20 @@
       <div class="kn-box kn-cert"><div class="kn-title2">検 認 済 証 明 申 請 書</div><div class="kn-inshi2"><div>（この欄に遺言書１通につき収入印紙150円を貼ってください。）</div><div class="kn-r">（貼った印紙に押印しないでください。）</div></div>
         <div>　　本件遺言書が検認済みであることを証明してください。</div><div class="kn-ind">令和　　年　　月　　日</div><div class="kn-ind2">申　立　人</div></div>
       <table class="kn-t kn-rcv"><tr><td>上記検認済証明書　　通を受領しました。<br>　　令和　　年　　月　　日<br>　　申立人</td><td>上記検認済証明書　　通を郵送した。<br>　　令和　　年　　月　　日</td></tr><tr><td></td><td>裁判所書記官　　　　　　印</td></tr></table>
-      <div class="kn-foot">遺言書検認（２／３）</div></div>`;
+      ${foot(2)}</div>`;
     const entry = x => {
       const p = x ? (P(x.id) || {}) : {};
       return `<tr><td rowspan="2" class="kn-kind"><span class="kn-k">※</span><div class="kn-kindv">${x ? esc(x.label) : ''}</div></td><th>住　所</th><td colspan="3">${addrCell(p, true)}</td></tr>
         <tr><th><small>フリガナ</small><br>氏　名</th><td>${nameCell(p)}</td><td class="kn-bd">${eraBlock(x ? birthEv(x.id)?.date : '', ['昭和', '平成', '令和'], '生')}</td><td class="kn-zk"><span>続柄</span>${v(x ? x.zoku : '')}</td></tr>`;
     };
     const pages3 = [];
-    const per = 6, n = Math.max(1, Math.ceil(list.length / per));
+    const per = 6, n = nList;
     for (let i = 0; i < n; i++) {
       const sl = list.slice(i * per, i * per + per); while (sl.length < per) sl.push(null);
-      pages3.push(`<div class="kn-page"><div class="kn-sub">遺言書検認（２／３）</div><div class="kn-title3">相 続 人 等 目 録${n > 1 ? `<small>（${i + 1}／${n}）</small>` : ''}</div>
+      pages3.push(`<div class="kn-page"><div class="kn-title3">相 続 人 等 目 録${n > 1 ? `<small>（${i + 1}／${n}）</small>` : ''}</div>
         <table class="kn-t kn-thick kn-list">${sl.map(entry).join('')}</table>
         <div class="kn-note">（注）太枠の中だけ記入してください。　※の部分は、相続人、受遺者の別を記入してください。<br>　　　申立人が相続人の場合には、「申立人兼相続人」と記入してください。</div>
-        <div class="kn-foot">遺言書検認（３／３）</div></div>`);
+        ${foot(3 + i)}</div>`);
     }
     return page1 + page2 + pages3.join('');
   }
@@ -2084,6 +2091,6 @@
   $('#pasteJsonBtn').onclick = () => loadText($('#pasteJson').value);
 
   // 初めはサンプルを表示する（「すべて消す」で空にして入力を始める）
-  state = sample();
+  state = fillSampleZip(sample());
   setTab('input');
 })();
