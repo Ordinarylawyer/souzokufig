@@ -65,7 +65,14 @@
   let state = emptyState();
   migrateDiagram(state.diagram);
   state.adjust = state.adjust || {}; state.view = Object.assign({ resultMode: 'legal', adjDec: '' }, state.view || {});
-  function save() { /* 保存はしない（JSON に保存で手元に残す） */ }
+  // 入力値はどこにも保存しない（JSON に保存で手元に残す）。変更があったことだけを覚えておき、JSON に保存しないままページを閉じようとしたら確認する
+  let dirty = false;
+  function save() { dirty = true; }
+  window.addEventListener('beforeunload', e => {
+    if (!dirty || !state.persons.length) return;
+    // ブラウザが「このサイトを離れますか？」等の確認を出す（文言はブラウザが決めるので、ここでは指定できない）
+    e.preventDefault(); e.returnValue = '';
+  });
   // 隠居による家督相続は「人物ID@inkyo」で表す（同じ人物の死亡による相続と区別する）。P・nm はどちらでも人物を返す
   const P = id => state.persons.find(p => p.id === E.baseId(id));
   const nm = id => (P(id) || {}).name || '（未選択）';
@@ -3164,7 +3171,7 @@
     if (s2.kennin) { ['place', 'notes', 'sealBy', 'sealOther', 'keepOther'].forEach(k => { s2.kennin[k] = ''; }); s2.kennin.appManual = {}; }
     return s2;
   }
-  const saveJson = () => download(`相続関係_${nm(state.rootId)}_${today()}.json`, JSON.stringify(state, null, 2), 'application/json');
+  const saveJson = () => { download(`相続関係_${nm(state.rootId)}_${today()}.json`, JSON.stringify(state, null, 2), 'application/json'); dirty = false; };
   const saveAnon = () => download(`相続関係_匿名_${today()}.json`, JSON.stringify(anonymized(), null, 2), 'application/json');
   // 読み込んだ JSON は信頼しない：ID・日付・選択肢の値を検査し、文字列は長さを切って状態を作り直す
   // （ID 等が画面の HTML に入るため。不正な ID は振り直し、知らない ID への参照は外す）
@@ -3227,13 +3234,13 @@
       diagram: { showShare: sd.showShare !== undefined ? sd.showShare !== false : pick(sd.share, ['none', 'legal', 'concrete', 'final'], 'legal') !== 'none', calc: (() => { const c = {}; if (sd.calc && typeof sd.calc === 'object') Object.entries(sd.calc).slice(0, 500).forEach(([k, v]) => { c[k === '*' ? '*' : dk(k)] = pick(v, ['legal', 'concrete'], 'legal'); }); else if (sd.share === 'concrete') c['*'] = 'concrete'; return c; })(), addr: sd.addr !== false, honseki: !!sd.honseki, frame: sd.frame !== false, paper: pick(sd.paper, ['auto', 'a4l', 'a4p', 'a3l', 'a3p'], 'auto'), printMode: pick(sd.printMode, ['fit', 'split'], 'fit') },
     });
   }
-  function loadText(t) { try { const s2 = JSON.parse(t); if (!s2 || !Array.isArray(s2.persons)) throw new Error('形式が違います'); state = normalizeState(s2); setTab('input'); notify('読み込みました'); } catch (e) { notify('読み込めません：' + e.message); } }
+  function loadText(t) { try { const s2 = JSON.parse(t); if (!s2 || !Array.isArray(s2.persons)) throw new Error('形式が違います'); state = normalizeState(s2); setTab('input'); dirty = false; notify('読み込みました'); } catch (e) { notify('読み込めません：' + e.message); } }
   $('#hdrSave').onclick = saveJson; $('#hdrAnon').onclick = saveAnon; $('#exportAnon').onclick = saveAnon;
   $('#hdrLoad').onclick = () => $('#hdrFile').click();
   $('#hdrFile').onchange = ev => { const f = ev.target.files[0]; if (f) f.text().then(loadText); ev.target.value = ''; };
   // サンプルを選んで読み込む（ヘッダー：選択用のダイアログ／データタブ：選択欄）
   const sampleOpts = sel => { const o = ([k, l]) => `<option value="${esc(k)}" ${k === sel ? 'selected' : ''}>${esc(l.replace(/^法務局の記載例：/, ''))}</option>`; return SAMPLES.filter(x => !x[1].startsWith('法務局')).map(o).join('') + `<optgroup label="法務局の記載例に沿ったシンプルな事例">${SAMPLES.filter(x => x[1].startsWith('法務局')).map(o).join('')}</optgroup>`; };
-  function loadSampleKey(key) { state = sampleOf(key); save(); setTab(key && key !== 'complex' ? 'ichiran' : 'input'); notify('サンプルを読み込みました'); }
+  function loadSampleKey(key) { state = sampleOf(key); setTab(key && key !== 'complex' ? 'ichiran' : 'input'); dirty = false; notify('サンプルを読み込みました'); }
   $('#sampleSel').innerHTML = sampleOpts('complex');
   $('#sampleTop').innerHTML = sampleOpts('complex');
   // 入力の画面の最上部のプルダウンで選んで読み込む（ヘッダーの「サンプル」はそこへ移動する）
@@ -3252,7 +3259,7 @@
   $('#exportJson').onclick = saveJson;
   $('#importJson').onchange = ev => { const f = ev.target.files[0]; if (f) f.text().then(loadText); ev.target.value = ''; };
   $('#loadSample').onclick = async () => { if (state.persons.length && !(await ask('現在のデータを消去してサンプルを読み込みますか？'))) return; $('#sampleTop').value = $('#sampleSel').value; loadSampleKey($('#sampleSel').value); };
-  $('#clearAll').onclick = async () => { if (!(await ask('すべてのデータを消去しますか？'))) return; state = emptyState(); save(); setTab('input'); };
+  $('#clearAll').onclick = async () => { if (!(await ask('すべてのデータを消去しますか？'))) return; state = emptyState(); setTab('input'); dirty = false; };
   $('#copyJson').onclick = () => { navigator.clipboard.writeText(JSON.stringify(state, null, 2)).then(() => notify('JSONをコピーしました'), () => notify('コピーできませんでした')); };
   $('#pasteJsonBtn').onclick = () => loadText($('#pasteJson').value);
 
