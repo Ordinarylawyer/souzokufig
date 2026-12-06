@@ -59,7 +59,7 @@
 
   // ===== 状態 =====
   function emptyState() {
-    return { version: 1, persons: [], events: [], rootId: null, opts: { baseDate: '', illegit2001: 'equal', illegitByDec: {} }, koseki: {}, adjust: {}, view: { resultMode: 'legal', adjDec: '', kosekiIc: false }, doc: { author: '', created: '' }, diagram: { showShare: true, calc: {}, addr: true, honseki: false, frame: true, paper: 'auto', printMode: 'fit' }, ichiran: { dec: '', zoku: 'koseki', addr: true, honseki: true, applicant: '', authorAddr: '', selfAuthor: false } };
+    return { version: 1, persons: [], events: [], rootId: null, opts: { baseDate: '', illegit2001: 'equal', illegitByDec: {} }, koseki: {}, adjust: {}, view: { resultMode: 'legal', adjDec: '', kosekiIc: false }, doc: { author: '', created: '' }, diagram: { showShare: true, calc: { '*': 'concrete' }, addr: true, honseki: false, frame: true, paper: 'auto', printMode: 'fit' }, ichiran: { dec: '', zoku: 'koseki', addr: true, honseki: true, applicant: '', authorAddr: '', selfAuthor: false } };
   }
   // 入力はメモリ上にだけ置く（ブラウザの保存領域は使わない）。続きは JSON で保存・読込
   let state = emptyState();
@@ -1712,8 +1712,8 @@
     // 甲野三太の相続：自筆証書遺言で長女五月に2分の1を包括遺贈（五月は唯一の相続人でもある。五月が相続を放棄すると、残りは次順位の相続人である祖母冬子〔未成年後見人〕に帰属する）
     s.adjust[santa] = { items: [
       { person: satsuki, share: '1/2', basis: 'hokatsu', memo: '令和7年3月3日付け自筆証書遺言' }], notes: [] };
-    // 説明図の計算方法の例：甲野太郎・甲野花子の相続は具体的事情を考慮、甲野三郎の相続は法定相続で計算
-    s.diagram = Object.assign({}, s.diagram, { showShare: true, calc: { [taro]: 'concrete', [hana]: 'concrete', [sabu]: 'legal' } });
+    // 説明図の計算方法：既定のとおり、具体的事情が入力されている相続はすべて具体的事情を考慮して計算する（相続ごとに法定相続に切り替えられる）
+    s.diagram = Object.assign({}, s.diagram, { showShare: true, calc: { '*': 'concrete' } });
     // 甲野太郎の出生から死亡までの戸籍：父甲野一の除籍だけが廃棄済みという例
     s.koseki[`${taro}:b2d`] = { status: 'todo', memo: '', parts: [
       { kind: 'joseki', text: '大阪府大阪市北区西天満二丁目1番 筆頭者 甲野太郎', status: 'got', memo: '' },
