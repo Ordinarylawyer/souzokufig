@@ -289,5 +289,13 @@ select.need{outline:2px solid var(--warn);outline-offset:1px}
 .hk-page .hk-att td{font-size:8.5pt;line-height:1.4}
 .hk-page .kn-jun td{padding-top:1mm!important;padding-bottom:1mm!important}
 .hk-age{margin-top:0}
-.hk-page .kn-note{margin-bottom:6mm}
+
 .hk-page .kn-sigl{width:34mm}
+.kn-blk+.kn-blk{border-top:0}
+.kn-blk{break-inside:avoid;page-break-inside:avoid}
+.kn-corp{display:block;font-size:8.5pt}
+.kn-cont .kn-blk:first-child{margin-top:0}
+.kn-blk:has(+.kn-blk){margin-bottom:0}
+.kn-sign .kn-v{display:block;padding-right:7mm}
+.kn-sign-sm .kn-v{font-size:9pt;line-height:1.4}
+.hk-addr2{font-size:8.5pt;margin-top:1mm}
