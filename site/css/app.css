@@ -122,19 +122,19 @@ legend{font-size:12px;color:var(--acc);font-weight:700}
   body[data-print=inin] #ininPrint{display:block!important}
   body[data-print=moushide] #ichiranPrint,body[data-print=moushide] #ininPrint{display:none!important}
   body[data-print=moushide] #moPrint{display:block!important}
-  body[data-print=moushide] #moPrint .mo-page{page:a4m;box-shadow:none;border:0;margin:0;padding:0;min-height:0}
+  body[data-print=moushide] #moPrint .mo-page{page:a4m;box-shadow:none;border:0;margin:0;min-height:0}
   body[data-print=kennin] .pane,body[data-print=kennin] header,body[data-print=kennin] .tabs{display:none!important}
   body[data-print=kennin] #pane-kennin{display:block!important}
   body[data-print=kennin] #knPages{display:block!important}
-  body[data-print=kennin] #knPages .kn-page{page:a4k;box-shadow:none;border:0;margin:0;padding:0}
+  body[data-print=kennin] #knPages .kn-page{page:a4k;box-shadow:none;border:0;margin:0}
   #knPages .kn-page+.kn-page{break-before:page}
   body[data-print=houki] .pane,body[data-print=houki] header,body[data-print=houki] .tabs{display:none!important}
   body[data-print=houki] #pane-houki{display:block!important}
   body[data-print=houki] #hkPages{display:block!important}
-  body[data-print=houki] #hkPages .kn-page{page:a4k;box-shadow:none;border:0;margin:0;padding:0}
+  body[data-print=houki] #hkPages .kn-page{page:a4k;box-shadow:none;border:0;margin:0}
   #hkPages .kn-page+.kn-page{break-before:page}
-  #ininPrint .inin-page{page:a4w;border:0;box-shadow:none;margin:0;padding:0}
-  #ichiranPrint .ic-page{page:a4i}
+  #ininPrint .inin-page{page:a4w;border:0;box-shadow:none;margin:0;padding:35mm 30mm 30mm;box-sizing:content-box}
+  #ichiranPrint .ic-page{page:a4i;padding:15mm 15mm 50mm 15mm}
   #ichiranPrint .ic-page+.ic-page{break-before:page}
   #ichiranPrint svg{display:block}
   .pgslice{break-after:page;break-inside:avoid}
@@ -144,14 +144,20 @@ legend{font-size:12px;color:var(--acc);font-weight:700}
   #diagramPrint.pg-a4p .pgslice{page:a4p}
   #diagramPrint.pg-a3l .pgslice{page:a3l}
   #diagramPrint.pg-a3p .pgslice{page:a3p}
-  @page{size:A4 landscape;margin:10mm}
+  /* ブラウザが余白に付ける日時・タイトル・URL・ページ番号を出さないため、用紙の余白（@page の margin）は0にし、余白は各ページの要素の padding で取る
+     （余白が0だと Chrome はヘッダー・フッターを出さない）。ページをまたぐ要素は、各ページで padding を繰り返す（box-decoration-break: clone） */
+  @page{size:A4 landscape;margin:0}
+  body:not([data-print])[data-tab=koseki] main,body:not([data-print])[data-tab=result] main{padding:10mm}
+  main,.mo-page,.kn-page,.inin-page,.ic-page,.pgslice{-webkit-box-decoration-break:clone;box-decoration-break:clone}
+  .pgslice{padding:10mm}
+  .kn-page .kn-foot{bottom:13mm} /* 余白を padding で取るので、ページ番号の位置（用紙の下端から18mm）を従来どおりにする */
 }
 #diagramPrint{display:none}
 #ichiranPrint{display:none}
-@page a4i{size:A4 portrait;margin:15mm 15mm 50mm 15mm}
-@page a4w{size:A4 portrait;margin:35mm 30mm 30mm 30mm}
-@page a4m{size:A4 portrait;margin:12mm 18mm 10mm 22mm}
-@page a4k{size:A4 portrait;margin:12mm 15mm 10mm 20mm}
+@page a4i{size:A4 portrait;margin:0}
+@page a4w{size:A4 portrait;margin:0}
+@page a4m{size:A4 portrait;margin:0}
+@page a4k{size:A4 portrait;margin:0}
 #ichiranBox{overflow:auto;background:#fff;border:1px solid var(--line);border-radius:6px;padding:8px}
 #ichiranBox svg{max-width:100%;height:auto}
 .ic-sep{border:0;border-top:2px dashed var(--line);margin:14px 0}
@@ -159,10 +165,10 @@ legend{font-size:12px;color:var(--acc);font-weight:700}
 .ic-prev svg{display:block;max-width:100%;height:auto}
 select.need,input.need{outline:2px solid var(--warn);outline-offset:1px}
 #ichiranNotes .notes{font-size:12.5px;margin:6px 0 0 1.2em;padding:0}
-@page a4l{size:A4 landscape;margin:10mm}
-@page a4p{size:A4 portrait;margin:10mm}
-@page a3l{size:A3 landscape;margin:10mm}
-@page a3p{size:A3 portrait;margin:10mm}
+@page a4l{size:A4 landscape;margin:0}
+@page a4p{size:A4 portrait;margin:0}
+@page a3l{size:A3 landscape;margin:0}
+@page a3p{size:A3 portrait;margin:0}
 .koseki table.kparts{border-collapse:collapse;width:100%;margin:4px 0}
 .koseki table.kparts td{border:0;border-top:1px dashed var(--line);padding:3px 2px;vertical-align:top;background:transparent}
 .koseki table.kparts tr td:first-child{border-left:3px solid #c7ccd6;padding-left:5px}
