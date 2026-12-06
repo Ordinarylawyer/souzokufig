@@ -237,18 +237,18 @@
       return `<div class="card ${p.id === E.baseId(state.rootId) ? 'root' : ''}">
         <div class="card-h"><b>${esc(p.name)}</b> <span class="muted">${p.sex === 'M' ? '男' : p.sex === 'F' ? '女' : ''}${p.zokugara ? ' ' + esc(p.zokugara) : ''}</span>${p.id === E.baseId(state.rootId) ? ' <span class="tag">被相続人</span>' : ''}${p.third ? ' <span class="tag">第三者</span>' : ''}</div>
         <div class="card-b">
-          ${b && b.date ? `<div>出生 ${wa(b.date)}${b.father || b.mother ? `（父 ${esc(b.father ? nm(b.father) : '―')}／母 ${esc(b.mother ? nm(b.mother) : '―')}）` : ''}</div>` : '<div class="muted">出生日未入力</div>'}
-          ${d ? `<div>${d.cause === 'shisso' || d.cause === 'kinan' ? '死亡とみなされる日' : '死亡'} ${wa(d.date)}${d.time ? ' ' + esc(d.time) : ''}${d.seq ? '（同日の順番 ' + esc(d.seq) + '）' : ''}${E.DEATH_CAUSE_LABEL[d.cause] ? '（' + esc(E.DEATH_CAUSE_LABEL[d.cause]) + '）' : ''}</div>` : ''}
-          ${sps.length ? `<div>婚姻 ${sps.map(esc).join('、')}</div>` : ''}
-          ${p.honseki ? `<div class="muted">本籍 ${esc(p.honseki)}</div>` : ''}
+          ${p.third ? `<div class="muted">親族関係のない第三者${p.corp ? `（法人${corpRep(p) ? '・代表者 ' + esc(corpRep(p)) : ''}）` : ''}</div>` : b && b.date ? `<div>出生 ${wa(b.date)}${b.father || b.mother ? `（父 ${esc(b.father ? nm(b.father) : '―')}／母 ${esc(b.mother ? nm(b.mother) : '―')}）` : ''}</div>` : '<div class="muted">出生日未入力</div>'}
+          ${d && !p.third ? `<div>${d.cause === 'shisso' || d.cause === 'kinan' ? '死亡とみなされる日' : '死亡'} ${wa(d.date)}${d.time ? ' ' + esc(d.time) : ''}${d.seq ? '（同日の順番 ' + esc(d.seq) + '）' : ''}${E.DEATH_CAUSE_LABEL[d.cause] ? '（' + esc(E.DEATH_CAUSE_LABEL[d.cause]) + '）' : ''}</div>` : ''}
+          ${sps.length && !p.third ? `<div>婚姻 ${sps.map(esc).join('、')}</div>` : ''}
+          ${p.honseki && !p.third ? `<div class="muted">本籍 ${esc(p.honseki)}</div>` : ''}
           ${p.address ? `<div class="muted">住所 ${esc(p.address)}</div>` : ''}
         </div>
         <div class="card-a">
           <button data-act="edit" data-id="${esc(p.id)}">編集</button>
-          <button data-act="child" data-id="${esc(p.id)}">＋子</button>
+          ${p.third ? '' : `<button data-act="child" data-id="${esc(p.id)}">＋子</button>
           <button data-act="spouse" data-id="${esc(p.id)}">＋配偶者</button>
           <button data-act="parent" data-id="${esc(p.id)}">＋父母</button>
-          <button data-act="ev" data-id="${esc(p.id)}">＋事象</button>
+          <button data-act="ev" data-id="${esc(p.id)}">＋事象</button>`}
         </div></div>`;
     }).join('') : '<p class="muted">人物がまだ登録されていません。「人物を追加」から被相続人を登録するか、「データ」タブでサンプルを読み込んでください。</p>';
     // 事象
