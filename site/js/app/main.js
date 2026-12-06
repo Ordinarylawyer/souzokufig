@@ -75,6 +75,61 @@
   // 相続の呼び名：死亡による相続は「亡○○」、隠居による家督相続は「○○（隠居）」
   const decLabel = k => E.isInkyoKey(k) ? `${nm(k)}（隠居）` : `亡${nm(k)}`;
 
+  // ===== 郵便番号・管轄の家庭裁判所（同梱のデータをブラウザの中だけで使う。外部には送信しない） =====
+  // 郵便番号データ：日本郵便株式会社「郵便番号データ」を加工（tools/build-zip.mjs）
+  // 管轄：裁判所ウェブサイト「裁判所の管轄区域」の管轄区域表をもとに作成（tools/build-courts.mjs）
+  const DATA_V = '2026-12-06';
+  const ZD = { idx: null, pref: {}, courts: null };
+  window.__souzokuZipIndex = d => { ZD.idx = d; };
+  window.__souzokuZip = (pc, d) => { ZD.pref[pc] = d; };
+  window.__souzokuCourts = d => { ZD.courts = d; };
+  const loadScript = src => new Promise((res, rej) => { const el = document.createElement('script'); el.src = src + '?v=' + DATA_V; el.onload = () => res(); el.onerror = () => rej(new Error('load ' + src)); document.head.appendChild(el); });
+  const zen2han = t => String(t || '').replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/[－‐―ー−]/g, '-');
+  const normZip = v => { const d = zen2han(v).replace(/[^0-9]/g, ''); return d.length === 7 ? d : ''; };
+  const fmtZip = z => z ? z.slice(0, 3) + '-' + z.slice(3) : '';
+  const commonPrefix = a => a.reduce((p, x) => { let i = 0; while (i < p.length && p[i] === x[i]) i++; return p.slice(0, i); });
+  async function zipIndex() { if (!ZD.idx) await loadScript('data/zip/index.js'); return ZD.idx; }
+  async function zipPref(pc) { if (!ZD.pref[pc]) await loadScript(`data/zip/${pc}.js`); return ZD.pref[pc]; }
+  async function zipToAddr(z) {
+    try {
+      const idx = await zipIndex(), out = [];
+      for (const pc of idx.z[z.slice(0, 3)] || []) { const d = await zipPref(pc); d.r.forEach(r => { if (r[0] === z) { const a = d.p + d.c[r[1]] + r[2]; if (!out.includes(a)) out.push(a); } }); }
+      return out;
+    } catch (e) { notify('郵便番号データを読み込めません'); return []; }
+  }
+  // 住所を都道府県・市区町村・町域に分ける（郵便番号データの名称に当てはめる）
+  async function parseAddr(a) {
+    try {
+      const idx = await zipIndex(); const t = zen2han(a).replace(/\s+/g, '');
+      const pc = Object.keys(idx.p).find(k => t.startsWith(idx.p[k])); if (!pc) return null;
+      const d = await zipPref(pc), rest = t.slice(idx.p[pc].length);
+      const ci = d.c.map((c, i) => [c, i]).filter(([c]) => rest.startsWith(c)).sort((x, y) => y[0].length - x[0].length)[0];
+      if (!ci) return { pc, pref: idx.p[pc], d };
+      const rest2 = rest.slice(ci[0].length);
+      const rows = d.r.filter(r => r[1] === ci[1]);
+      const hit = rows.filter(r => r[2] && rest2.startsWith(zen2han(r[2]))).sort((x, y) => y[2].length - x[2].length);
+      const best = hit.length ? hit.filter(r => r[2] === hit[0][2]) : rows.filter(r => !r[2]);
+      return { pc, pref: idx.p[pc], city: ci[0], town: hit.length ? hit[0][2] : '', rows: best, d };
+    } catch (e) { notify('郵便番号データを読み込めません'); return null; }
+  }
+  async function addrToZip(a) {
+    const r = await parseAddr(a); if (!r || !r.city || !r.rows || !r.rows.length) return null;
+    const zips = [...new Set(r.rows.map(x => x[0]))];
+    return { zip: zips[0], many: zips.length > 1, addr: r.pref + r.city + r.town };
+  }
+  // 管轄の家庭裁判所の候補：[{ c: 家庭裁判所（本庁・支部）, o: 家裁出張所, n: 一部の区域のときの説明 }]
+  async function courtsFor(addr, zip) {
+    try {
+      let pref = '', city = '';
+      const z = normZip(zip);
+      if (z) { const c = await zipToAddr(z); const r = c.length ? await parseAddr(c[0]) : null; if (r && r.city) { pref = r.pref; city = r.city; } }
+      if (!city && addr) { const r = await parseAddr(addr); if (r && r.city) { pref = r.pref; city = r.city; } }
+      if (!city) return { pref, city, list: [] };
+      if (!ZD.courts) await loadScript('data/court/courts.js');
+      return { pref, city, list: ((ZD.courts.p[pref] || {})[city]) || [], got: ZD.courts.got, asof: ZD.courts.asof[pref] || '' };
+    } catch (e) { notify('管轄のデータを読み込めません'); return { list: [] }; }
+  }
+
   // ===== タブ =====
   let tab = 'input';
   function setTab(t) {
@@ -217,6 +272,7 @@
     $('#pdlg-body').innerHTML = `
       <div class="grid2">
         <label>氏名<input id="f-name" value="${esc(p.name)}" required></label>
+        <label>フリガナ（任意）<input id="f-kana" value="${esc(p.kana || '')}" placeholder="例：コウノ　タロウ"></label>
         <label>性別（任意）<select id="f-sex"><option value="">―</option><option value="M" ${p.sex === 'M' ? 'selected' : ''}>男</option><option value="F" ${p.sex === 'F' ? 'selected' : ''}>女</option></select></label>
         <label>続柄の表示（任意）<input id="f-zoku" value="${esc(p.zokugara)}" placeholder="長男・二女・養子 等"></label>
         <label class="chk"><input type="checkbox" id="f-third" ${p.third ? 'checked' : ''}> 親族関係のない第三者（受遺者・譲受人。法人可）</label>
@@ -258,13 +314,33 @@
       </div><small class="hint">同日に死亡した人どうしは、双方に時刻があれば時刻で、双方に順番があれば順番で先後を決めます。どちらもないときは同時に死亡したものと推定します（32条の2）。</small></fieldset>
       <fieldset><legend>本籍・住所</legend>
         <label>本籍（最後の本籍）<input id="f-honseki" value="${esc(p.honseki)}"></label>
+        <div class="row zip-row"><label>郵便番号（任意）<input id="f-zip" value="${esc(p.zip || '')}" size="9" inputmode="numeric" placeholder="例：530-0047"></label><button type="button" id="f-zip2addr">郵便番号から住所</button><button type="button" id="f-addr2zip">住所から郵便番号</button></div>
+        <div id="f-zipmsg" class="hint"></div>
         <label>住所（死亡者は最後の住所）<input id="f-addr" value="${esc(p.address)}"></label>
+        <label>電話番号（任意）<input id="f-tel" value="${esc(p.tel || '')}" inputmode="tel"></label>
         <label>登記簿上の住所（任意）<input id="f-touki" value="${esc(p.toukiAddress)}"></label>
         <label>本籍の変遷・戸籍の所在（任意、1行1件）<textarea id="f-hist" rows="3" placeholder="例：大阪市北区○○町1番 筆頭者 甲野一郎（改製原戸籍）">${esc(p.honsekiHist)}</textarea></label>
         <label>メモ<input id="f-note" value="${esc(p.note)}"></label>
       </fieldset>`;
     const live = (inp, hint) => { const f = () => { const v = $(inp).value; const r = parseDate(v); $(hint).textContent = !v ? '' : r ? '→ ' + wa(r) + '（' + r + '）' : '日付を読み取れません'; $(hint).className = 'hint' + (v && !r ? ' warn-t' : ''); }; $(inp).addEventListener('input', f); f(); };
     live('#f-bdate', '#h-bdate'); live('#f-ddate', '#h-ddate'); live('#f-dbase', '#h-dbase'); live('#f-ddecree', '#h-ddecree');
+    // 郵便番号⇄住所（同梱の郵便番号データを使い、ブラウザの中だけで調べる）
+    const zmsg = (t, warn) => { $('#f-zipmsg').textContent = t; $('#f-zipmsg').className = 'hint' + (warn ? ' warn-t' : ''); };
+    $('#f-zip2addr').onclick = async () => {
+      const z = normZip($('#f-zip').value); if (!z) { zmsg('郵便番号を7桁で入力してください。', true); return; }
+      $('#f-zip').value = fmtZip(z);
+      const c = await zipToAddr(z);
+      if (!c.length) { zmsg('この郵便番号は見つかりません。', true); return; }
+      const cur = $('#f-addr').value.trim();
+      const pickAddr = a => { if (!cur || !cur.startsWith(a)) $('#f-addr').value = a + (cur && !cur.startsWith(a) ? '' : cur.slice(a.length)); zmsg(`${a}（番地以下を続けて入力してください）`); };
+      if (c.length === 1) pickAddr(c[0]);
+      else { zmsg(`候補が${c.length}件あります：${c.slice(0, 8).join('／')}${c.length > 8 ? ' …' : ''}。町域を確かめて住所を入力してください。`); if (!cur) $('#f-addr').value = commonPrefix(c); }
+    };
+    $('#f-addr2zip').onclick = async () => {
+      const r = await addrToZip($('#f-addr').value.trim());
+      if (!r) { zmsg('住所から郵便番号を特定できません（都道府県名から入力してください）。', true); return; }
+      $('#f-zip').value = fmtZip(r.zip); zmsg(`${fmtZip(r.zip)}：${r.addr}${r.many ? '（候補が複数あります。番地等により異なることがあるので確認してください）' : ''}`, r.many);
+    };
     const kt = () => { const r = parseDate($('#f-ddate').value); $('#koshuWrap').hidden = !(r && r < '1947-05-03'); };
     // 失踪宣告：起算日（と宣告の日）から死亡とみなされる日を計算して死亡日の欄に入れる
     const sc = () => {
@@ -293,7 +369,7 @@
     if (bdate === null || ddate === null || dbase === null || ddecree === null) { notify('日付を読み取れません'); return false; }
     let id = pdlg.id, p;
     if (!id) { id = uid('p'); p = { id }; state.persons.push(p); } else p = P(id);
-    Object.assign(p, { name, third: $('#f-third').checked, sex: $('#f-sex').value, zokugara: $('#f-zoku').value.trim(), honseki: $('#f-honseki').value.trim(), address: $('#f-addr').value.trim(), toukiAddress: $('#f-touki').value.trim(), honsekiHist: $('#f-hist').value, note: $('#f-note').value.trim() });
+    Object.assign(p, { name, kana: $('#f-kana').value.trim(), zip: normZip($('#f-zip').value) ? fmtZip(normZip($('#f-zip').value)) : $('#f-zip').value.trim(), tel: $('#f-tel').value.trim(), third: $('#f-third').checked, sex: $('#f-sex').value, zokugara: $('#f-zoku').value.trim(), honseki: $('#f-honseki').value.trim(), address: $('#f-addr').value.trim(), toukiAddress: $('#f-touki').value.trim(), honsekiHist: $('#f-hist').value, note: $('#f-note').value.trim() });
     // 出生
     let b = birthEv(id);
     const bf = { date: bdate || '', father: $('#f-father').value || '', mother: $('#f-mother').value || '', legit: $('#f-legit').value, fetal: $('#f-fetal').checked };
@@ -1686,6 +1762,172 @@
   }
 
   // ===== 描画 =====
+  // ===== 遺言書検認申立書（裁判所の様式と同じレイアウトで作る。様式のファイルは持たない） =====
+  // 遺言書の検認：民法1004条。管轄は相続を開始した地を管轄する家庭裁判所（家事事件手続法209条1項）
+  function knState() {
+    const k = state.kennin = Object.assign({ court: '', date: '', applicant: '', qual: '1', count: '1', seal: '', sealBy: '', sealOther: '', keep: '', keepDate: '', keepOther: '', place: '', notes: '', att1: '', att2: '', signName: true, extra: [], exclude: [] }, state.kennin || {});
+    if (!Array.isArray(k.extra)) k.extra = []; if (!Array.isArray(k.exclude)) k.exclude = [];
+    return k;
+  }
+  const eraOf = iso => { const m = /^(明治|大正|昭和|平成|令和)(元|\d+)年(\d+)月(\d+)日$/.exec(wa(iso)); return m ? { era: m[1], y: m[2], m: m[3], d: m[4] } : null; };
+  // 相続人等目録：申立て時点の入力による相続人（数次相続では相続人の相続人）と受遺者
+  function knParties(k) {
+    const dec = E.baseId(state.rootId);
+    const res = compute('legal'); if (!res || res.error) return { list: [], res };
+    const est = res.estates[0], out = [];
+    res.final.filter(f => !f.noHeir && !f.share.isZero()).forEach(f => {
+      // 続柄は、遺言者に最も近い経路（直接の相続人ならその続柄）で書く
+      const route = (f.routes.slice().sort((x, y) => x.route.length - y.route.length)[0] || { route: [dec] }).route;
+      const last = route[route.length - 1];
+      const e2 = res.estates.find(e => e.key === last) || est;
+      const h = e2.heirs.find(x => x.id === f.id);
+      const zk = h ? ichiranZoku(h, e2.decId, res.F, 'koseki') : '';
+      const via = route.slice(1).map(x => decLabel(x) + 'の').join('');
+      out.push({ id: f.id, kind: route.length > 1 ? '相続人' : '相続人', zoku: via + zk, auto: true });
+    });
+    // 受遺者（具体的事情タブで包括受遺者等として入力した者）
+    const adj = (state.adjust || {})[dec];
+    ((adj && adj.items) || []).forEach(x => { if (x.person && P(x.person) && (x.basis === 'hokatsu' || (P(x.person).third && x.basis !== 'joto')) && !out.some(o => o.id === x.person)) out.push({ id: x.person, kind: '受遺者', zoku: P(x.person).third ? '' : '', auto: true }); });
+    k.extra.forEach(x => { if (x.person && P(x.person) && !out.some(o => o.id === x.person)) out.push({ id: x.person, kind: x.kind || '受遺者', zoku: '', auto: false }); });
+    const list = out.filter(o => !k.exclude.includes(o.id)).map(o => Object.assign(o, { label: o.id === k.applicant && o.kind === '相続人' ? '申立人兼相続人' : (o.id === k.applicant ? '申立人兼' + o.kind : o.kind) }));
+    return { list, all: out, res };
+  }
+  async function renderKennin() {
+    const el = $('#knBody'), k = knState();
+    const dec = E.baseId(state.rootId), dp = P(dec);
+    if (!dp) { el.innerHTML = '<p class="muted">入力タブで被相続人（遺言者）を選択してください。</p>'; $('#knPages').innerHTML = ''; return; }
+    if (E.isInkyoKey(state.rootId)) { el.innerHTML = '<p class="warn">被相続人の選択が「隠居による家督相続」になっています。遺言書の検認は、遺言者の死亡による相続について申し立てます。被相続人の選択を死亡による相続にしてください。</p>'; $('#knPages').innerHTML = ''; return; }
+    const dd = deathEv(dec);
+    const { list, all, res } = knParties(k);
+    const opts = (sel, arr) => arr.map(([v, l]) => `<option value="${esc(v)}" ${v === sel ? 'selected' : ''}>${esc(l)}</option>`).join('');
+    let h = `<div class="grid2 kn-form">
+      <label>申立人<select id="kn-app"><option value="">（選択してください）</option>${personOptions(k.applicant, false, dec)}</select></label>
+      <label>申立資格<select id="kn-qual">${opts(k.qual, [['1', '1 遺言書の保管者'], ['2', '2 遺言書の発見者']])}</select></label>
+      <label>遺言書の通数<input id="kn-count" value="${esc(k.count)}" size="3" inputmode="numeric"></label>
+      <label>申立日（空欄なら「令和　年　月　日」）<input id="kn-date" value="${esc(k.date)}" placeholder="例：令和8年12月10日"></label>
+      <label class="span-all">家庭裁判所（支部を含む）<span class="row"><input id="kn-court" value="${esc(k.court)}" size="24" placeholder="例：大阪家庭裁判所堺支部"><select id="kn-courtsel"></select></span></label>
+      <div id="kn-courtinfo" class="span-all hint"></div>
+      <label>封印等の状況<select id="kn-seal">${opts(k.seal, [['', '（選択）'], ['1', '1 封印されている'], ['2', '2 封印されていたが相続人が開封した'], ['3', '3 開封されている'], ['4', '4 その他']])}</select></label>
+      <label>${k.seal === '2' ? '開封した相続人' : k.seal === '4' ? 'その他（具体的に）' : '（2・4 を選んだときの記載）'}<input id="kn-sealx" value="${esc(k.seal === '2' ? k.sealBy : k.sealOther)}" ${k.seal === '2' || k.seal === '4' ? '' : 'disabled'}></label>
+      <label>保管・発見の状況<select id="kn-keep">${opts(k.keep, [['', '（選択）'], ['1', '1 申立人が遺言者から預かり、保管してきた'], ['2', '2 申立人が発見した'], ['3', '3 遺言者が貸金庫に保管していたが、遺言者の死後、申立人が保管している'], ['4', '4 その他']])}</select></label>
+      <label>${k.keep === '4' ? 'その他（具体的に）' : '日付（預かった日・発見した日・保管を始めた日）'}<input id="kn-keepx" value="${esc(k.keep === '4' ? k.keepOther : k.keepDate)}" placeholder="${esc(k.keep === '4' ? '' : '例：令和8年11月20日')}"></label>
+      <label class="span-all">場所<input id="kn-place" value="${esc(k.place)}" placeholder="例：申立人の自宅金庫"></label>
+      <label class="span-all">特記事項・その他<textarea id="kn-notes" rows="2">${esc(k.notes)}</textarea></label>
+      <label>添付書類：遺言者の戸（除）籍謄本の通数<input id="kn-att1" value="${esc(k.att1)}" size="3" inputmode="numeric"></label>
+      <label>添付書類：相続人全員の戸籍謄本の通数<input id="kn-att2" value="${esc(k.att2)}" size="3" inputmode="numeric"></label>
+      <label class="chk span-all"><input type="checkbox" id="kn-sign" ${k.signName ? 'checked' : ''}> 申立人の氏名を記名欄に記載する（押印は別途）</label>
+    </div>`;
+    h += `<h3>相続人等目録</h3><table class="tbl"><thead><tr><th>載せる</th><th>区分</th><th>氏名</th><th>続柄</th><th>住所</th></tr></thead><tbody>`;
+    all.forEach(o => { const p = P(o.id) || {}; const on = !k.exclude.includes(o.id); h += `<tr${on ? '' : ' class="muted"'}><td><input type="checkbox" class="kn-inc" data-id="${esc(o.id)}" ${on ? 'checked' : ''}></td><td>${esc(on ? (list.find(x => x.id === o.id) || o).label : o.kind)}${o.auto ? '' : ' <button class="link kn-del" data-id="' + esc(o.id) + '">削除</button>'}</td><td>${esc(p.name || '')}</td><td>${esc(o.zoku)}</td><td>${esc(p.address || '')}${p.address ? '' : ' <span class="warn-t">住所未入力</span>'}</td></tr>`; });
+    h += `</tbody></table><div class="row"><label>人物を追加<select id="kn-addp"><option value="">（選択）</option>${personOptions('', false, dec)}</select></label><label>区分<select id="kn-addk">${opts('受遺者', [['受遺者', '受遺者'], ['相続人', '相続人']])}</select></label><button id="kn-add">目録に追加</button></div>`;
+    h += `<p class="hint">相続人は、入力されている親族関係から、申立て時点の相続人（被相続人より後に死亡した相続人については、その相続人）を載せています。受遺者は、具体的事情タブで包括受遺者として入力した者等です（特定遺贈の受遺者は「人物を追加」で加えてください）。</p>`;
+    const warn = [];
+    if (!dd) warn.push('遺言者（被相続人）の死亡の日が入力されていません。');
+    if (!k.applicant) warn.push('申立人を選んでください（遺言書の保管者、又は保管者がない場合に遺言書を発見した相続人。民法1004条1項）。');
+    else if (!P(k.applicant).address) warn.push('申立人の住所が入力されていません。');
+    if (!dp.address) warn.push('遺言者の最後の住所が入力されていません（管轄の家庭裁判所の判定にも使います）。');
+    const todo = buildKoseki(res || compute('legal'), null, null).filter(it => kosekiStatus(state.koseki[it.key]) === 'todo');
+    if (todo.length) warn.push(`戸籍一覧に未取得の書類が${todo.length}件あります。戸籍の取得が済んでいないと、相続人等が不足している可能性があります（申立て時点で判明している相続人全員と受遺者を記載します）。`);
+    if (list.some(o => !(P(o.id) || {}).address)) warn.push('住所が入力されていない相続人等がいます。');
+    if (list.length > 6) warn.push(`相続人等が${list.length}人いるので、相続人等目録を続きのページにも出します。`);
+    h += warn.map(t => `<div class="warn">⚠ ${esc(t)}</div>`).join('');
+    h += `<p class="hint">遺言書の検認は、遺言書の保管者（保管者がないときは発見した相続人）が、相続の開始を知った後遅滞なく請求します（民法1004条1項）。公正証書遺言と、法務局で保管されている自筆証書遺言は検認が要りません（同条2項、法務局における遺言書の保管等に関する法律11条）。申立書は、裁判所の「遺言書検認申立書」の様式と同じ項目・配置で作っています。提出前に、管轄の家庭裁判所の最新の様式・必要書類・費用（収入印紙は遺言書1通につき800円等）を確認してください。</p>`;
+    el.innerHTML = h;
+    // 管轄の候補
+    const ci = await courtsFor(dp.address, dp.zip);
+    const csel = $('#kn-courtsel');
+    if (csel) {
+      csel.innerHTML = '<option value="">（管轄の候補から選ぶ）</option>' + ci.list.map(x => `<option value="${esc(x.c)}">${esc(x.c)}${x.n ? '：' + esc(x.n.slice(0, 40)) : ''}</option>`).join('');
+      csel.hidden = !ci.list.length;
+      if (!k.court && ci.list.length === 1) { k.court = ci.list[0].c; $('#kn-court').value = k.court; save(); }
+      const info = !ci.city ? '遺言者の最後の住所（又は郵便番号）から市区町村を特定できないため、管轄の候補を出せません。'
+        : !ci.list.length ? `${ci.pref}${ci.city}の管轄は、管轄区域表で見つかりませんでした。`
+        : `相続を開始した地（遺言者の最後の住所：${ci.pref}${ci.city}）を管轄する家庭裁判所の候補：${ci.list.map(x => x.c + (x.o ? `（${x.o}の管内）` : '') + (x.n ? `〔${x.n}〕` : '')).join('／')}。${ci.list.length > 1 ? '市区町村の一部の区域ごとに管轄が分かれています。最後の住所がどの区域に当たるか確認してください。' : ''}${ci.list.some(x => x.o) ? '家裁出張所が取り扱う事件か、提出先を確認してください。' : ''}（裁判所ウェブサイト「裁判所の管轄区域」の管轄区域表〔市町村名等は${ci.asof}現在の行政区画等による。${ci.got}取得〕をもとにしています。事件の種類等により提出先が異なることがあるので、申立ての際は裁判所に確認してください。）`;
+      $('#kn-courtinfo').textContent = info;
+    }
+    $('#knPages').innerHTML = buildKennin(k, list, dec);
+    bindKennin();
+  }
+  function bindKennin() {
+    const k = knState();
+    const up = () => {
+      Object.assign(k, { applicant: $('#kn-app').value, qual: $('#kn-qual').value, count: $('#kn-count').value.trim(), date: $('#kn-date').value.trim(), court: $('#kn-court').value.trim(), seal: $('#kn-seal').value, keep: $('#kn-keep').value, place: $('#kn-place').value, notes: $('#kn-notes').value, att1: $('#kn-att1').value.trim(), att2: $('#kn-att2').value.trim(), signName: $('#kn-sign').checked });
+      const sx = $('#kn-sealx').value; if (k.seal === '2') k.sealBy = sx; else if (k.seal === '4') k.sealOther = sx;
+      const kx = $('#kn-keepx').value; if (k.keep === '4') k.keepOther = kx; else k.keepDate = kx;
+      save(); renderKennin();
+    };
+    ['#kn-app', '#kn-qual', '#kn-count', '#kn-date', '#kn-court', '#kn-seal', '#kn-sealx', '#kn-keep', '#kn-keepx', '#kn-place', '#kn-notes', '#kn-att1', '#kn-att2', '#kn-sign'].forEach(s => { if ($(s)) $(s).onchange = up; });
+    if ($('#kn-courtsel')) $('#kn-courtsel').onchange = () => { if ($('#kn-courtsel').value) { k.court = $('#kn-courtsel').value; save(); renderKennin(); } };
+    $$('.kn-inc').forEach(c => c.onchange = () => { const id = c.dataset.id; k.exclude = k.exclude.filter(x => x !== id); if (!c.checked) k.exclude.push(id); save(); renderKennin(); });
+    $$('.kn-del').forEach(b => b.onclick = () => { k.extra = k.extra.filter(x => x.person !== b.dataset.id); save(); renderKennin(); });
+    if ($('#kn-add')) $('#kn-add').onclick = () => { const id = $('#kn-addp').value; if (!id) return; if (!k.extra.some(x => x.person === id)) k.extra.push({ person: id, kind: $('#kn-addk').value }); k.exclude = k.exclude.filter(x => x !== id); save(); renderKennin(); };
+  }
+  // 申立書の各ページ（A4縦）。様式の「太枠の中」の項目を埋める
+  function buildKennin(k, list, dec) {
+    const dp = P(dec) || {}, ap = P(k.applicant) || {}, dd = deathEv(dec);
+    const o = (n, sel) => `<span class="kn-n${String(n) === String(sel) ? ' kn-o' : ''}">${esc(String(n))}</span>`;
+    const v = t => `<span class="kn-v">${esc(t || '')}</span>`;
+    const eraBlock = (iso, eras, suffix) => {
+      const e = iso ? eraOf(iso) : null;
+      const st = eras.map(x => `<span class="${esc(e && e.era === x ? 'kn-o' : '')}">${x}</span>`).join('');
+      const extra = e && !eras.includes(e.era) ? `<span class="kn-v">${esc(e.era)}</span>` : '';
+      return `<span class="kn-era">${st}</span>${extra}<span class="kn-ymd">${v(e ? e.y : '')}年${v(e ? e.m : '')}月${v(e ? e.d : '')}日${suffix}</span>`;
+    };
+    const prefSplit = hs => { const m = /^(東京都|北海道|京都府|大阪府|.{2,3}県)(.*)$/.exec(hs || ''); if (!m) return { name: '', suf: '', rest: hs || '' }; const p = m[1]; return { name: p.slice(0, -1), suf: p.slice(-1), rest: m[2] }; };
+    const honsekiCell = hs => { const s = prefSplit(hs); return `<div class="kn-hon">${v(s.name)}<span class="kn-tdfk"><span><b class="${esc(s.suf === '都' ? 'kn-o' : '')}">都</b>　<b class="${esc(s.suf === '道' ? 'kn-o' : '')}">道</b></span><span><b class="${esc(s.suf === '府' ? 'kn-o' : '')}">府</b>　<b class="${esc(s.suf === '県' ? 'kn-o' : '')}">県</b></span></span>${v(s.rest)}</div>`; };
+    const addrCell = (p, withTel) => `<div class="kn-zip">〒 ${v(p.zip || '')}${withTel ? `<span class="kn-tel">電話　${v(p.tel || '')}</span>` : ''}</div><div class="kn-addr">${v(p.address || '')}</div><div class="kn-kata">（　　　　　方）</div>`;
+    const nameCell = p => `<div class="kn-furi">${v(p.kana || '')}</div><div class="kn-name">${v(p.name || '')}</div>`;
+    const dateTxt = k.date || '令和　　年　　月　　日';
+    const ct = k.court ? k.court : '';
+    const page1 = `<div class="kn-page">
+      <div class="kn-top"><div class="kn-uke"><div class="kn-uke-l">受付印</div><div class="kn-uke-b"><div>収入印紙　　　　円</div><div>予納郵便切手　　　　円</div></div></div>
+        <div class="kn-topr"><div class="kn-title">遺 言 書 検 認 申 立 書</div><div class="kn-inshi"><div>（この欄に収入印紙を貼ってください。遺言書１通につき８００円分）</div><div class="kn-r">（貼った印紙に押印しないでください。）</div></div></div></div>
+      <table class="kn-t kn-jun"><tr><td class="w1">準口頭</td><td class="w2"></td><td>関連事件番号　平成・令和　　　年（家　　）第　　　　　　　号</td></tr></table>
+      <table class="kn-t kn-thick kn-sig"><tr><td class="kn-court"><div class="kn-ct">${ct ? v(ct) : '<span class="kn-sp"></span>家 庭 裁 判 所'}</div><div class="kn-r">御 中</div><div>${esc(dateTxt)}</div></td><td class="kn-sigl">申　立　人<br><span class="kn-brk">又は法定代理人<br>など</span><br>の 記 名 押 印</td><td class="kn-sign">${k.signName ? v(ap.name || '') : ''}<span class="kn-in">印</span></td></tr></table>
+      <table class="kn-t kn-att"><tr><td class="w1">添付書類</td><td>遺言者の戸（除）籍謄本（全部事項証明書）（出生から死亡までのもの）　${v(k.att1)}通<br>相続人全員の戸籍謄本（全部事項証明書）　${v(k.att2)}通</td></tr></table>
+      <table class="kn-t kn-thick kn-main">
+        <tr><th rowspan="4" class="kn-vert">申<br>立<br>人</th><th>本　　籍</th><td colspan="2">${honsekiCell(ap.honseki)}</td></tr>
+        <tr><th>住　　所</th><td colspan="2">${addrCell(ap, true)}</td></tr>
+        <tr><th>フリガナ<br>氏　　名</th><td>${nameCell(ap)}</td><td class="kn-bd">${eraBlock(birthEv(k.applicant)?.date, ['昭和', '平成', '令和'], '生')}</td></tr>
+        <tr><th>申立資格</th><td colspan="2"><span class="kn-k">※</span>　${o(1, k.qual)}　遺言書の保管者　　${o(2, k.qual)}　遺言書の発見者</td></tr>
+        <tr><th rowspan="3" class="kn-vert">遺<br>言<br>者</th><th>本　　籍</th><td colspan="2">${honsekiCell(dp.honseki)}</td></tr>
+        <tr><th>最後の<br>住　所</th><td colspan="2">${addrCell(dp, false)}</td></tr>
+        <tr><th>フリガナ<br>氏　　名</th><td>${nameCell(dp)}</td><td class="kn-bd">${eraBlock(dd?.date, ['平成', '令和'], '死亡')}</td></tr>
+      </table>
+      <div class="kn-note">（注）太枠の中だけ記入してください。　※の部分は、当てはまる番号を〇で囲んでください。</div>
+      <div class="kn-foot">遺言書検認（１／３）</div></div>`;
+    const kd = k.keepDate ? (eraOf(parseDate(k.keepDate) || '') || null) : null;
+    const kdTxt = kd && kd.era !== '平成' && kd.era !== '令和' ? null : kd;
+    const ymd = (sel) => kdTxt && String(k.keep) === String(sel) ? `<span class="kn-o">${kdTxt.era}</span> ${v(kdTxt.y)}年${v(kdTxt.m)}月${v(kdTxt.d)}日` : '平成・令和　　年　　月　　日';
+    const page2 = `<div class="kn-page">
+      <table class="kn-t kn-thick"><tr><th class="kn-h">申　　立　　て　　の　　趣　　旨</th></tr><tr><td class="kn-pad">遺言者の自筆証書による遺言書<span class="kn-ul">${esc(k.count || '　')}</span>通の検認を求める。</td></tr></table>
+      <table class="kn-t kn-thick kn-riyu"><tr><th colspan="2" class="kn-h">申　　立　　て　　の　　理　　由</th></tr>
+        <tr><th>封印等の<br>状　　況</th><td><span class="kn-k">※</span> ${o(1, k.seal)} 封印されている。　${o(2, k.seal)} 封印されていたが相続人（${v(k.seal === '2' ? k.sealBy : '')}）が開封した。<br>${o(3, k.seal)} 開封されている。　${o(4, k.seal)} その他（${v(k.seal === '4' ? k.sealOther : '')}）</td></tr>
+        <tr><th>遺言書の<br>保管・発<br>見の状況<br>・場所等</th><td><span class="kn-k">※</span> ${o(1, k.keep)}　申立人が遺言者から${ymd(1)}に預かり、下記の場所で保管してきた。<br>${o(2, k.keep)}　申立人が${ymd(2)}下記の場所で発見した。<br>${o(3, k.keep)}　遺言者が貸金庫に保管していたが、遺言者の死後、申立人が${ymd(3)}から下記の場所で保管している。<br>${o(4, k.keep)}　その他（${v(k.keep === '4' ? k.keepOther : '')}）<br><br>（場所）${v(k.place)}</td></tr>
+        <tr><th>特記事項<br>そ の 他</th><td class="kn-notes">${esc(k.notes || '').replace(/\n/g, '<br>')}</td></tr>
+        <tr><th>相続人等<br>の表示</th><td>別紙相続人等目録記載のとおり</td></tr></table>
+      <div class="kn-note">（注）太枠の中だけ記入してください。※の部分は、当てはまる番号を◯で囲み、４を選んだ場合には、（　　）内に具体的に記入してください。</div>
+      <div class="kn-box kn-cert"><div class="kn-title2">検 認 済 証 明 申 請 書</div><div class="kn-inshi2"><div>（この欄に遺言書１通につき収入印紙150円を貼ってください。）</div><div class="kn-r">（貼った印紙に押印しないでください。）</div></div>
+        <div>　　本件遺言書が検認済みであることを証明してください。</div><div class="kn-ind">令和　　年　　月　　日</div><div class="kn-ind2">申　立　人</div></div>
+      <table class="kn-t kn-rcv"><tr><td>上記検認済証明書　　通を受領しました。<br>　　令和　　年　　月　　日<br>　　申立人</td><td>上記検認済証明書　　通を郵送した。<br>　　令和　　年　　月　　日</td></tr><tr><td></td><td>裁判所書記官　　　　　　印</td></tr></table>
+      <div class="kn-foot">遺言書検認（２／３）</div></div>`;
+    const entry = x => {
+      const p = x ? (P(x.id) || {}) : {};
+      return `<tr><td rowspan="2" class="kn-kind"><span class="kn-k">※</span><div class="kn-kindv">${x ? esc(x.label) : ''}</div></td><th>住　所</th><td colspan="3">${addrCell(p, true)}</td></tr>
+        <tr><th><small>フリガナ</small><br>氏　名</th><td>${nameCell(p)}</td><td class="kn-bd">${eraBlock(x ? birthEv(x.id)?.date : '', ['昭和', '平成', '令和'], '生')}</td><td class="kn-zk"><span>続柄</span>${v(x ? x.zoku : '')}</td></tr>`;
+    };
+    const pages3 = [];
+    const per = 6, n = Math.max(1, Math.ceil(list.length / per));
+    for (let i = 0; i < n; i++) {
+      const sl = list.slice(i * per, i * per + per); while (sl.length < per) sl.push(null);
+      pages3.push(`<div class="kn-page"><div class="kn-sub">遺言書検認（２／３）</div><div class="kn-title3">相 続 人 等 目 録${n > 1 ? `<small>（${i + 1}／${n}）</small>` : ''}</div>
+        <table class="kn-t kn-thick kn-list">${sl.map(entry).join('')}</table>
+        <div class="kn-note">（注）太枠の中だけ記入してください。　※の部分は、相続人、受遺者の別を記入してください。<br>　　　申立人が相続人の場合には、「申立人兼相続人」と記入してください。</div>
+        <div class="kn-foot">遺言書検認（３／３）</div></div>`);
+    }
+    return page1 + page2 + pages3.join('');
+  }
+
   function renderPane() {
     if (tab === 'input') renderInput();
     else if (tab === 'result') renderResult();
@@ -1694,6 +1936,7 @@
     else if (tab === 'ichiran') renderIchiran();
     else if (tab === 'koseki') renderKoseki();
     else if (tab === 'rules') renderRules();
+    else if (tab === 'kennin') renderKennin();
   }
 
   // ===== イベント =====
@@ -1740,6 +1983,7 @@
   });
   $('#ic-author').onchange = () => { if (authorType(state.ichiran) === 'pro') state.doc.author = $('#ic-author').value; save(); renderIchiran(); };
   // 委任状の印刷：一覧図ではなく委任状だけを印刷する
+  $('#knPrint').onclick = () => { document.body.dataset.print = 'kennin'; try { window.print(); } catch (e) { notify('印刷できません'); } setTimeout(() => { delete document.body.dataset.print; }, 500); };
   $('#ic-ininprint').onclick = () => { document.body.dataset.print = 'inin'; try { window.print(); } catch (e) { notify('印刷できません'); } setTimeout(() => { delete document.body.dataset.print; }, 500); };
   $('#ic-created').onchange = () => { state.doc.created = $('#ic-created').value; save(); renderIchiran(); };
   $('#ic-print').onclick = doPrint;
@@ -1747,11 +1991,12 @@
   function anonymized() {
     const s2 = JSON.parse(JSON.stringify(state));
     const map = new Map();
-    s2.persons.forEach((p, i) => { map.set(p.id, '人物' + (i + 1)); p.name = '人物' + (i + 1); ['honseki', 'address', 'toukiAddress', 'honsekiHist', 'note'].forEach(k => { if (p[k]) p[k] = ''; }); });
+    s2.persons.forEach((p, i) => { map.set(p.id, '人物' + (i + 1)); p.name = '人物' + (i + 1); ['kana', 'zip', 'tel', 'honseki', 'address', 'toukiAddress', 'honsekiHist', 'note'].forEach(k => { if (p[k]) p[k] = ''; }); });
     Object.values(s2.koseki || {}).forEach(k => { if (k.memo) k.memo = ''; (k.parts || []).forEach(x => { x.text = ''; x.memo = ''; }); });
     Object.values(s2.adjust || {}).forEach(a => { (a.items || []).forEach(x => { x.memo = ''; }); a.notes = (a.notes || []).map(() => '（注記）'); });
     s2.doc = { author: '', created: '' };
     if (s2.ichiran) s2.ichiran.authorAddr = '';
+    if (s2.kennin) ['place', 'notes', 'sealBy', 'sealOther', 'keepOther'].forEach(k => { s2.kennin[k] = ''; });
     return s2;
   }
   const saveJson = () => download(`相続関係_${nm(state.rootId)}_${today()}.json`, JSON.stringify(state, null, 2), 'application/json');
@@ -1769,7 +2014,7 @@
       let id = String(p.id == null ? '' : p.id);
       const nid = (ID.test(id) && !used.has(id)) ? id : uid('p');
       used.add(nid); if (!map.has(id)) map.set(id, nid);
-      return { id: nid, name: str(p.name, 100) || '（氏名なし）', sex: pick(p.sex, ['M', 'F'], ''), zokugara: str(p.zokugara, 40), honseki: str(p.honseki, 300), address: str(p.address, 300), toukiAddress: str(p.toukiAddress, 300), honsekiHist: str(p.honsekiHist, 3000), note: str(p.note, 500), third: !!p.third };
+      return { id: nid, name: str(p.name, 100) || '（氏名なし）', sex: pick(p.sex, ['M', 'F'], ''), zokugara: str(p.zokugara, 40), honseki: str(p.honseki, 300), address: str(p.address, 300), toukiAddress: str(p.toukiAddress, 300), honsekiHist: str(p.honsekiHist, 3000), note: str(p.note, 500), third: !!p.third, kana: str(p.kana, 100), zip: str(p.zip, 10), tel: str(p.tel, 30) };
     });
     const mid = v => (v == null || v === '') ? '' : (map.get(String(v)) || '');
     // 相続の識別子（人物ID、又は隠居による家督相続の「人物ID@inkyo」）
@@ -1803,6 +2048,7 @@
       koseki, adjust,
       view: { resultMode: pick(sv.resultMode, ['legal', 'concrete'], 'legal'), adjDec: dk(sv.adjDec), kosekiIc: !!sv.kosekiIc },
       doc: { author: str(doc.author, 100), created: str(doc.created, 40) },
+      kennin: (() => { const sk = obj(src.kennin); return { court: str(sk.court, 100), date: str(sk.date, 40), applicant: mid(sk.applicant), qual: pick(sk.qual, ['1', '2'], '1'), count: str(sk.count, 5), seal: pick(sk.seal, ['', '1', '2', '3', '4'], ''), sealBy: str(sk.sealBy, 100), sealOther: str(sk.sealOther, 200), keep: pick(sk.keep, ['', '1', '2', '3', '4'], ''), keepDate: str(sk.keepDate, 40), keepOther: str(sk.keepOther, 200), place: str(sk.place, 200), notes: str(sk.notes, 1000), att1: str(sk.att1, 5), att2: str(sk.att2, 5), signName: sk.signName !== false, extra: (Array.isArray(sk.extra) ? sk.extra : []).map(x => ({ person: mid(obj(x).person), kind: pick(obj(x).kind, ['受遺者', '相続人'], '受遺者') })).filter(x => x.person), exclude: (Array.isArray(sk.exclude) ? sk.exclude : []).map(mid).filter(Boolean) }; })(),
       ichiran: { pair: !!si.pair, dec: dk(si.dec), zoku: pick(si.zoku, ['koseki', 'ko'], 'koseki'), addr: si.addr !== false, honseki: si.honseki !== false, applicant: mid(si.applicant), authorAddr: str(si.authorAddr, 200), selfAuthor: !!si.selfAuthor, authorType: pick(si.authorType, ['self', 'kin', 'pro'], si.selfAuthor ? 'self' : 'pro'), authorKin: mid(si.authorKin), authorQual: pick(si.authorQual, QUALS, ''), inin: !!si.inin, ininAgent: si.ininAgent !== false, ininName: !!si.ininName, ininCopies: str(si.ininCopies, 10) },
       diagram: { showShare: sd.showShare !== undefined ? sd.showShare !== false : pick(sd.share, ['none', 'legal', 'concrete', 'final'], 'legal') !== 'none', calc: (() => { const c = {}; if (sd.calc && typeof sd.calc === 'object') Object.entries(sd.calc).slice(0, 500).forEach(([k, v]) => { c[k === '*' ? '*' : dk(k)] = pick(v, ['legal', 'concrete'], 'legal'); }); else if (sd.share === 'concrete') c['*'] = 'concrete'; return c; })(), addr: sd.addr !== false, honseki: !!sd.honseki, frame: sd.frame !== false, paper: pick(sd.paper, ['auto', 'a4l', 'a4p', 'a3l', 'a3p'], 'auto'), printMode: pick(sd.printMode, ['fit', 'split'], 'fit') },
     });

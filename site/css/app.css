@@ -109,6 +109,11 @@ legend{font-size:12px;color:var(--acc);font-weight:700}
   #ichiranPrint{display:block!important}
   body[data-print=inin] #ichiranPrint{display:none!important}
   body[data-print=inin] #ininPrint{display:block!important}
+  body[data-print=kennin] .pane,body[data-print=kennin] header,body[data-print=kennin] .tabs{display:none!important}
+  body[data-print=kennin] #pane-kennin{display:block!important}
+  body[data-print=kennin] #knPages{display:block!important}
+  body[data-print=kennin] #knPages .kn-page{page:a4k;box-shadow:none;border:0;margin:0;padding:0}
+  #knPages .kn-page+.kn-page{break-before:page}
   #ininPrint .inin-page{page:a4w;border:0;box-shadow:none;margin:0;padding:0}
   #ichiranPrint .ic-page{page:a4i}
   #ichiranPrint .ic-page+.ic-page{break-before:page}
@@ -126,6 +131,7 @@ legend{font-size:12px;color:var(--acc);font-weight:700}
 #ichiranPrint{display:none}
 @page a4i{size:A4 portrait;margin:15mm 15mm 50mm 15mm}
 @page a4w{size:A4 portrait;margin:35mm 30mm 30mm 30mm}
+@page a4k{size:A4 portrait;margin:12mm 15mm 10mm 20mm}
 #ichiranBox{overflow:auto;background:#fff;border:1px solid var(--line);border-radius:6px;padding:8px}
 #ichiranBox svg{max-width:100%;height:auto}
 .ic-sep{border:0;border-top:2px dashed var(--line);margin:14px 0}
@@ -172,3 +178,76 @@ select.need{outline:2px solid var(--warn);outline-offset:1px}
 .inin-page .hang p{padding-left:1em;text-indent:-1em}
 .inin-page .hang p.ind1{padding-left:2em;text-indent:0}
 .inin-page .mt{margin-top:1.2em}.inin-page .mt2{margin-top:2.2em}
+
+.zip-row{align-items:flex-end;gap:8px}
+.zip-row label{flex:0 0 auto}
+
+/* 遺言書検認申立書（裁判所の様式と同じ配置） */
+.kn-form{margin-bottom:10px}
+#knPages{margin-top:14px}
+.kn-page{width:175mm;min-height:270mm;box-sizing:border-box;margin:0 auto 16px;padding:12mm 15mm 10mm 20mm;box-sizing:content-box;background:#fff;color:#000;border:1px solid var(--line);box-shadow:0 1px 4px rgba(0,0,0,.08);font-family:'Noto Serif JP','Yu Mincho','Hiragino Mincho ProN',serif;font-size:9.5pt;line-height:1.5;position:relative}
+.kn-page .kn-v{font-family:'Noto Sans JP','Yu Gothic',sans-serif;font-size:10.5pt;color:#000}
+.kn-t{width:100%;border-collapse:collapse;margin:0 0 3.5mm}
+.kn-t td,.kn-t th{border:.3mm solid #000;padding:1.2mm 2mm;vertical-align:middle;font-weight:400;text-align:left}
+.kn-thick{border:.8mm solid #000}
+.kn-top{display:flex;gap:4mm;margin-bottom:3.5mm}
+.kn-uke{flex:0 0 72mm;height:48mm;border:.3mm solid #000;position:relative}
+.kn-uke-l{position:absolute;right:16mm;top:2mm;font-size:8pt}
+.kn-uke-b{position:absolute;left:0;right:0;bottom:0;border-top:.3mm solid #000;font-size:8pt}
+.kn-uke-b div{padding:1.5mm 2mm;border-bottom:.3mm solid #000;width:46mm;border-right:.3mm solid #000}
+.kn-uke-b div:last-child{border-bottom:0}
+.kn-topr{flex:1;display:flex;flex-direction:column;gap:3mm}
+.kn-title{border:.3mm solid #000;text-align:center;font-size:13pt;letter-spacing:.35em;padding:3mm 0}
+.kn-inshi{flex:1;border:.3mm solid #000;font-size:7.5pt;padding:2mm;display:flex;flex-direction:column;justify-content:space-between}
+.kn-r{text-align:right}
+.kn-jun .w1{width:24mm;text-align:center}.kn-jun .w2{width:16mm}
+.kn-sig td{height:20mm}
+.kn-court{width:52mm}
+.kn-ct{text-align:right;letter-spacing:.1em}
+.kn-sp{display:inline-block;width:14mm}
+.kn-sigl{width:30mm;text-align:center!important;font-size:8.5pt;line-height:1.6}
+.kn-brk{display:inline-block;border-left:.3mm solid #000;border-right:.3mm solid #000;border-radius:2mm;padding:0 1.5mm}
+.kn-sign{position:relative}
+.kn-in{position:absolute;right:3mm;top:50%;transform:translateY(-50%);font-size:8pt}
+.kn-att .w1{width:24mm;text-align:center}
+.kn-main th{width:22mm;text-align:center!important}
+.kn-main th.kn-vert{width:9mm;font-size:11pt;line-height:1.8}
+.kn-main td{height:12mm}
+.kn-hon{display:flex;align-items:center;gap:2mm;min-height:10mm}
+.kn-tdfk{display:inline-flex;flex-direction:column;font-size:8pt;line-height:1.4;margin-right:2mm}
+.kn-tdfk b{font-weight:400;display:inline-block;padding:0 .5mm}
+.kn-zip{font-size:8.5pt;display:flex;gap:6mm}
+.kn-tel{margin-left:auto;margin-right:14mm}
+.kn-addr{min-height:6mm;padding-left:2mm}
+.kn-kata{text-align:right;font-size:8.5pt}
+.kn-furi{font-size:8pt;min-height:4mm}
+.kn-name{font-size:11pt;min-height:6mm}
+.kn-bd{width:46mm;font-size:8.5pt}
+.kn-era{display:inline-flex;flex-direction:column;line-height:1.3;margin-right:2mm;vertical-align:middle}
+.kn-era span{display:inline-block;padding:0 .5mm}
+.kn-ymd{vertical-align:middle}
+.kn-o{border:.3mm solid #000;border-radius:50%;padding:0 1mm}
+.kn-n{display:inline-block;min-width:4mm;text-align:center}
+.kn-k{font-size:9pt}
+.kn-note{font-size:8pt;margin:0 0 3mm}
+.kn-foot{position:absolute;left:0;right:0;bottom:3mm;text-align:center;font-size:9pt}
+.kn-h{text-align:center!important;letter-spacing:.4em}
+.kn-pad{padding:3mm 4mm!important}
+.kn-ul{display:inline-block;min-width:8mm;border-bottom:.3mm solid #000;text-align:center}
+.kn-riyu th{width:24mm;text-align:center!important;font-size:8.5pt}
+.kn-riyu td{line-height:1.9}
+.kn-notes{height:16mm;vertical-align:top!important}
+.kn-box{border:.3mm solid #000;padding:2mm 4mm;margin:0 0 3.5mm}
+.kn-title2{text-align:center;font-size:12pt;letter-spacing:.3em;margin:1mm 0 2mm}
+.kn-inshi2{border:.3mm solid #000;width:112mm;height:18mm;font-size:7.5pt;padding:1.5mm;display:flex;flex-direction:column;justify-content:space-between;margin-bottom:2mm}
+.kn-ind{padding-left:20mm}.kn-ind2{padding-left:36mm;margin-bottom:2mm}
+.kn-rcv td{width:50%;vertical-align:top;line-height:1.9}
+.kn-sub{text-align:center;font-size:8.5pt}
+.kn-title3{text-align:center;font-size:12pt;letter-spacing:.4em;margin:0 0 3mm;font-weight:700}
+.kn-title3 small{font-weight:400;letter-spacing:0;margin-left:2mm}
+.kn-list th{width:16mm;text-align:center!important}
+.kn-list td{height:14mm}
+.kn-kind{width:14mm;vertical-align:top!important}
+.kn-kindv{font-size:8pt;margin-top:1mm}
+.kn-zk{width:34mm}
+.kn-zk span{display:inline-block;margin-right:2mm}
