@@ -1248,6 +1248,22 @@
           if (est.order === 3) icAdd(`${X}:gp`, X, `${xn}の祖父母（直系尊属）の死亡の記載のある戸籍（除籍）謄本`, why, X);
         }
       });
+      // 申出人が相続人の地位を相続により承継した者（数次相続の相続人）であるときは、これを証する書面（同項5号）。
+      // 中身は、死亡した相続人の死亡の記載のある戸籍（その相続人の相続人の確定のための出生から死亡までの戸籍）と申出人の戸籍なので、戸籍の列挙に含める
+      const io = state.ichiran, ests = resK.estates.filter(e => !e.presumptive);
+      const est = ests.find(e => e.decId === io.dec) || ests[0];
+      if (est && io.applicant && !est.heirs.some(h => h.id === io.applicant)) {
+        const X = est.decId, xn = nm(X), an = nm(io.applicant);
+        const via = est.heirs.find(h => FK.death(h.id) && (resK.estates.find(e => e.decId === h.id) || { heirs: [] }).heirs.some(x => x.id === io.applicant));
+        if (via) {
+          const vn = nm(via.id), why5 = `申出人${an}が亡${vn}の相続人として亡${xn}の相続人の地位を承継したことの証明（法定相続情報一覧図。不動産登記規則247条3項5号）`;
+          icAdd(`${via.id}:b2d`, via.id, `${vn}の出生から死亡までの連続した戸籍（除籍・改製原戸籍）謄本`, why5, X);
+          if (FK.death(io.applicant)) icAdd(`${io.applicant}:death`, io.applicant, `${an}の死亡の記載のある戸籍（除籍）謄本`, why5, X);
+          else icAdd(`${io.applicant}:current`, io.applicant, `${an}の現在の戸籍謄本（又は抄本）`, why5, X);
+          const it = items.find(i => i.key === `${via.id}:b2d`); if (it && !it.purposes.includes(why5)) it.purposes.push(why5);
+          const it2 = items.find(i => i.key === `${io.applicant}:current`); if (it2 && !it2.purposes.includes(why5)) it2.purposes.push(why5);
+        }
+      }
     }
     const ORD = { legal: 0, concrete: 1, ichiran: 2 };
     return items.map((it, i) => Object.assign(it, { i })).sort((a, b) => (a.cat === b.cat ? a.i - b.i : ORD[a.cat] - ORD[b.cat]));
@@ -1289,12 +1305,12 @@
     const nIc = allItems.filter(it => it.ic).length;
     const CAT = { legal: '法定相続分', concrete: '具体的事情', ichiran: '一覧図のみ' };
     const SEP = { concrete: 'ここから下は、具体的事情を踏まえる場合に追加で必要なもの', ichiran: 'ここから下は、法定相続情報一覧図の申出にだけ必要なもの（戸籍の記載だけで判断するため、相続放棄をした者等も含む）' };
-    const icLabel = it => icDecs.length > 1 ? '一覧図：' + it.ic.map(d => '亡' + nm(d)).join('・') : '一覧図';
+    const icLabel = it => icDecs.length > 1 ? '一覧図：' + it.ic.slice().sort((a, b) => icDecs.indexOf(a) - icDecs.indexOf(b)).map(d => '亡' + nm(d)).join('・') : '一覧図';
     let h = `<p class="summary">${icOnly ? '法定相続情報一覧図の申出に必要なもの ' : '全'}${items.length}件：未取得 ${cnt.todo}／取得済 ${cnt.got}／廃棄・滅失あり ${cnt.haiki}／不要 ${cnt.na}</p>`;
     h += `<div class="kcat-legend"><span class="kcat-sw cat-legal">${esc(CAT.legal)}</span> 法定相続分（相続人の範囲と割合）の確認に必要なもの ${nCat.legal}件　<span class="kcat-sw cat-concrete">${esc(CAT.concrete)}</span> 具体的事情（遺言・遺産分割・相続分の譲渡等）を踏まえて取得者を確認する場合に追加で必要なもの ${nCat.concrete}件${nCat.ichiran ? `　<span class="kcat-sw cat-ichiran">${esc(CAT.ichiran)}</span> 法定相続情報一覧図の申出にだけ必要なもの ${nCat.ichiran}件` : ''}`
       + (icDecs.length ? `<br><span class="kic-tag">一覧図</span> 法定相続情報一覧図の保管及び写しの交付の申出（不動産登記規則247条）に必要なもの ${nIc}件${icDecs.length > 1 ? '（数次相続では被相続人ごとに一覧図を作るので、どの被相続人の一覧図に必要かを示します）' : ''}<label class="chk noprint kic-only"><input type="checkbox" id="kosekiIc" ${icOnly ? 'checked' : ''}> 法定相続情報一覧図の申出に必要なものだけ表示</label>` : '')
       + `<br><small class="muted">左端の線は取得状況（灰：未取得、緑：取得済、橙：廃棄・滅失あり、点線：不要）</small></div>`;
-    if (icDecs.length) h += `<p class="kic-note"><small>法定相続情報一覧図の申出には、「一覧図」の印の書類のほか、申出人の氏名・住所を確認できる公的書類（運転免許証・マイナンバーカード表面の写しに原本と相違ない旨を記載して記名したもの、住民票記載事項証明書等。不動産登記規則247条3項6号）、申出人が相続人の地位を相続により承継した者であるときはこれを証する書面（同項5号）、代理人による申出のときは委任状等の代理人の権限を証する書面（同項7号）が必要です。相続人の戸籍謄抄本は、被相続人の死亡日以後の証明日のものを用意します。兄弟姉妹が相続人となる場合などは、被相続人の親等に係る戸除籍謄本等が求められることがあります（法務局の案内）。共通する書類は、同じ申出人が同じ登記所に同時に申し出るときは1通で足ります。</small></p>`;
+    if (icDecs.length) h += `<p class="kic-note"><small>法定相続情報一覧図の申出には、「一覧図」の印の書類のほか、申出人の氏名・住所を確認できる公的書類（運転免許証・マイナンバーカード表面の写しに原本と相違ない旨を記載して記名したもの、住民票記載事項証明書等。不動産登記規則247条3項6号）、代理人による申出のときは委任状等の代理人の権限を証する書面（同項7号）が必要です。相続人の戸籍謄抄本は、被相続人の死亡日以後の証明日のものを用意します。兄弟姉妹が相続人となる場合などは、被相続人の親等に係る戸除籍謄本等が求められることがあります（法務局の案内）。共通する書類は、同じ申出人が同じ登記所に同時に申し出るときは1通で足ります。</small></p>`;
     if (!nCat.concrete && !icOnly) h += '<p class="muted"><small>「具体的事情」タブで遺言・遺産分割等を入力すると、追加で必要な書類を色分けして表示します。</small></p>';
     h += `<table class="tbl koseki"><thead><tr><th>書類</th><th>目的</th><th>本籍等</th><th>状況・メモ</th></tr></thead><tbody>`;
     items.forEach((it, idx) => {
