@@ -1074,10 +1074,11 @@
     if (opt.applicant && opt.applicantVia) { foot.push({ t: `申出人：${nm(opt.applicant)}（${decLabel(opt.applicantVia)}の${E.isInkyoKey(opt.applicantVia) ? '家督相続人' : '相続人'}）`, x: IPAD, y }); y += 20; }
     const au = ichiranAuthor(opt);
     // 記載例：「作成者：住所 …」の次の行に「氏名 …」
+    // 作成者が申出人と異なるときは資格を書く（親族は「（親族）」、資格者代理人は資格名）
     if (au.addr) {
       wrap('住所　' + au.addr, 36).forEach((t, i) => { foot.push({ t: (i === 0 ? '作成者：' : '') + t, x: IPAD + (i === 0 ? 0 : 56), y }); y += 18; });
-      foot.push({ t: '氏名　' + au.name, x: IPAD + 56, y }); y += 20;
-    } else { foot.push({ t: '作成者：氏名　' + au.name, x: IPAD, y }); y += 20; }
+      foot.push({ t: '氏名　' + au.label, x: IPAD + 56, y }); y += 20;
+    } else { foot.push({ t: '作成者：氏名　' + au.label, x: IPAD, y }); y += 20; }
     }
     const H = y + 20;
     let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${esc(String(W))} ${esc(String(H))}" width="${esc(String(W))}" height="${esc(String(H))}" font-family="'Noto Serif JP','Yu Mincho','Hiragino Mincho ProN',serif" font-size="12.5">`;
@@ -1100,9 +1101,17 @@
     return { svg: s, W, H };
   }
   // 作成者：申出人が自分で作成するときは、申出人の氏名・住所を転記する
+  // 作成者の種別：self＝申出人本人、kin＝相続人（申出人の親族）、pro＝資格者代理人（戸籍法10条の2第3項に掲げる者）
+  // 委任による代理人は、申出人の親族又は戸籍法10条の2第3項に掲げる者に限る（不動産登記規則247条2項2号）
+  const QUALS = ['弁護士', '司法書士', '土地家屋調査士', '税理士', '社会保険労務士', '弁理士', '海事代理士', '行政書士'];
+  const authorType = opt => ['self', 'kin', 'pro'].includes(opt.authorType) ? opt.authorType : (opt.selfAuthor ? 'self' : 'pro');
   function ichiranAuthor(opt) {
-    if (opt.selfAuthor && opt.applicant && P(opt.applicant)) { const a = P(opt.applicant); return { name: a.name || '', addr: a.address || '', self: true }; }
-    return { name: state.doc.author || '', addr: opt.authorAddr || '', self: false };
+    const t = authorType(opt);
+    if (t === 'self') { const a = P(opt.applicant) || {}; return { type: t, self: true, name: a.name || '', addr: a.address || '', label: a.name || '' }; }
+    if (t === 'kin') { const a = P(opt.authorKin) || {}; return { type: t, self: false, kin: true, name: a.name || '', addr: a.address || '', label: a.name ? a.name + '（親族）' : '' }; }
+    const q = QUALS.includes(opt.authorQual) ? opt.authorQual : '';
+    const name = state.doc.author || '';
+    return { type: t, self: false, name, addr: opt.authorAddr || '', qual: q, label: (q ? q + '　' : '') + name };
   }
   let ichiranInfo = null;
   // 印刷：A4縦。下から約5cmは登記官の認証文のために空ける（@page の下余白50mm）
@@ -1111,8 +1120,20 @@
     const el = $('#ichiranBox'), notes = $('#ichiranNotes'), pr = $('#ichiranPrint');
     const io = state.ichiran;
     $('#ic-zoku').value = io.zoku;
-    $('#ic-addr').checked = io.addr; $('#ic-honseki').checked = io.honseki; $('#ic-self').checked = !!io.selfAuthor; $('#ic-created').value = state.doc.created || '';
-    const showAuthor = () => { const au = ichiranAuthor(io); $('#ic-author').value = au.name; $('#ic-aaddr').value = au.addr; $('#ic-author').disabled = $('#ic-aaddr').disabled = au.self; };
+    $('#ic-addr').checked = io.addr; $('#ic-honseki').checked = io.honseki; $('#ic-created').value = state.doc.created || '';
+    io.authorType = authorType(io);
+    $('#ic-atype').value = io.authorType;
+    $('#ic-aqual').innerHTML = '<option value="">（資格を選択）</option>' + QUALS.map(q => `<option value="${esc(q)}" ${q === io.authorQual ? 'selected' : ''}>${esc(q)}</option>`).join('');
+    const showAuthor = () => {
+      const au = ichiranAuthor(io);
+      $('#ic-author').value = au.name; $('#ic-aaddr').value = au.addr;
+      $('#ic-author').disabled = $('#ic-aaddr').disabled = au.type !== 'pro';
+      $('#ic-akinw').hidden = au.type !== 'kin'; $('#ic-aqualw').hidden = au.type !== 'pro';
+      $('#ic-aqual').classList.toggle('need', au.type === 'pro' && !au.qual);
+      $('#ic-ininagw').hidden = au.type === 'self';
+    };
+    $('#ic-inin').checked = !!io.inin; $('#ic-ininag').checked = io.ininAgent !== false; $('#ic-ininname').checked = !!io.ininName; $('#ic-inincopies').value = io.ininCopies || '';
+    $('#ic-ininopts').hidden = !io.inin;
     showAuthor();
     const res = ichiranCompute();
     const fail = msg => { el.innerHTML = `<p class="muted">${esc(msg)}</p>`; notes.innerHTML = ''; pr.innerHTML = ''; ichiranInfo = null; $('#ic-dec').innerHTML = ''; $('#ic-app').innerHTML = ''; };
@@ -1134,6 +1155,11 @@
     $('#ic-app').innerHTML = '<option value="">（選択してください）</option>' + est.heirs.map(h => `<option value="${esc(h.id)}" ${h.id === io.applicant ? 'selected' : ''}>${esc(nm(h.id))}</option>`).join('')
       + succ.map(x => `<option value="${esc(x.id)}" ${x.id === io.applicant ? 'selected' : ''}>${esc(nm(x.id))}（${esc(decLabel(x.via))}の${E.isInkyoKey(x.via) ? '家督相続人' : '相続人'}）</option>`).join('');
     $('#ic-app').classList.toggle('need', !io.applicant);
+    // 作成者（相続人）の候補：一覧図の相続人等のうち申出人以外
+    const kins = est.heirs.map(h => h.id).concat(succ.map(x => x.id)).filter((x, i, a) => x !== io.applicant && a.indexOf(x) === i);
+    if (!kins.includes(io.authorKin)) io.authorKin = '';
+    $('#ic-akin').innerHTML = '<option value="">（選択してください）</option>' + kins.map(x => `<option value="${esc(x)}" ${x === io.authorKin ? 'selected' : ''}>${esc(nm(x))}</option>`).join('');
+    $('#ic-akin').classList.toggle('need', io.authorType === 'kin' && !io.authorKin);
     showAuthor();
     // 同一人について隠居による家督相続と死亡による遺産相続があるときは、1枚目に隠居、2枚目に死亡の一覧図を作る（法務局の記載例）
     const pid = est.decId, ikE = inkyoEv(pid), dE = deathEv(pid);
@@ -1153,11 +1179,20 @@
     const scs = outs.map(o => Math.min(1, ICHIRAN_AREA.w / (o.W * MM), ICHIRAN_AREA.h / (o.H * MM)));
     pr.innerHTML = outs.map((o, i) => `<div class="ic-page">${o.svg.replace(/width="[^"]*" height="[^"]*"/, `width="${(o.W * MM * scs[i]).toFixed(1)}mm" height="${(o.H * MM * scs[i]).toFixed(1)}mm"`)}</div>`).join('');
     $('#ic-printinfo').textContent = `印刷：A4縦・${outs.length}ページ（${scs.map(x => Math.round(x * 100) + '%').join('・')}）。下から約5cmは認証文のため空けています。`;
+    // 委任状（法務局の様式による）
+    const ininWarn = renderInin(est, res.F);
     // 注意点（相続関係説明図との違い）
     const legal = compute('legal');
     const lst = [], must = [];
+    const au0 = ichiranAuthor(io);
+    if (au0.type === 'kin' && !io.authorKin) must.push('作成者（相続人）が選ばれていません。');
+    if (au0.type === 'kin' && io.authorKin && !au0.addr) must.push(`作成者（${au0.name}）の住所が入力されていません。一覧図の作成者欄と、委任状の代理人の住所に使います。人物の「住所」に入力してください。`);
+    if (au0.type === 'kin') lst.push('作成者を相続人の中から選んだときは、資格を「（親族）」と記載します。その者が申出人の親族（民法725条）であることを確認してください。委任による代理人は、申出人の親族又は戸籍法10条の2第3項に掲げる者（弁護士・司法書士・土地家屋調査士・税理士・社会保険労務士・弁理士・海事代理士・行政書士）に限られます（不動産登記規則247条2項2号）。');
+    if (au0.type === 'pro' && !au0.qual) must.push('作成者の資格（弁護士・司法書士・土地家屋調査士・税理士・社会保険労務士・弁理士・海事代理士・行政書士）を選んでください。申出人以外の者が委任を受けて作成・申出をするときは、申出人の親族か、これらの資格者に限られます（不動産登記規則247条2項2号、戸籍法10条の2第3項）。');
+    if (au0.type === 'pro' && !au0.name) must.push('作成者の氏名が入力されていません。');
+    ininWarn.forEach(t => must.push(t));
     if (!io.applicant) must.push('申出人が選ばれていません。一覧図には申出人の記名が必要です（不動産登記規則247条3項1号）。申出人を選んでください' + (io.selfAuthor ? '（「作成者は申出人」の転記も、申出人を選ぶと行われます）。' : '。'));
-    if (!ichiranAuthor(io).addr) must.push('作成者の住所が入力されていません。法務局の記載例では、作成者は作成した日を記載し、自身の住所を記載の上、記名します。');
+    if (!ichiranAuthor(io).addr && au0.type !== 'kin') must.push('作成者の住所が入力されていません。法務局の記載例では、作成者は作成した日を記載し、自身の住所を記載の上、記名します。');
     const exL = legal && !legal.error ? (legal.estates.find(e => e.key === io.dec) || { excluded: [], heirs: [] }) : { excluded: [], heirs: [] };
     const renL = exL.excluded.filter(x => /放棄/.test(x.reason) && est.heirs.some(h => h.id === x.id)).map(x => nm(x.id));
     if (renL.length) lst.push(`相続放棄をした ${renL.join('・')} も、戸籍の記載に基づき相続人として記載しています。一覧図の写しには「相続放棄に関しては、本書面に記載されない」旨が付記されます。相続手続では、相続放棄申述受理証明書を併せて提出します。`);
@@ -1171,13 +1206,47 @@
     if (pairable && !io.pair) lst.push(`${nm(pid)}については、隠居による家督相続と死亡による遺産相続の両方が生じています。原則として、1枚目に隠居による家督相続、2枚目に死亡による遺産相続の一覧図を作り、各一覧図に「1／2」「2／2」と書きます（法務局の記載例）。「隠居と死亡を2枚で作る」にチェックすると2枚で出力します。相続手続をとる財産が専ら隠居による家督相続で承継されている場合などは、死亡による遺産相続の一覧図は省略できます。`);
     if (est.inkyo) lst.push('隠居による家督相続の一覧図では、被相続人の欄に最後の住所は書かず、本籍は隠居時の本籍（又は最後の本籍）とし、死亡の年月日に代えて隠居の年月日を書きます。相続人の続柄には家督相続人である旨を併記します（法務局の記載例）。');
     if (!est.inkyo && !personOf(io.dec).address) lst.push('被相続人の最後の住所が入力されていません（一覧図の必要的記載事項です。不動産登記規則247条1項1号）。');
-    else if (io.selfAuthor && !personOf(io.applicant).address) lst.push('申出人の住所が入力されていないため、作成者の住所は空欄です（人物の「住所」に入力すると転記されます）。');
+    else if (au0.type === 'self' && io.applicant && !personOf(io.applicant).address) lst.push('申出人の住所が入力されていないため、作成者の住所は空欄です（人物の「住所」に入力すると転記されます）。');
     if (io.zoku === 'ko') lst.push('続柄を「子」「配偶者」等とした一覧図は、相続税の申告など利用できない手続があります。');
     else lst.push('続柄（長男・二女等）は、入力された出生日・性別・父母から自動で付けています。戸籍の記載と照合し、違うときは人物の「続柄（説明図用）」を入力してください（第1次相続の被相続人との続柄に限り反映します）。');
     (est.warnings || []).forEach(w => lst.push(w));
     notes.innerHTML = must.map(t => `<div class="warn">⚠ ${esc(t)}</div>`).join('') + (lst.length ? `<ul class="notes">${lst.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : '');
   }
   function personOf(id) { return P(id) || {}; }
+  // 委任状：法務局の様式（委任状（Word））による。代理人は作成者（選択時）、委任者は申出人
+  function renderInin(est, F) {
+    const io = state.ichiran, box = $('#ininBox'), pr = $('#ininPrint'), warn = [];
+    if (!io.inin) { box.innerHTML = ''; pr.innerHTML = ''; return warn; }
+    const au = ichiranAuthor(io), app = P(io.applicant) || {}, dp = P(est.decId) || {};
+    const agent = au.type !== 'self' && io.ininAgent !== false ? { addr: au.addr, name: au.type === 'pro' ? au.label : au.name } : { addr: '', name: '' };
+    const dd = F.death(est.decId);
+    const decAddr = (!est.inkyo && dp.address) ? dp.address : (dp.honseki || dp.address || '');
+    const dateLabel = dd ? '死亡年月日' : '隠居年月日', dateVal = dd ? wa(dd.date) : (est.inkyo ? wa(est.T.date) : '');
+    const copies = String(io.ininCopies || '').trim();
+    const L = (lab, v) => `<div class="ul">${lab}　${esc(v)}</div>`;
+    const html = `<div class="inin-page"><div class="inin-t">委　任　状</div>
+      <p>（代理人）</p>
+      <div class="ind3">${L('住　所', agent.addr)}${L('氏　名', agent.name)}</div>
+      <p class="mt">私は、上記の者に対し、以下の被相続人の相続に係る次の権限を委任する。</p>
+      <div class="hang">
+        <p>１　法定相続情報一覧図を作成すること</p>
+        <p>２　法定相続情報一覧図の保管及び一覧図の写しの交付の申出をすること</p>
+        <p class="ind1">（希望する法定相続情報一覧図の写しの交付通数　${copies ? esc(copies) : '　　　'}　通）</p>
+        <p>３　法定相続情報一覧図の写し及び返却される添付書面を受領すること</p>
+        <p>４　上記１から３までのほか、法定相続情報一覧図の保管及び一覧図の写しの交付の申出に関して必要な一切の権限</p>
+      </div>
+      <div class="ind2 mt"><p>被相続人の最後の住所（又は本籍）</p><div class="ul">${esc(decAddr)}</div>
+      <p>被相続人の氏名</p><div class="ul">${esc(dp.name || '')}</div>
+      <p>${dateLabel}</p><div class="ul">${esc(dateVal)}</div></div>
+      <p class="mt2">令和　　年　　月　　日</p>
+      <p class="ind9">（委任者）</p>
+      <div class="ind12">${L('住　所', app.address || '')}${L('氏　名', io.ininName ? (app.name || '') : '')}</div></div>`;
+    box.innerHTML = html; pr.innerHTML = html;
+    if (!io.applicant) warn.push('委任状：委任者（申出人）が選ばれていません。');
+    else if (!app.address) warn.push('委任状：委任者（申出人）の住所が入力されていません。人物の「住所」に入力してください。');
+    if (au.type !== 'self' && io.ininAgent !== false && !au.addr) warn.push('委任状：代理人（作成者）の住所が空欄です。');
+    return warn;
+  }
 
   // ===== 戸籍一覧 =====
   function buildKoseki(res, resC, resK) {
@@ -1608,7 +1677,7 @@
       }
     }
     s.rootId = key === 'inkyo' ? E.inkyoKey(dec) : dec;
-    s.ichiran = Object.assign({}, s.ichiran, { dec: s.rootId, applicant: app, selfAuthor: true, pair: key === 'inkyo' });
+    s.ichiran = Object.assign({}, s.ichiran, { dec: s.rootId, applicant: app, selfAuthor: true, authorType: 'self', pair: key === 'inkyo' });
     s.doc = { author: '', created: '' };
     return s;
   }
@@ -1662,12 +1731,16 @@
   $('#dg-print').onclick = doPrint;
   $('#dg-svg').onclick = () => { const svg = $('#diagramBox svg'); if (svg) download(`相続関係説明図_${nm(state.rootId)}.svg`, svg.outerHTML, 'image/svg+xml'); };
   $('#kosekiPrint').onclick = doPrint;
-  ['#ic-dec', '#ic-zoku', '#ic-addr', '#ic-honseki', '#ic-app', '#ic-aaddr', '#ic-self', '#ic-pair'].forEach(s => $(s).onchange = () => {
-    Object.assign(state.ichiran, { pair: $('#ic-pair').checked, dec: $('#ic-dec').value, zoku: $('#ic-zoku').value, addr: $('#ic-addr').checked, honseki: $('#ic-honseki').checked, applicant: $('#ic-app').value, selfAuthor: $('#ic-self').checked });
-    if (!state.ichiran.selfAuthor && s === '#ic-aaddr') state.ichiran.authorAddr = $('#ic-aaddr').value;
+  ['#ic-dec', '#ic-zoku', '#ic-addr', '#ic-honseki', '#ic-app', '#ic-aaddr', '#ic-atype', '#ic-akin', '#ic-aqual', '#ic-pair', '#ic-inin', '#ic-ininag', '#ic-ininname', '#ic-inincopies'].forEach(s => $(s).onchange = () => {
+    Object.assign(state.ichiran, { pair: $('#ic-pair').checked, dec: $('#ic-dec').value, zoku: $('#ic-zoku').value, addr: $('#ic-addr').checked, honseki: $('#ic-honseki').checked, applicant: $('#ic-app').value,
+      authorType: $('#ic-atype').value, authorKin: $('#ic-akin').value, authorQual: $('#ic-aqual').value, inin: $('#ic-inin').checked, ininAgent: $('#ic-ininag').checked, ininName: $('#ic-ininname').checked, ininCopies: $('#ic-inincopies').value.slice(0, 10) });
+    state.ichiran.selfAuthor = state.ichiran.authorType === 'self';
+    if (state.ichiran.authorType === 'pro' && s === '#ic-aaddr') state.ichiran.authorAddr = $('#ic-aaddr').value;
     save(); renderIchiran();
   });
-  $('#ic-author').onchange = () => { if (!state.ichiran.selfAuthor) state.doc.author = $('#ic-author').value; save(); renderIchiran(); };
+  $('#ic-author').onchange = () => { if (authorType(state.ichiran) === 'pro') state.doc.author = $('#ic-author').value; save(); renderIchiran(); };
+  // 委任状の印刷：一覧図ではなく委任状だけを印刷する
+  $('#ic-ininprint').onclick = () => { document.body.dataset.print = 'inin'; try { window.print(); } catch (e) { notify('印刷できません'); } setTimeout(() => { delete document.body.dataset.print; }, 500); };
   $('#ic-created').onchange = () => { state.doc.created = $('#ic-created').value; save(); renderIchiran(); };
   $('#ic-print').onclick = doPrint;
   $('#ic-svg').onclick = () => { if (ichiranInfo) download(`法定相続情報一覧図_${nm(state.ichiran.dec)}.svg`, ichiranInfo.svg, 'image/svg+xml'); };
@@ -1730,7 +1803,7 @@
       koseki, adjust,
       view: { resultMode: pick(sv.resultMode, ['legal', 'concrete'], 'legal'), adjDec: dk(sv.adjDec), kosekiIc: !!sv.kosekiIc },
       doc: { author: str(doc.author, 100), created: str(doc.created, 40) },
-      ichiran: { pair: !!si.pair, dec: dk(si.dec), zoku: pick(si.zoku, ['koseki', 'ko'], 'koseki'), addr: si.addr !== false, honseki: si.honseki !== false, applicant: mid(si.applicant), authorAddr: str(si.authorAddr, 200), selfAuthor: !!si.selfAuthor },
+      ichiran: { pair: !!si.pair, dec: dk(si.dec), zoku: pick(si.zoku, ['koseki', 'ko'], 'koseki'), addr: si.addr !== false, honseki: si.honseki !== false, applicant: mid(si.applicant), authorAddr: str(si.authorAddr, 200), selfAuthor: !!si.selfAuthor, authorType: pick(si.authorType, ['self', 'kin', 'pro'], si.selfAuthor ? 'self' : 'pro'), authorKin: mid(si.authorKin), authorQual: pick(si.authorQual, QUALS, ''), inin: !!si.inin, ininAgent: si.ininAgent !== false, ininName: !!si.ininName, ininCopies: str(si.ininCopies, 10) },
       diagram: { showShare: sd.showShare !== undefined ? sd.showShare !== false : pick(sd.share, ['none', 'legal', 'concrete', 'final'], 'legal') !== 'none', calc: (() => { const c = {}; if (sd.calc && typeof sd.calc === 'object') Object.entries(sd.calc).slice(0, 500).forEach(([k, v]) => { c[k === '*' ? '*' : dk(k)] = pick(v, ['legal', 'concrete'], 'legal'); }); else if (sd.share === 'concrete') c['*'] = 'concrete'; return c; })(), addr: sd.addr !== false, honseki: !!sd.honseki, frame: sd.frame !== false, paper: pick(sd.paper, ['auto', 'a4l', 'a4p', 'a3l', 'a3p'], 'auto'), printMode: pick(sd.printMode, ['fit', 'split'], 'fit') },
     });
   }
