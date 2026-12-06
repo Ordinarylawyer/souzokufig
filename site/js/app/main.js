@@ -1874,9 +1874,15 @@
       add(key, f.id, `${nm(f.id)}の住民票の写し（又は戸籍の附票）`, J1); add(key, f.id, '', J2);
     });
     // 法定相続情報一覧図の写しを取得済みにしたときは、その一覧図を作るために必要となった戸籍等（一覧図で代替可能となり得るもの）を、
-    // 収集・管理の優先度に合わせて最後の区分にまとめる
+    // 収集・管理の優先度に合わせて最後の区分にまとめる。
+    // ただし、同じ書類が他の被相続人の一覧図（数次相続）にも必要なとき（「一覧図」の印が複数）は、その一覧図の写しも取得済みでなければ
+    // まだ必要なので、元の区分に残す（必要となる一覧図・代替できる一覧図のすべてが取得済みのときだけまとめる）
     const icGot = K => (state.koseki[`${K}:iccopy`] || {}).status === 'got';
-    items.forEach(it => { if ((it.icCover || []).some(icGot)) { it.cat = 'icsub'; it.icSub = it.icCover.filter(icGot); } });
+    items.forEach(it => {
+      if (!(it.icCover || []).length) return;
+      const need = [...new Set([...(it.ic || []), ...it.icCover])];
+      if (need.every(icGot)) { it.cat = 'icsub'; it.icSub = need; }
+    });
     const ORD = { legal: 0, concrete: 1, ichiran: 2, iccopy: 3, touki: 4, icsub: 5 };
     return items.map((it, i) => Object.assign(it, { i })).sort((a, b) => (a.cat === b.cat ? a.i - b.i : ORD[a.cat] - ORD[b.cat]));
   }
