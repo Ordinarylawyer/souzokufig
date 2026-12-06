@@ -1648,7 +1648,7 @@
       <label class="span-all">申出書の種類<select id="mo-re"><option value="" ${m.re ? '' : 'selected'}>法定相続情報一覧図の保管及び交付の申出書（初めての申出）</option><option value="1" ${m.re ? 'selected' : ''}>法定相続情報一覧図の再交付の申出書</option></select></label>
       ${m.re ? `<p class="hint span-all">再交付の申出は、当初の申出をした者が、その申出をした登記所（法定相続情報一覧図が保管されている登記所）にしかできません（不動産登記規則247条7項）。申出人には当初の申出人を選び、下の「申出先登記所の種別」で当初の申出のときの種別を<b>一つだけ</b>選んで、管轄の登記所の候補の中から、<b>法定相続情報一覧図が保管されている登記所</b>（一覧図の写しの認証文に記載された登記所）を選んでください。</p>
 ` : ''}
-      <label>${m.re ? '再交付申出年月日' : '申出年月日'}（空欄なら「令和　年　月　日」）<input id="mo-date" value="${esc(m.date)}" placeholder="例：令和8年12月10日"></label>
+      <label>${m.re ? '再交付申出年月日' : '申出年月日'}（空欄なら今日）<input id="mo-date" value="${esc(m.date)}" placeholder="例：令和8年12月10日"></label>
       <label>申出人の連絡先（人物の電話番号）<input value="${esc((P(io.applicant) || {}).tel || '')}" disabled></label>
       <label>代理人<select id="mo-arel"><option value="" ${!m.agentRel ? 'selected' : ''}>${esc(auT === 'self' ? 'なし（申出人本人）' : '一覧図の作成者（委任による代理人）')}</option>${auT !== 'self' ? `<option value="none" ${m.agentRel === 'none' ? 'selected' : ''}>なし（申出人本人が申出をする）</option>` : ''}<option value="houtei" ${m.agentRel === 'houtei' ? 'selected' : ''}>法定代理人（親権者・成年後見人等）</option></select></label>
       ${m.agentRel === 'houtei' ? `<label>法定代理人の氏名（法人のときは代表者も）<input id="mo-lgname" value="${esc(m.lgName)}" placeholder="空欄なら入力済みの後見人"></label><label class="span-all">法定代理人の住所<input id="mo-lgaddr" value="${esc(m.lgAddr)}"></label><label>法定代理人の連絡先<input id="mo-lgtel" value="${esc(m.lgTel)}" inputmode="tel"></label>` : auT !== 'self' && m.agentRel !== 'none' ? `<label>代理人の連絡先<input id="mo-atel" value="${esc(m.agentTel)}" inputmode="tel"></label>` : ''}
@@ -1688,7 +1688,7 @@
       <div class="mo-title">${m.re ? '法定相続情報一覧図の再交付の申出書' : '法定相続情報一覧図の保管及び交付の申出書'}</div>
       ${m.re ? '' : '<div class="mo-ho">（補完年月日　令和　　年　　月　　日）</div>'}
       <table class="mo-t">
-        <tr><th>${m.re ? '再交付申出年月日' : '申出年月日'}</th><td>${m.date ? v(m.date) : '令和　　年　　月　　日'}</td><td class="mo-nol">法定相続情報番号</td><td class="mo-nov">${noCell}</td></tr>
+        <tr><th>${m.re ? '再交付申出年月日' : '申出年月日'}</th><td>${v(m.date || wa(today()))}</td><td class="mo-nol">法定相続情報番号</td><td class="mo-nov">${noCell}</td></tr>
         <tr><th>被相続人の表示</th><td colspan="3">氏　　名　${v(dp.name)}<br>最後の住所　${v(decAddr)}<br>生年月日　${v(bd ? wa(bd) : '　　　　年　　月　　日')}<br>死亡年月日　${v(dd ? wa(dd.date) : '　　　　年　　月　　日')}${est.inkyo ? `<span class="mo-small">（隠居年月日 ${esc(wa(est.T.date))}）</span>` : ''}</td></tr>
         <tr><th>申出人の表示</th><td colspan="3">住所　${v(app.address)}<br>氏名　${v(app.name)}<br>連絡先　${v(app.tel || '　　　－　　　－　　　')}<br>被相続人との続柄　（${v(zoku || '　　　　　　　　')}）</td></tr>
         <tr><th>代理人の表示</th><td colspan="3">住所（事務所）　${v(ag ? ag.addr : '')}<br>氏名　${v(ag ? ag.name : '')}<br>連絡先　${v(ag && ag.tel ? ag.tel : '　　　－　　　－　　　')}<br>申出人との関係　　${cb(ag && ag.rel === 'houtei')}法定代理人　　${cb(ag && ag.rel === 'inin')}委任による代理人</td></tr>
