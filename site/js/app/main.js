@@ -2310,9 +2310,16 @@
     const out = new Map(); if (!res || res.error) return out;
     const resK = ichiranCompute(); if (!resK || resK.error) return out;
     const got = K => (state.koseki[`${K}:iccopy`] || {}).status === 'got';
-    buildKoseki(res, null, resK).forEach(it => { const K = (it.icCover || []).find(got); if (K) out.set(it.key, K); });
+    buildKoseki(res, null, resK).forEach(it => {
+      const cv = it.icCover || [];
+      // 相続人の現在の戸籍は、慎重に、その者が相続人となっている相続（数次相続を含む）すべての一覧図の写しが取得済みのときだけ代える。
+      // 一つの一覧図が直接証明するのは、その被相続人の相続人であることだけなので
+      if (/:current$/.test(it.key)) { if (cv.length && cv.every(got)) out.set(it.key, cv[0]); return; }
+      const K = cv.find(got); if (K) out.set(it.key, K);
+    });
     return out;
   }
+  const IC_CUR_NOTE = '相続人の現在の戸籍は、その者が相続人となっている相続（数次相続を含む）すべての一覧図の写しを取得済みにしたときだけ代えます（一つの一覧図が直接証明するのは、その被相続人の相続人であることだけなので、慎重な扱いにしています）。';
   const icLabel1 = K => `${decLabel(K)}の法定相続情報一覧図の写し`;
   // 一覧図の写しを、相続の順（第1次相続から）に並べる
   const icSort = list => { const r = ichiranCompute(), ord = r && !r.error ? r.estates.map(e => e.key) : []; return list.slice().sort((a, b) => ord.indexOf(a) - ord.indexOf(b)); };
@@ -2355,7 +2362,7 @@
     const l1 = d ? lineOf(d, '遺言者の戸（除）籍謄本（全部事項証明書）（出生から死亡までのもの）') : null;
     if (l1) { l1.main = 1; out.lines.push(l1); }
     const heirs0 = items.filter(it => /:current$/.test(it.key) && kosekiStatus(ks(it.key)) !== 'na'), heirs = heirs0.filter(it => !covered(it.key));
-    if (heirs.length) out.lines.push({ label: heirs.length < heirs0.length ? '相続人（法定相続情報一覧図の写しに記載されていない者）の戸籍謄本（全部事項証明書）' : '相続人全員の戸籍謄本（全部事項証明書）', n: heirs.length, main: 2 });
+    if (heirs.length) out.lines.push({ label: heirs.length < heirs0.length ? '相続人（法定相続情報一覧図の写しで代えない者）の戸籍謄本（全部事項証明書）' : '相続人全員の戸籍謄本（全部事項証明書）', n: heirs.length, main: 2 });
     items.forEach(it => {
       if (it.key === `${dec}:b2d` || /:current$/.test(it.key) || !/:(b2d|b2i|death|gp|haijo)$/.test(it.key)) return;
       const l = lineOf(it, it.title); if (l) out.lines.push(l);
@@ -2382,7 +2389,7 @@
     const att = knAttach(compute('legal'), dec);
     const ext = knExtra(knState(), knParties(knState()).list);
     let h = `<b>添付書類</b>（必要書類一覧から作ります）<ul class="kn-attl">${att.lines.concat(ext).map(l => `<li>${esc(l.label)}　${esc(l.n === '' ? '（通数未入力）' : l.n + '通')}</li>`).join('') || '<li>（必要書類一覧から添付する戸籍はありません）</li>'}</ul>`;
-    if (att.icUsed.length) h += `<div>${esc(att.icUsed.map(icLabel1).join('、'))}に記載された事項（被相続人の出生から死亡まで・相続開始時の相続人）の確認のための戸籍は、一覧図の写しに代えています。一覧図に記載されない事項（被相続人より後に死亡した相続人の死亡、相続放棄により相続人となった者など）の戸籍は、引き続き添付します。裁判所ウェブサイトの案内では、戸籍に代えて法定相続情報一覧図の写しを提出できる場合があるとされているにとどまるので、一覧図の写しを戸籍に代えて使うことについては、申立先の家庭裁判所の運用を確認してください。</div>`;
+    if (att.icUsed.length) h += `<div>${esc(att.icUsed.map(icLabel1).join('、'))}に記載された事項（被相続人の出生から死亡まで・相続開始時の相続人）の確認のための戸籍は、一覧図の写しに代えています。一覧図に記載されない事項（被相続人より後に死亡した相続人の死亡、相続放棄により相続人となった者など）の戸籍は、引き続き添付します。${IC_CUR_NOTE}裁判所ウェブサイトの案内では、戸籍に代えて法定相続情報一覧図の写しを提出できる場合があるとされているにとどまるので、一覧図の写しを戸籍に代えて使うことについては、申立先の家庭裁判所の運用を確認してください。</div>`;
     else if (state.kennin && state.kennin.useIc) h += `<div class="warn">⚠ 「法定相続情報一覧図の写しで戸籍に代える」を選んでいますが、${icGotAny() ? '一覧図の写しで代えられる戸籍がありません' : '必要書類一覧で「一覧図の写し」を取得済みにしたものがありません'}。</div>`;
     // 管轄（相続が開始した地＝遺言者の最後の住所地）の確認：遺言者の一覧図の写しには最後の住所が記載されるが、提出しないときは住民票除票等を求められることがある
     h += att.icUsed.includes(dec)
@@ -2852,7 +2859,7 @@
     const att = hkAttach(dec, h.applicant, r, h.rep, h.via, h.izou);
     $('#hk-warn').innerHTML = hkWarnHtml(h, dec, r, att, refDate);
     $('#hk-attinfo').innerHTML = `<b>添付書類</b>（必要書類一覧から作ります）<ul class="kn-attl">${att.rows.map(l => `<li>${esc(l.label)}　${esc(l.n === '' ? '（通数未入力）' : l.n + '通')}</li>`).join('') || (h.applicant ? '' : '<li>（申述人を選んでください）</li>')}${att.jumin && h.applicant ? '<li>被相続人の住民票除票又は戸籍附票</li>' : ''}${att.extras.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`
-      + (att.icUsed && att.icUsed.length ? `<div>${esc(att.icUsed.map(icLabel1).join('、'))}に記載された事項（被相続人の出生から死亡まで・相続開始時の相続人）の確認のための戸籍（申述人がその一覧図の相続人のときは申述人の戸籍を含む）は、一覧図の写しに代えています。${att.juminIc ? '被相続人の一覧図の写しには最後の住所が必ず記載される（不動産登記規則247条1項1号）ので、被相続人の住民票除票又は戸籍附票も省略しています。' : ''}一覧図に記載されない事項の戸籍は、引き続き添付します。裁判所ウェブサイトの案内では、戸籍に代えて法定相続情報一覧図の写しを使える場合があるとされているにとどまるので、一覧図の写しを戸籍${att.juminIc ? '・住民票除票' : ''}に代えて使うことについては、申述先の家庭裁判所の運用を確認してください。</div>` : h.useIc && h.applicant && !h.izou ? `<div class="warn">⚠ 「法定相続情報一覧図の写しで戸籍に代える」を選んでいますが、${icGotAny() ? '一覧図の写しで代えられる戸籍がありません' : '必要書類一覧で「一覧図の写し」を取得済みにしたものがありません'}。</div>` : '')
+      + (att.icUsed && att.icUsed.length ? `<div>${esc(att.icUsed.map(icLabel1).join('、'))}に記載された事項（被相続人の出生から死亡まで・相続開始時の相続人）の確認のための戸籍（申述人がその一覧図の相続人のときは申述人の戸籍を含む）は、一覧図の写しに代えています。${att.juminIc ? '被相続人の一覧図の写しには最後の住所が必ず記載される（不動産登記規則247条1項1号）ので、被相続人の住民票除票又は戸籍附票も省略しています。' : ''}一覧図に記載されない事項の戸籍は、引き続き添付します。${IC_CUR_NOTE}裁判所ウェブサイトの案内では、戸籍に代えて法定相続情報一覧図の写しを使える場合があるとされているにとどまるので、一覧図の写しを戸籍${att.juminIc ? '・住民票除票' : ''}に代えて使うことについては、申述先の家庭裁判所の運用を確認してください。</div>` : h.useIc && h.applicant && !h.izou ? `<div class="warn">⚠ 「法定相続情報一覧図の写しで戸籍に代える」を選んでいますが、${icGotAny() ? '一覧図の写しで代えられる戸籍がありません' : '必要書類一覧で「一覧図の写し」を取得済みにしたものがありません'}。</div>` : '')
       + (att.used.length ? `<div>同じ被相続人について先行する相続放棄の申述事件（${esc(att.used.join('、'))}）で提出済みのはずの戸籍等（被相続人の住民票除票等を含む）を除き、「その余の添付書類は、${esc(att.used.join('、'))}で提出済み」と記載します（必要書類一覧の相続放棄申述受理証明書の行に入力した事件番号）。</div>` : '')
       + `<p class="hint">裁判所ウェブサイト「相続の放棄の申述」の標準的な添付書類（共通：被相続人の住民票除票又は戸籍附票、申述人の戸籍謄本。申述人の順位に応じて、配偶者・子等は被相続人の死亡の記載のある戸籍〔代襲者は被代襲者の死亡の記載のある戸籍も〕、直系尊属・兄弟姉妹等は被相続人の出生から死亡までの戸籍、死亡している子の戸籍等）によります。同じ書類は1通で足り、同じ被相続人について先行する事件で提出済みのものは不要です。</p>`;
     $('#hkPages').innerHTML = buildHouki(h, dec, r, att);
