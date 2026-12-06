@@ -1775,10 +1775,15 @@
     // 一覧図は戸籍の記載だけに基づく（相続放棄・欠格は反映しない）ので、戸籍の記載だけで計算した結果（resK）から求める。
     // 既にある行には印（ic：どの被相続人の一覧図に必要か）を付け、ない行は「一覧図のみ」として加える
     cat = 'ichiran';
-    const icAdd = (key, pid, title, purpose, X) => {
+    // 一覧図の写しで代えられる書類（icCover：キー→その一覧図の被相続人）：一覧図に記載された事項（被相続人の出生から死亡まで・相続開始時の相続人）の確認のための戸籍。
+    // 被相続人より後に死亡した相続人の死亡（一覧図には記載されない）や、申出人が相続人の地位を承継したことの証明は含めない
+    const icCover = new Map();
+    const coverAdd = (key, X) => { if (!icCover.has(key)) icCover.set(key, new Set()); icCover.get(key).add(X); };
+    const icAdd = (key, pid, title, purpose, X, cover = true) => {
       if (!seen.has(key)) add(key, pid, title, purpose);
       const it = items.find(i => i.key === key);
       it.ic = it.ic || []; if (!it.ic.includes(X)) it.ic.push(X);
+      if (cover && /:(b2d|b2i|death|current|gp|haijo)$/.test(key)) coverAdd(key, X);
     };
     if (resK && !resK.error) {
       const FK = resK.F;
@@ -1788,14 +1793,17 @@
         else icAdd(`${X}:b2d`, X, `${xn}の出生から死亡までの連続した戸籍（除籍・改製原戸籍）謄本`, `${dl}の法定相続情報一覧図（不動産登記規則247条3項2号）`, K);
         if (!est.inkyo) icAdd(`${X}:jumin`, X, `${xn}の住民票の除票（取得できないときは戸籍の附票の写し）`, `${dl}の最後の住所の確認（法定相続情報一覧図。不動産登記規則247条3項3号）`, K);
         est.excluded.forEach(x => {
+          // 相続開始前に死亡した者（代襲なし）・廃除された者は一覧図に記載されないが、一覧図が相続人を確定しているので、その確認のための戸籍も一覧図の写しで代えられる
+          if (/先に死亡|同時死亡|開始前に死亡/.test(x.reason)) coverAdd(`${x.id}:death`, K);
+          if (/廃除/.test(x.reason)) coverAdd(`${x.id}:haijo:${X}`, K);
           if (/代襲原因/.test(x.reason)) icAdd(`${x.id}:b2d`, x.id, `${nm(x.id)}の出生から死亡までの戸籍（除籍・改製原戸籍）謄本`, `被代襲者${nm(x.id)}（法定相続情報一覧図。不動産登記規則247条3項2号）`, K);
         });
         est.heirs.forEach(h => {
           const hn = nm(h.id);
           if (FK.death(h.id)) {
             // 被相続人より後に死亡した相続人：死亡の記載のある戸籍（出生から死亡までの戸籍を集めるときはそれで足りる）
-            if (seen.has(`${h.id}:b2d`) || resK.estates.some(e => e.decId === h.id)) icAdd(`${h.id}:b2d`, h.id, `${hn}の出生から死亡までの連続した戸籍（除籍・改製原戸籍）謄本`, `${dl}の相続人${hn}の確認（法定相続情報一覧図。不動産登記規則247条3項4号）`, K);
-            else icAdd(`${h.id}:death`, h.id, `${hn}の死亡の記載のある戸籍（除籍）謄本`, `${dl}の相続人${hn}が${dl}の死亡後に死亡したことの確認（法定相続情報一覧図。不動産登記規則247条3項4号）`, K);
+            if (seen.has(`${h.id}:b2d`) || resK.estates.some(e => e.decId === h.id)) icAdd(`${h.id}:b2d`, h.id, `${hn}の出生から死亡までの連続した戸籍（除籍・改製原戸籍）謄本`, `${dl}の相続人${hn}の確認（法定相続情報一覧図。不動産登記規則247条3項4号）`, K, false);
+            else icAdd(`${h.id}:death`, h.id, `${hn}の死亡の記載のある戸籍（除籍）謄本`, `${dl}の相続人${hn}が${dl}の死亡後に死亡したことの確認（法定相続情報一覧図。不動産登記規則247条3項4号）`, K, false);
           } else {
             icAdd(`${h.id}:current`, h.id, `${hn}の現在の戸籍謄本（又は抄本）`, `${dl}の相続人であることの確認（法定相続情報一覧図。不動産登記規則247条3項4号）`, K);
             if (state.ichiran.addr) icAdd(`${h.id}:jumin`, h.id, `${hn}の住民票の写し（又は戸籍の附票）`, '一覧図に記載する相続人の住所の証明（法定相続情報一覧図。不動産登記規則247条4項）', K);
@@ -1822,14 +1830,19 @@
         if (via) {
           const vn = nm(via.id), why5 = `申出人${an}が${decLabel(subKey(via))}の${via.subsequentInkyo ? '家督相続人' : '相続人'}として${dl}の相続人の地位を承継したことの証明（法定相続情報一覧図。不動産登記規則247条3項5号）`;
           const vk = `${via.id}:${via.subsequentInkyo ? 'b2i' : 'b2d'}`;
-          icAdd(vk, via.id, via.subsequentInkyo ? `${vn}の出生から隠居までの戸籍（除籍・改製原戸籍）謄本（隠居及び家督相続の記載のあるもの）` : `${vn}の出生から死亡までの連続した戸籍（除籍・改製原戸籍）謄本`, why5, K);
-          if (FK.death(io.applicant)) icAdd(`${io.applicant}:death`, io.applicant, `${an}の死亡の記載のある戸籍（除籍）謄本`, why5, K);
-          else icAdd(`${io.applicant}:current`, io.applicant, `${an}の現在の戸籍謄本（又は抄本）`, why5, K);
+          icAdd(vk, via.id, via.subsequentInkyo ? `${vn}の出生から隠居までの戸籍（除籍・改製原戸籍）謄本（隠居及び家督相続の記載のあるもの）` : `${vn}の出生から死亡までの連続した戸籍（除籍・改製原戸籍）謄本`, why5, K, false);
+          if (FK.death(io.applicant)) icAdd(`${io.applicant}:death`, io.applicant, `${an}の死亡の記載のある戸籍（除籍）謄本`, why5, K, false);
+          else icAdd(`${io.applicant}:current`, io.applicant, `${an}の現在の戸籍謄本（又は抄本）`, why5, K, false);
           const it = items.find(i => i.key === vk); if (it && !it.purposes.includes(why5)) it.purposes.push(why5);
           const it2 = items.find(i => i.key === `${io.applicant}:current`); if (it2 && !it2.purposes.includes(why5)) it2.purposes.push(why5);
         }
       }
     }
+    // 交付を受けた法定相続情報一覧図の写し（被相続人ごと。数次相続はそれぞれ）。取得済みにすると、遺言書検認申立書・相続放棄申述書の添付書類で、
+    // その一覧図に記載された事項の確認のための戸籍を一覧図の写しに代えられる（裁判所ウェブサイトの各手続の案内。申立先の家庭裁判所に確認）
+    cat = 'iccopy';
+    if (resK && !resK.error) resK.estates.filter(e => !e.presumptive).forEach(est => add(`${est.key}:iccopy`, est.decId, `${decLabel(est.key)}の法定相続情報一覧図の写し（法務局で交付を受けたもの）`, '取得済みにすると、遺言書の検認・相続放棄の申述の添付書類で、この一覧図に記載された事項（被相続人の出生から死亡まで・相続開始時の相続人）の確認のための戸籍を、一覧図の写しに代えることができます（家庭裁判所の案内では「戸籍に代えて法定相続情報一覧図の写しを提出できる場合がある」とされているので、申立先に確認してください）'));
+    items.forEach(it => { const c = icCover.get(it.key); if (c) it.icCover = [...c]; });
     // 相続人の住民票の写し：法定相続情報一覧図に住所を記載する相続人は、一覧図の申出に必要な書類（不動産登記規則247条4項）として上で挙げている。
     // 相続登記・遺産分割調停をする場合に必要なものとして別枠にまとめる（一覧図に必要なものは「一覧図」の印のまま）。
     // 一覧図に住所を記載しない場合や、相続放棄等により一覧図では扱わない者も、この別枠で挙げる
@@ -1842,14 +1855,14 @@
       if (it && it.ic) { [J1, J2].forEach(j => { if (!it.purposes.includes(j)) it.purposes.push(j); }); it.cat = 'touki'; return; }
       add(key, f.id, `${nm(f.id)}の住民票の写し（又は戸籍の附票）`, J1); add(key, f.id, '', J2);
     });
-    const ORD = { legal: 0, concrete: 1, ichiran: 2, touki: 3 };
+    const ORD = { legal: 0, concrete: 1, ichiran: 2, iccopy: 3, touki: 4 };
     return items.map((it, i) => Object.assign(it, { i })).sort((a, b) => (a.cat === b.cat ? a.i - b.i : ORD[a.cat] - ORD[b.cat]));
   }
   const KS = { todo: '未取得', got: '取得済', haiki: '廃棄・滅失（交付不能）', na: '不要' };
   const KS_ALL = Object.assign({}, KS, { lost: '紛失' });
   // 状況の選択肢：廃棄・滅失（保存期間の経過等による交付不能）があり得るのは戸籍・除籍・住民票の除票等だけ。遺言書は「紛失」、家庭裁判所の証明書・登記事項証明書・協議書等は取得済か否かだけ
   const isKosekiDoc = it => /:(b2d|b2i|b2now|death|current|gp|haijo)$/.test(it.key) || (/:jumin$/.test(it.key) && !P(it.pid)?.corp);
-  const ksFor = it => isKosekiDoc(it) ? KS : /:will$/.test(it.key) ? { todo: KS.todo, got: KS.got, lost: '紛失', na: KS.na } : { todo: KS.todo, got: KS.got, na: KS.na };
+  const ksFor = it => /:iccopy$/.test(it.key) ? { na: '利用しない', got: '取得済' } : isKosekiDoc(it) ? KS : /:will$/.test(it.key) ? { todo: KS.todo, got: KS.got, lost: '紛失', na: KS.na } : { todo: KS.todo, got: KS.got, na: KS.na };
   // 連続した戸籍の1通ごとの種類
   const KK = { cur: '現在戸籍', joseki: '除籍', kaisei_h: '改製原戸籍（平成改製）', kaisei_s: '改製原戸籍（昭和改製）', kaisei: '改製原戸籍', old: '旧法戸籍（明治・大正式）', other: 'その他' };
   const isChain = key => /:(b2d|b2i|b2now)$/.test(key);
@@ -1887,15 +1900,15 @@
     const icOnly = !!state.view.kosekiIc && icDecs.length > 0;
     const items = icOnly ? allItems.filter(it => it.ic) : allItems;
     const cnt = { todo: 0, got: 0, haiki: 0, na: 0, lost: 0 };
-    const stOf = it => { const st = kosekiStatus(state.koseki[it.key]); return Object.prototype.hasOwnProperty.call(ksFor(it), st) ? st : 'todo'; };
+    const stOf = it => { const st = kosekiStatus(state.koseki[it.key]), o = ksFor(it); return Object.prototype.hasOwnProperty.call(o, st) ? st : (o.todo ? 'todo' : 'na'); };
     items.forEach(it => { cnt[stOf(it)]++; });
-    const nCat = { legal: 0, concrete: 0, ichiran: 0, touki: 0 }; allItems.forEach(it => nCat[it.cat]++);
+    const nCat = { legal: 0, concrete: 0, ichiran: 0, iccopy: 0, touki: 0 }; allItems.forEach(it => nCat[it.cat]++);
     const nIc = allItems.filter(it => it.ic).length;
-    const CAT = { legal: '法定相続分', concrete: '具体的事情', ichiran: '一覧図のみ', touki: '登記・調停' };
-    const SEP = { concrete: 'ここから下は、具体的事情を踏まえる場合に追加で必要なもの', ichiran: 'ここから下は、法定相続情報一覧図の申出にだけ必要なもの（戸籍の記載だけで判断するため、相続放棄をした者等も含む）', touki: 'ここから下は、相続登記・遺産分割調停をする場合に必要なもの（「一覧図」の印があるものは、一覧図に相続人の住所を記載するときは、法定相続情報一覧図の申出にも必要）' };
+    const CAT = { legal: '法定相続分', concrete: '具体的事情', ichiran: '一覧図のみ', iccopy: '一覧図の写し', touki: '登記・調停' };
+    const SEP = { iccopy: 'ここから下は、交付を受けた法定相続情報一覧図の写し（被相続人ごと。取得済みにすると、遺言書の検認・相続放棄の申述の添付書類で、戸籍に代えることができます）', concrete: 'ここから下は、具体的事情を踏まえる場合に追加で必要なもの', ichiran: 'ここから下は、法定相続情報一覧図の申出にだけ必要なもの（戸籍の記載だけで判断するため、相続放棄をした者等も含む）', touki: 'ここから下は、相続登記・遺産分割調停をする場合に必要なもの（「一覧図」の印があるものは、一覧図に相続人の住所を記載するときは、法定相続情報一覧図の申出にも必要）' };
     const icLabel = it => icDecs.length > 1 ? '一覧図：' + it.ic.slice().sort((a, b) => icDecs.indexOf(a) - icDecs.indexOf(b)).map(decLabel).join('・') : '一覧図';
     let h = `<p class="summary">${icOnly ? '法定相続情報一覧図の申出に必要なもの ' : '全'}${items.length}件：未取得 ${cnt.todo}／取得済 ${cnt.got}／廃棄・滅失あり ${cnt.haiki}／不要 ${cnt.na}${cnt.lost ? `／紛失 ${cnt.lost}` : ''}</p>`;
-    h += `<div class="kcat-legend"><span class="kcat-sw cat-legal">${esc(CAT.legal)}</span> 法定相続分（相続人の範囲と割合）の確認に必要なもの ${nCat.legal}件　<span class="kcat-sw cat-concrete">${esc(CAT.concrete)}</span> 具体的事情（遺言・遺産分割・相続分の譲渡等）を踏まえて取得者を確認する場合に追加で必要なもの ${nCat.concrete}件${nCat.ichiran ? `　<span class="kcat-sw cat-ichiran">${esc(CAT.ichiran)}</span> 法定相続情報一覧図の申出にだけ必要なもの ${nCat.ichiran}件` : ''}${nCat.touki ? `　<span class="kcat-sw cat-touki">${esc(CAT.touki)}</span> 相続登記・遺産分割調停をする場合に必要なもの ${nCat.touki}件` : ''}`
+    h += `<div class="kcat-legend"><span class="kcat-sw cat-legal">${esc(CAT.legal)}</span> 法定相続分（相続人の範囲と割合）の確認に必要なもの ${nCat.legal}件　<span class="kcat-sw cat-concrete">${esc(CAT.concrete)}</span> 具体的事情（遺言・遺産分割・相続分の譲渡等）を踏まえて取得者を確認する場合に追加で必要なもの ${nCat.concrete}件${nCat.ichiran ? `　<span class="kcat-sw cat-ichiran">${esc(CAT.ichiran)}</span> 法定相続情報一覧図の申出にだけ必要なもの ${nCat.ichiran}件` : ''}${nCat.iccopy ? `　<span class="kcat-sw cat-iccopy">${esc(CAT.iccopy)}</span> 交付を受けた法定相続情報一覧図の写し（取得済みにすると検認・相続放棄で戸籍に代えられます） ${nCat.iccopy}件` : ''}${nCat.touki ? `　<span class="kcat-sw cat-touki">${esc(CAT.touki)}</span> 相続登記・遺産分割調停をする場合に必要なもの ${nCat.touki}件` : ''}`
       + (icDecs.length ? `<br><span class="kic-tag">一覧図</span> 法定相続情報一覧図の保管及び写しの交付の申出（不動産登記規則247条）に必要なもの ${nIc}件${icDecs.length > 1 ? '（数次相続では被相続人ごとに一覧図を作るので、どの被相続人の一覧図に必要かを示します）' : ''}<label class="chk noprint kic-only"><input type="checkbox" id="kosekiIc" ${icOnly ? 'checked' : ''}> 法定相続情報一覧図の申出に必要なものだけ表示</label>` : '')
       + `<br><small class="muted">左端の線は取得状況（灰：未取得、緑：取得済、橙：廃棄・滅失あり、赤：紛失、点線：不要）</small></div>`;
     if (icDecs.length) h += `<p class="kic-note"><small>法定相続情報一覧図の申出には、「一覧図」の印の書類のほか、申出人の氏名・住所を確認できる公的書類（運転免許証・マイナンバーカード表面の写しに原本と相違ない旨を記載して記名したもの、住民票記載事項証明書等。不動産登記規則247条3項6号）、代理人による申出のときは委任状等の代理人の権限を証する書面（同項7号）が必要です。相続人の戸籍謄抄本は、被相続人の死亡日以後の証明日のものを用意します。兄弟姉妹が相続人となる場合などは、被相続人の親等に係る戸除籍謄本等が求められることがあります（法務局の案内）。共通する書類は、同じ申出人が同じ登記所に同時に申し出るときは1通で足ります。</small></p>`;
@@ -2197,7 +2210,7 @@
     // 同じオブジェクトを返す（フォームの再描画をしない更新でも、bindKennin が持つ参照と state.kennin を一致させる）
     if (!state.kennin || typeof state.kennin !== 'object') state.kennin = {};
     const k = state.kennin;
-    for (const [key, v] of Object.entries({ court: '', date: '', applicant: '', qual: '1', count: '1', seal: '', sealBy: '', sealOther: '', keep: '', keepDate: '', keepOther: '', place: '', notes: '', att1: '', att2: '', signName: true, extra: [], exclude: [], appManual: {} })) if (!(key in k)) k[key] = Array.isArray(v) ? [] : v;
+    for (const [key, v] of Object.entries({ court: '', date: '', applicant: '', qual: '1', count: '1', seal: '', sealBy: '', sealOther: '', keep: '', keepDate: '', keepOther: '', place: '', notes: '', att1: '', att2: '', signName: true, useIc: false, extra: [], exclude: [], appManual: {} })) if (!(key in k)) k[key] = Array.isArray(v) ? [] : v;
     if (!k.appManual || typeof k.appManual !== 'object') k.appManual = {};
     if (!k.rep || typeof k.rep !== 'object') k.rep = repBlank(); if (!Array.isArray(k.rep.ids)) k.rep.ids = []; if (!k.rep.manual) k.rep.manual = repBlank().manual;
     if (!Array.isArray(k.extra)) k.extra = []; if (!Array.isArray(k.exclude)) k.exclude = [];
@@ -2263,12 +2276,27 @@
     }
     return { pos, map };
   }
+  // 法定相続情報一覧図の写しで代えられる戸籍：キー→一覧図の被相続人（必要書類一覧で「一覧図の写し」を取得済みにしたもの）
+  const icGotAny = () => Object.entries(state.koseki || {}).some(([key, v]) => /:iccopy$/.test(key) && v && v.status === 'got');
+  function icCoverMap(res) {
+    const out = new Map(); if (!res || res.error) return out;
+    const resK = ichiranCompute(); if (!resK || resK.error) return out;
+    const got = K => (state.koseki[`${K}:iccopy`] || {}).status === 'got';
+    buildKoseki(res, null, resK).forEach(it => { const K = (it.icCover || []).find(got); if (K) out.set(it.key, K); });
+    return out;
+  }
+  const icLabel1 = K => `${decLabel(K)}の法定相続情報一覧図の写し`;
+  // 一覧図の写しを、相続の順（第1次相続から）に並べる
+  const icSort = list => { const r = ichiranCompute(), ord = r && !r.error ? r.estates.map(e => e.key) : []; return list.slice().sort((a, b) => ord.indexOf(a) - ord.indexOf(b)); };
   // 遺言書検認申立書の添付書類。必要書類一覧（法定相続分の確認に必要な戸籍）から作り、
   // 同じ遺言者（被相続人）についての相続放棄の申述事件の事件番号が入力されていれば、その事件で提出済みのはずの戸籍を除く
   // （裁判所ウェブサイトの「相続の放棄の申述」の標準的な添付書類〔申述人の順位ごと〕による）
   function knAttach(res, dec) {
-    const out = { cases: [], used: [], lines: [], none: false, deducted: new Map() };
+    const out = { cases: [], used: [], lines: [], none: false, deducted: new Map(), icUsed: [] };
     if (!res || res.error) return out;
+    // 法定相続情報一覧図の写しで戸籍に代える（検認タブで選んだとき）
+    const cov = state.kennin && state.kennin.useIc ? icCoverMap(res) : new Map();
+    const covered = key => { const K = cov.get(key); if (K && !out.icUsed.includes(K)) out.icUsed.push(K); return !!K; };
     const est = res.estates[0], F = res.F, date = est.T.date;
     const items = buildKoseki(res, null, null).filter(it => it.cat === 'legal');
     const byKey = new Map(items.map(it => [it.key, it]));
@@ -2288,6 +2316,7 @@
     const cnt = key => { const parts = (ks(key).parts || []).filter(x => x.status !== 'na' && x.status !== 'haiki'); return ks(key).parts && ks(key).parts.length ? parts.length : isChain(key) ? '' : 1; };
     const lineOf = (it, label) => {
       if (kosekiStatus(ks(it.key)) === 'na') return null;
+      if (covered(it.key)) return null;
       const how = ded.get(it.key);
       if (how === 'full') return null;
       let n = cnt(it.key);
@@ -2297,14 +2326,16 @@
     const d = byKey.get(`${dec}:b2d`);
     const l1 = d ? lineOf(d, '遺言者の戸（除）籍謄本（全部事項証明書）（出生から死亡までのもの）') : null;
     if (l1) { l1.main = 1; out.lines.push(l1); }
-    const heirs = items.filter(it => /:current$/.test(it.key) && kosekiStatus(ks(it.key)) !== 'na');
-    if (heirs.length) out.lines.push({ label: '相続人全員の戸籍謄本（全部事項証明書）', n: heirs.length, main: 2 });
+    const heirs0 = items.filter(it => /:current$/.test(it.key) && kosekiStatus(ks(it.key)) !== 'na'), heirs = heirs0.filter(it => !covered(it.key));
+    if (heirs.length) out.lines.push({ label: heirs.length < heirs0.length ? '相続人（法定相続情報一覧図の写しに記載されていない者）の戸籍謄本（全部事項証明書）' : '相続人全員の戸籍謄本（全部事項証明書）', n: heirs.length, main: 2 });
     items.forEach(it => {
       if (it.key === `${dec}:b2d` || /:current$/.test(it.key) || !/:(b2d|b2i|death|gp|haijo)$/.test(it.key)) return;
       const l = lineOf(it, it.title); if (l) out.lines.push(l);
     });
     // 出生から死亡までの戸籍を添付するときは、同じ者の「死亡の記載のある戸籍」はその中にあるので重ねて書かない
     out.lines = out.lines.filter(l => !(l.key && /:death$/.test(l.key) && out.lines.some(m => m.key === l.key.replace(/:death$/, ':b2d'))));
+    out.icUsed = icSort(out.icUsed);
+    if (out.icUsed.length) out.lines.unshift(...out.icUsed.map(K => ({ label: icLabel1(K), n: 1, ic: K })));
     out.none = !out.lines.length;
     return out;
   }
@@ -2323,6 +2354,8 @@
     const att = knAttach(compute('legal'), dec);
     const ext = knExtra(knState(), knParties(knState()).list);
     let h = `<b>添付書類</b>（必要書類一覧から作ります）<ul class="kn-attl">${att.lines.concat(ext).map(l => `<li>${esc(l.label)}　${esc(l.n === '' ? '（通数未入力）' : l.n + '通')}</li>`).join('') || '<li>（必要書類一覧から添付する戸籍はありません）</li>'}</ul>`;
+    if (att.icUsed.length) h += `<div>${esc(att.icUsed.map(icLabel1).join('、'))}に記載された事項（被相続人の出生から死亡まで・相続開始時の相続人）の確認のための戸籍は、一覧図の写しに代えています。一覧図に記載されない事項（被相続人より後に死亡した相続人の死亡、相続放棄により相続人となった者など）の戸籍は、引き続き添付します。裁判所ウェブサイトの案内では、戸籍に代えて法定相続情報一覧図の写しを提出できる場合があるとされているので、申立先の家庭裁判所に確認してください。</div>`;
+    else if (state.kennin && state.kennin.useIc) h += `<div class="warn">⚠ 「法定相続情報一覧図の写しで戸籍に代える」を選んでいますが、${icGotAny() ? '一覧図の写しで代えられる戸籍がありません' : '必要書類一覧で「一覧図の写し」を取得済みにしたものがありません'}。</div>`;
     if (att.used.length) h += `<div>${esc(att.used.join('、'))}で提出済みのはずの戸籍（${esc([...att.deducted].map(([key, how]) => { const it = buildKoseki(compute('legal'), null, null).find(x => x.key === key); return (it ? it.title : key) + (how === 'death' ? 'のうち死亡の記載のあるもの' : ''); }).join('、'))}）を除き、「${esc(att.lines.length ? 'その余の添付書類' : '添付書類')}は、${esc(att.used.join('、'))}で提出済み」と記載します。</div>`;
     h += `<p class="hint">通数は、必要書類一覧で連続した戸籍を1通ずつ入力していればその数（不要・廃棄滅失を除く）を数えます。同じ書類は1通で足ります（相続人の戸籍が遺言者の戸籍と同じときは、必要書類一覧でその相続人の現在の戸籍を「不要」にすると添付書類から外れます）。相続放棄の申述事件の事件番号を必要書類一覧の相続放棄申述受理証明書の行に入力すると、その事件に添付したはずの戸籍（裁判所ウェブサイトの「相続の放棄の申述」の標準的な添付書類のうち、申述人の順位〔配偶者・子等は被相続人の死亡の記載のある戸籍、直系尊属・兄弟姉妹等は被相続人の出生から死亡までの戸籍等〕に応じたもの）を除いて「提出済み」と記載します。相続放棄の申述も相続が開始した地を管轄する家庭裁判所に申述する（家事事件手続法201条1項）ので、通常は検認と同じ家庭裁判所の事件です。裁判所ウェブサイトの検認の案内には、先行事件で提出済みの書類の扱いの記載はないので（相続の放棄の申述の案内には、先行する相続放棄等の事件で提出済みのものは不要との記載があります）、申立ての際に家庭裁判所に確認してください。</p>`;
     return h;
@@ -2336,7 +2369,7 @@
     if (k.applicant === KN_MANUAL && !k.appManual.name) warn.push('申立人の氏名が入力されていません。');
     if (k.applicant) { const r = knRep(k); repWarn(r, knApp(k).name || '申立人', false, k.applicant, parseDate(k.date || '') || today()).forEach(t => warn.push(t)); }
     if (!dp.address) warn.push('遺言者の最後の住所が入力されていません（管轄の家庭裁判所の判定にも使います）。');
-    const todo = buildKoseki(res || compute('legal'), null, null).filter(it => kosekiStatus(state.koseki[it.key]) === 'todo');
+    const todo = buildKoseki(res || compute('legal'), null, null).filter(it => !/:iccopy$/.test(it.key) && kosekiStatus(state.koseki[it.key]) === 'todo');
     if (todo.length) warn.push(`必要書類一覧に未取得の書類が${todo.length}件あります。戸籍の取得が済んでいないと、相続人等が不足している可能性があります（申立て時点で判明している相続人全員と受遺者を記載します）。`);
     if (list.some(o => !(P(o.id) || {}).address)) warn.push('住所が入力されていない相続人等がいます。');
     if (list.length > 6) warn.push(`相続人等が${list.length}人いるので、相続人等目録を続きのページにも出します。`);
@@ -2391,6 +2424,7 @@
       <label class="span-all">場所<input id="kn-place" value="${esc(k.place)}" placeholder="例：申立人の自宅金庫"></label>
       <label class="span-all">特記事項・その他<textarea id="kn-notes" rows="2">${esc(k.notes)}</textarea></label>
       <div class="span-all kn-attinfo">${knAttInfo(dec)}</div>
+      <label class="chk span-all"><input type="checkbox" id="kn-useic" ${k.useIc ? 'checked' : ''} ${k.useIc || icGotAny() ? '' : 'disabled'}> 法定相続情報一覧図の写しで戸籍に代える（必要書類一覧で「一覧図の写し」を取得済みにしたもの。一覧図に記載されない事項の戸籍は、引き続き添付します）</label>
       <label>添付書類：遺言者の戸（除）籍謄本の通数（空欄なら必要書類一覧から）<input id="kn-att1" value="${esc(k.att1)}" size="3" inputmode="numeric"></label>
       <label>添付書類：相続人全員の戸籍謄本の通数（空欄なら必要書類一覧から）<input id="kn-att2" value="${esc(k.att2)}" size="3" inputmode="numeric"></label>
       <label class="chk span-all"><input type="checkbox" id="kn-sign" ${k.signName ? 'checked' : ''}> 申立人の氏名を記名欄に記載する（押印は別途）</label>
@@ -2422,14 +2456,15 @@
   function bindKennin() {
     const k = knState();
     const up = () => {
-      const before = { qual: k.qual, applicant: k.applicant, seal: k.seal, keep: k.keep, date: k.date };
+      const before = { qual: k.qual, applicant: k.applicant, seal: k.seal, keep: k.keep, date: k.date, useIc: !!k.useIc };
       Object.assign(k, { applicant: $('#kn-app').value, qual: $('#kn-qual').value, count: $('#kn-count').value.trim(), date: $('#kn-date').value.trim(), court: $('#kn-court').value.trim(), seal: $('#kn-seal').value, keep: $('#kn-keep').value, place: $('#kn-place').value, notes: $('#kn-notes').value, att1: $('#kn-att1').value.trim(), att2: $('#kn-att2').value.trim(), signName: $('#kn-sign').checked });
+      if ($('#kn-useic')) k.useIc = $('#kn-useic').checked;
       const sx = $('#kn-sealx').value; if (k.seal === '2') k.sealBy = sx; else if (k.seal === '4') k.sealOther = sx;
       const kx = $('#kn-keepx').value; if (k.keep === '4') k.keepOther = kx; else k.keepDate = kx;
       if (k.applicant !== before.applicant) k.rep = repBlank();
       save();
       // 申立資格・申立人・封印等・保管の状況の選択はフォームの形が変わり、申立日は申立人の候補が変わるので作り直す
-      if (k.qual !== before.qual || k.applicant !== before.applicant || k.seal !== before.seal || k.keep !== before.keep || k.date !== before.date) renderKennin(); else refreshKennin();
+      if (k.qual !== before.qual || k.applicant !== before.applicant || k.seal !== before.seal || k.keep !== before.keep || k.date !== before.date || !!k.useIc !== before.useIc) renderKennin(); else refreshKennin();
     };
     if ($('#kn-m-name')) {
       const upm = () => { const b0 = k.appManual.birth; k.appManual = { name: $('#kn-m-name').value.trim(), kana: $('#kn-m-kana').value.trim(), birth: $('#kn-m-birth').value.trim(), tel: $('#kn-m-tel').value.trim(), honseki: $('#kn-m-honseki').value.trim(), zip: normZip($('#kn-m-zip').value) ? fmtZip(normZip($('#kn-m-zip').value)) : $('#kn-m-zip').value.trim(), address: $('#kn-m-addr').value.trim() }; $('#kn-m-zip').value = k.appManual.zip; save(); if (b0 !== k.appManual.birth) renderKennin(); else refreshKennin(); };
@@ -2437,7 +2472,7 @@
       $('#kn-m-zip2addr').onclick = async () => { const z = normZip($('#kn-m-zip').value); if (!z) { notify('郵便番号を7桁で入力してください'); return; } const c = await zipToAddr(z); if (!c.length) { notify('この郵便番号は見つかりません'); return; } if (!$('#kn-m-addr').value.trim() || !$('#kn-m-addr').value.startsWith(c[0])) $('#kn-m-addr').value = c.length === 1 ? c[0] : commonPrefix(c); upm(); };
       $('#kn-m-addr2zip').onclick = async () => { const r = await addrToZip($('#kn-m-addr').value.trim()); if (!r) { notify('住所から郵便番号を特定できません'); return; } $('#kn-m-zip').value = fmtZip(r.zip); upm(); };
     }
-    ['#kn-app', '#kn-qual', '#kn-count', '#kn-date', '#kn-court', '#kn-seal', '#kn-sealx', '#kn-keep', '#kn-keepx', '#kn-place', '#kn-notes', '#kn-att1', '#kn-att2', '#kn-sign'].forEach(s => { if ($(s)) $(s).onchange = up; });
+    ['#kn-app', '#kn-qual', '#kn-count', '#kn-date', '#kn-court', '#kn-seal', '#kn-sealx', '#kn-keep', '#kn-keepx', '#kn-place', '#kn-notes', '#kn-att1', '#kn-att2', '#kn-sign', '#kn-useic'].forEach(s => { if ($(s)) $(s).onchange = up; });
     bindRep('kn', k.rep, renderKennin, refreshKennin);
     if ($('#kn-courtsel')) $('#kn-courtsel').onchange = () => { if ($('#kn-courtsel').value) { k.court = $('#kn-courtsel').value; $('#kn-court').value = k.court; save(); refreshKennin(); } };
     $$('.kn-inc').forEach(c => c.onchange = () => { const id = c.dataset.id; k.exclude = k.exclude.filter(x => x !== id); if (!c.checked) k.exclude.push(id); save(); renderKennin(); });
@@ -2576,7 +2611,7 @@
   function hkState() {
     if (!state.houki || typeof state.houki !== 'object') state.houki = {};
     const h = state.houki;
-    for (const [key, v] of Object.entries({ applicant: '', date: '', court: '', job: '', rel: '', relOther: '', know: '', knowSel: '', knowOther: '', reasons: [], reasonOther: '', signName: true })) if (!(key in h)) h[key] = Array.isArray(v) ? [] : v;
+    for (const [key, v] of Object.entries({ applicant: '', date: '', court: '', job: '', rel: '', relOther: '', know: '', knowSel: '', knowOther: '', reasons: [], reasonOther: '', signName: true, useIc: false })) if (!(key in h)) h[key] = Array.isArray(v) ? [] : v;
     if (!Array.isArray(h.reasons)) h.reasons = [];
     if (!h.rep || typeof h.rep !== 'object') h.rep = repBlank();
     if (!Array.isArray(h.rep.ids)) h.rep.ids = []; if (!h.rep.manual) h.rep.manual = repBlank().manual;
@@ -2631,7 +2666,7 @@
   // 添付書類：申述人の戸籍謄本と、申述人の順位に応じた戸籍（renounceDocs）。同じ被相続人について先行する相続放棄の申述事件
   // （必要書類一覧に事件番号を入力したもの）で提出済みのものは除く（裁判所ウェブサイト「相続の放棄の申述」の注記）
   function hkAttach(dec, x, r, rep, via, izou) {
-    const out = { rows: [], total: '', jumin: true, used: [], extras: [], pos: null };
+    const out = { rows: [], total: '', jumin: true, used: [], extras: [], pos: null, icUsed: [] };
     let res = null; try { res = compute('legal'); } catch (e) { res = null; }
     if (!res || res.error || !x) return out;
     if (izou) {
@@ -2646,6 +2681,10 @@
     const F = res.F, date = res.estates[0].T.date;
     const items = buildKoseki(res, null, null).filter(it => it.cat === 'legal');
     const byKey = new Map(items.map(it => [it.key, it]));
+    // 法定相続情報一覧図の写しで戸籍に代える（相続放棄タブで選んだとき）
+    out.icUsed = [];
+    const cov = hkState().useIc ? icCoverMap(res) : new Map();
+    const covered = key => { const K = cov.get(key); if (K && !out.icUsed.includes(K)) out.icUsed.push(K); return !!K; };
     // 再転相続人は、亡 via の順位に応じた戸籍と、亡 via の死亡（とその相続人であること）の記載のある戸籍
     const rd = renounceDocs(F, dec, viaList(via)[0] || x, date, items) || { map: new Map(), pos: null };
     viaList(via).forEach(v => { if (byKey.has(`${v}:b2d`)) rd.map.set(`${v}:b2d`, 'full'); else if (byKey.has(`${v}:death`)) rd.map.set(`${v}:death`, 'full'); });
@@ -2659,9 +2698,10 @@
     if (out.used.length) out.jumin = false;
     const ks = key => state.koseki[key] || {};
     const cnt = key => { const parts = (ks(key).parts || []).filter(y => y.status !== 'na' && y.status !== 'haiki'); return ks(key).parts && ks(key).parts.length ? parts.length : isChain(key) ? '' : 1; };
-    out.rows.push({ label: `${nm(x)}（申述人）の戸籍謄本`, n: 1 });
+    if (!covered(`${x}:current`)) out.rows.push({ label: `${nm(x)}（申述人）の戸籍謄本`, n: 1 });
     rd.map.forEach((how, key) => {
       const it = byKey.get(key); if (!it || kosekiStatus(ks(key)) === 'na') return;
+      if (covered(key)) return;
       const prev = pm.get(key);
       if (prev === 'full' || (prev === 'death' && how === 'death')) return;
       if (how === 'death') { out.rows.push({ label: `${it.title}のうち死亡の記載のあるもの`, n: 1, key }); return; }
@@ -2671,6 +2711,8 @@
     });
     out.rows = out.rows.filter(l => !(l.key && /:death$/.test(l.key) && out.rows.some(m => m.key === l.key.replace(/:death$/, ':b2d'))));
     out.total = out.rows.some(l => l.n === '') ? '' : out.rows.reduce((a, l) => a + l.n, 0);
+    out.icUsed = icSort(out.icUsed);
+    out.icUsed.forEach(K => out.extras.push(icLabel1(K)));
     if (r.ward && r.ward !== 'mikou' && (r.need || r.consent)) out.extras.push(`${nm(x)}の後見登記等の登記事項証明書`);
     if (r.consent === 'hosa') out.extras.push('保佐人の同意書');
     if (r.consent === 'hojo') out.extras.push('補助人の同意書（同意を要する旨の審判があるとき）');
@@ -2727,6 +2769,7 @@
       <div class="span-all"><b>放棄の理由</b>（当てはまるものをすべて）<div class="row">${['被相続人から生前に贈与を受けている', '生活が安定している', '遺産が少ない', '遺産を分散させたくない', '債務超過のため', 'その他'].map((l, i) => `<label class="chk"><input type="checkbox" class="hk-rs" value="${esc(String(i + 1))}" ${h.reasons.includes(String(i + 1)) ? 'checked' : ''}> ${i + 1} ${esc(l)}</label>`).join('')}</div></div>
       <label class="span-all">（6 その他を選んだとき。具体的に）<textarea id="hk-rsx" rows="2">${esc(h.reasonOther)}</textarea></label>
       <label class="chk span-all"><input type="checkbox" id="hk-sign" ${h.signName ? 'checked' : ''}> 記名押印欄に氏名を記載する（押印は別途）</label>
+      <label class="chk span-all"><input type="checkbox" id="hk-useic" ${h.useIc ? 'checked' : ''} ${h.useIc || icGotAny() ? '' : 'disabled'}> 法定相続情報一覧図の写しで戸籍に代える（必要書類一覧で「一覧図の写し」を取得済みにしたもの。一覧図に記載されない事項の戸籍は、引き続き添付します）</label>
       <div class="span-all kn-attinfo" id="hk-attinfo"></div>
     </div><div id="hk-warn"></div>`;
     x += `<p class="hint">相続の放棄をしようとする者は、その旨を家庭裁判所に申述しなければなりません（民法938条）。申述は、自己のために相続の開始があったことを知った時から3か月以内にします（民法915条1項）。申述先は、相続が開始した地（被相続人の最後の住所。民法883条）を管轄する家庭裁判所です（家事事件手続法201条1項）。申述書は、裁判所の「相続放棄申述書」の様式と同じ項目・配置で作っています。収入印紙は申述人1人につき800円分です。提出前に、管轄の家庭裁判所の最新の様式・必要書類・費用を確認してください。</p>`;
@@ -2773,7 +2816,8 @@
     const r = h.applicant ? repInfo(h.applicant, h.rep, refDate) : { reps: [], need: false, minor: false, consent: '', cands: [], ward: '' };
     const att = hkAttach(dec, h.applicant, r, h.rep, h.via, h.izou);
     $('#hk-warn').innerHTML = hkWarnHtml(h, dec, r, att, refDate);
-    $('#hk-attinfo').innerHTML = `<b>添付書類</b>（必要書類一覧から作ります）<ul class="kn-attl">${att.rows.map(l => `<li>${esc(l.label)}　${esc(l.n === '' ? '（通数未入力）' : l.n + '通')}</li>`).join('') || '<li>（申述人を選んでください）</li>'}${att.jumin && h.applicant ? '<li>被相続人の住民票除票又は戸籍附票</li>' : ''}${att.extras.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`
+    $('#hk-attinfo').innerHTML = `<b>添付書類</b>（必要書類一覧から作ります）<ul class="kn-attl">${att.rows.map(l => `<li>${esc(l.label)}　${esc(l.n === '' ? '（通数未入力）' : l.n + '通')}</li>`).join('') || (h.applicant ? '' : '<li>（申述人を選んでください）</li>')}${att.jumin && h.applicant ? '<li>被相続人の住民票除票又は戸籍附票</li>' : ''}${att.extras.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`
+      + (att.icUsed && att.icUsed.length ? `<div>${esc(att.icUsed.map(icLabel1).join('、'))}に記載された事項（被相続人の出生から死亡まで・相続開始時の相続人）の確認のための戸籍（申述人がその一覧図の相続人のときは申述人の戸籍を含む）は、一覧図の写しに代えています。一覧図に記載されない事項の戸籍は、引き続き添付します。裁判所ウェブサイトの案内では、戸籍に代えて法定相続情報一覧図の写しを使える場合があるとされているので、申述先の家庭裁判所に確認してください。</div>` : h.useIc && h.applicant && !h.izou ? `<div class="warn">⚠ 「法定相続情報一覧図の写しで戸籍に代える」を選んでいますが、${icGotAny() ? '一覧図の写しで代えられる戸籍がありません' : '必要書類一覧で「一覧図の写し」を取得済みにしたものがありません'}。</div>` : '')
       + (att.used.length ? `<div>同じ被相続人について先行する相続放棄の申述事件（${esc(att.used.join('、'))}）で提出済みのはずの戸籍等（被相続人の住民票除票等を含む）を除き、「その余の添付書類は、${esc(att.used.join('、'))}で提出済み」と記載します（必要書類一覧の相続放棄申述受理証明書の行に入力した事件番号）。</div>` : '')
       + `<p class="hint">裁判所ウェブサイト「相続の放棄の申述」の標準的な添付書類（共通：被相続人の住民票除票又は戸籍附票、申述人の戸籍謄本。申述人の順位に応じて、配偶者・子等は被相続人の死亡の記載のある戸籍〔代襲者は被代襲者の死亡の記載のある戸籍も〕、直系尊属・兄弟姉妹等は被相続人の出生から死亡までの戸籍、死亡している子の戸籍等）によります。同じ書類は1通で足り、同じ被相続人について先行する事件で提出済みのものは不要です。</p>`;
     $('#hkPages').innerHTML = buildHouki(h, dec, r, att);
@@ -2787,13 +2831,14 @@
       if ($('#hk-will')) h.will = $('#hk-will').value.trim();
       Object.assign(h, { applicant: apId || '', via: apVia && apVia !== '#izou' ? apVia : '', izou: apVia === '#izou', date: $('#hk-date').value.trim(), job: $('#hk-job').value.trim(), court: $('#hk-court').value.trim(), rel: $('#hk-rel').value, relOther: $('#hk-relx').value.trim(), know: $('#hk-know').value.trim(), knowSel: $('#hk-knowsel').value, knowOther: $('#hk-knowx').value.trim(), reasons: $$('.hk-rs').filter(c => c.checked).map(c => c.value), reasonOther: $('#hk-rsx').value, signName: $('#hk-sign').checked });
       if (h.applicant !== before.applicant || h.via !== before.via || !!h.izou !== before.izou) { h.will = ''; h.rep = repBlank(); h.knowAuto = true; h.knowSelAuto = true; h.knowOtherAuto = true; h.know = ''; }
+      if ($('#hk-useic')) h.useIc = $('#hk-useic').checked;
       if (h.know !== before.know) h.knowAuto = false;
       if (h.knowSel !== before.knowSel) h.knowSelAuto = false;
       if (h.knowOther !== before.knowOther) h.knowOtherAuto = false;
       save();
       if (h.applicant !== before.applicant || h.via !== before.via || !!h.izou !== before.izou || h.date !== before.date || h.knowSel !== before.knowSel) renderHouki(); else refreshHouki();
     };
-    ['#hk-will', '#hk-app', '#hk-date', '#hk-job', '#hk-court', '#hk-rel', '#hk-relx', '#hk-know', '#hk-knowsel', '#hk-knowx', '#hk-rsx', '#hk-sign'].forEach(q => { if ($(q)) $(q).onchange = up; });
+    ['#hk-will', '#hk-app', '#hk-date', '#hk-job', '#hk-court', '#hk-rel', '#hk-relx', '#hk-know', '#hk-knowsel', '#hk-knowx', '#hk-rsx', '#hk-sign', '#hk-useic'].forEach(q => { if ($(q)) $(q).onchange = up; });
     $$('.hk-rs').forEach(c => c.onchange = up);
     if ($('#hk-courtsel')) $('#hk-courtsel').onchange = () => { if ($('#hk-courtsel').value) { h.court = $('#hk-courtsel').value; $('#hk-court').value = h.court; save(); refreshHouki(); } };
     bindRep('hk', h.rep, renderHouki, refreshHouki);
@@ -2815,7 +2860,7 @@
     const qn = !r.reps.length ? '' : r1.qual === '親権者' ? '1' : r1.qual === '成年後見人' ? '2' : '3';
     const q3 = qn === '3' ? qShort(r1.qual) + (r1.qual === '保佐人' || r1.qual === '補助人' ? '（代理権付与）' : '') : '';
     const chk = on => `<span class="hk-cb">${on ? '☑' : '□'}</span>`;
-    const rows = h.applicant ? [`${chk(true)}戸籍（除籍・改製原戸籍）謄本（全部事項証明書）　合計${v(att.total === '' ? '' : String(att.total))}通`, `${chk(att.jumin)}${DL}の住民票除票又は戸籍附票`]
+    const rows = h.applicant ? [`${chk(att.rows.length > 0)}戸籍（除籍・改製原戸籍）謄本（全部事項証明書）　合計${v(att.total === '' || !att.rows.length ? '' : String(att.total))}通`, `${chk(att.jumin)}${DL}の住民票除票又は戸籍附票`]
       .concat(att.extras.map(t => `${chk(true)}${esc(t)}`)).concat(att.used.length ? [`${chk(true)}その余の添付書類は、${v(att.used.join('、'))}で提出済み`] : []).concat(att.extras.length || att.used.length ? [] : [chk(false)])
       : [`${chk(false)}戸籍（除籍・改製原戸籍）謄本（全部事項証明書）　合計　　通`, `${chk(false)}被相続人の住民票除票又は戸籍附票`, chk(false)];
     const oo = (n, arr) => `<span class="kn-n${arr.includes(String(n)) ? ' kn-o' : ''}">${n}</span>`;
@@ -2908,8 +2953,8 @@
     const att = knAttach(compute('legal'), dec);
     const nOf = l => l.main === 1 && k.att1 ? k.att1 : l.main === 2 && k.att2 ? k.att2 : (l.n === '' ? '' : String(l.n));
     let attLines = att.lines.slice();
-    if (!att.used.length) {
-      // 先行事件がないときは、様式の2行（遺言者の戸籍・相続人全員の戸籍）を必ず出し、ほかに必要な戸籍を続ける
+    if (!att.used.length && !att.icUsed.length) {
+      // 先行事件がなく、一覧図の写しで代えないときは、様式の2行（遺言者の戸籍・相続人全員の戸籍）を必ず出し、ほかに必要な戸籍を続ける
       if (!attLines.some(l => l.main === 1)) attLines.unshift({ label: '遺言者の戸（除）籍謄本（全部事項証明書）（出生から死亡までのもの）', n: '', main: 1 });
       if (!attLines.some(l => l.main === 2)) attLines.splice(1, 0, { label: '相続人全員の戸籍謄本（全部事項証明書）', n: '', main: 2 });
     }
@@ -3099,8 +3144,8 @@
       koseki, adjust,
       view: { resultMode: pick(sv.resultMode, ['legal', 'concrete'], 'legal'), adjDec: dk(sv.adjDec), kosekiIc: !!sv.kosekiIc },
       doc: { author: str(doc.author, 100), created: str(doc.created, 40) },
-      kennin: (() => { const sk = obj(src.kennin); return { court: str(sk.court, 100), date: str(sk.date, 40), applicant: sk.applicant === '__manual' ? '__manual' : mid(sk.applicant), qual: pick(sk.qual, ['1', '2'], '1'), count: str(sk.count, 5), seal: pick(sk.seal, ['', '1', '2', '3', '4'], ''), sealBy: str(sk.sealBy, 100), sealOther: str(sk.sealOther, 200), keep: pick(sk.keep, ['', '1', '2', '3', '4'], ''), keepDate: str(sk.keepDate, 40), keepOther: str(sk.keepOther, 200), place: str(sk.place, 200), notes: str(sk.notes, 1000), att1: str(sk.att1, 5), att2: str(sk.att2, 5), signName: sk.signName !== false, appManual: (() => { const m = obj(sk.appManual); return { name: str(m.name, 100), kana: str(m.kana, 100), birth: str(m.birth, 40), tel: str(m.tel, 30), honseki: str(m.honseki, 300), zip: str(m.zip, 10), address: str(m.address, 300) }; })(), extra: (Array.isArray(sk.extra) ? sk.extra : []).map(x => ({ person: mid(obj(x).person), kind: pick(obj(x).kind, ['受遺者', '相続人'], '受遺者') })).filter(x => x.person), exclude: (Array.isArray(sk.exclude) ? sk.exclude : []).map(mid).filter(Boolean), rep: repNorm(sk.rep, obj, str, mid, pick) }; })(),
-      houki: (() => { const sh = obj(src.houki); return { applicant: mid(sh.applicant), izou: !!sh.izou, will: str(sh.will, 200), via: String(sh.via || '').split(',').map(mid).filter(Boolean).slice(0, 6).join(','), date: str(sh.date, 40), court: str(sh.court, 100), job: str(sh.job, 100), rel: pick(sh.rel, ['', '1', '2', '3', '4', '5', '6', '7'], ''), relOther: str(sh.relOther, 100), know: str(sh.know, 40), knowAuto: !!sh.knowAuto, knowSelAuto: !!sh.knowSelAuto, knowOtherAuto: !!sh.knowOtherAuto, knowSel: pick(sh.knowSel, ['', '1', '2', '3', '4'], ''), knowOther: str(sh.knowOther, 200), reasons: (Array.isArray(sh.reasons) ? sh.reasons : []).map(String).filter(x => /^[1-6]$/.test(x)), reasonOther: str(sh.reasonOther, 1000), signName: sh.signName !== false, rep: repNorm(sh.rep, obj, str, mid, pick) }; })(),
+      kennin: (() => { const sk = obj(src.kennin); return { court: str(sk.court, 100), date: str(sk.date, 40), applicant: sk.applicant === '__manual' ? '__manual' : mid(sk.applicant), qual: pick(sk.qual, ['1', '2'], '1'), count: str(sk.count, 5), seal: pick(sk.seal, ['', '1', '2', '3', '4'], ''), sealBy: str(sk.sealBy, 100), sealOther: str(sk.sealOther, 200), keep: pick(sk.keep, ['', '1', '2', '3', '4'], ''), keepDate: str(sk.keepDate, 40), keepOther: str(sk.keepOther, 200), place: str(sk.place, 200), notes: str(sk.notes, 1000), att1: str(sk.att1, 5), att2: str(sk.att2, 5), signName: sk.signName !== false, useIc: !!sk.useIc, appManual: (() => { const m = obj(sk.appManual); return { name: str(m.name, 100), kana: str(m.kana, 100), birth: str(m.birth, 40), tel: str(m.tel, 30), honseki: str(m.honseki, 300), zip: str(m.zip, 10), address: str(m.address, 300) }; })(), extra: (Array.isArray(sk.extra) ? sk.extra : []).map(x => ({ person: mid(obj(x).person), kind: pick(obj(x).kind, ['受遺者', '相続人'], '受遺者') })).filter(x => x.person), exclude: (Array.isArray(sk.exclude) ? sk.exclude : []).map(mid).filter(Boolean), rep: repNorm(sk.rep, obj, str, mid, pick) }; })(),
+      houki: (() => { const sh = obj(src.houki); return { applicant: mid(sh.applicant), izou: !!sh.izou, useIc: !!sh.useIc, will: str(sh.will, 200), via: String(sh.via || '').split(',').map(mid).filter(Boolean).slice(0, 6).join(','), date: str(sh.date, 40), court: str(sh.court, 100), job: str(sh.job, 100), rel: pick(sh.rel, ['', '1', '2', '3', '4', '5', '6', '7'], ''), relOther: str(sh.relOther, 100), know: str(sh.know, 40), knowAuto: !!sh.knowAuto, knowSelAuto: !!sh.knowSelAuto, knowOtherAuto: !!sh.knowOtherAuto, knowSel: pick(sh.knowSel, ['', '1', '2', '3', '4'], ''), knowOther: str(sh.knowOther, 200), reasons: (Array.isArray(sh.reasons) ? sh.reasons : []).map(String).filter(x => /^[1-6]$/.test(x)), reasonOther: str(sh.reasonOther, 1000), signName: sh.signName !== false, rep: repNorm(sh.rep, obj, str, mid, pick) }; })(),
       ichiran: { pair: !!si.pair, split: pick(si.split, ['fit', 'pages'], 'fit'), dec: dk(si.dec), zoku: pick(si.zoku, ['koseki', 'ko'], 'koseki'), addr: si.addr !== false, honseki: si.honseki !== false, applicant: mid(si.applicant), authorAddr: str(si.authorAddr, 200), selfAuthor: !!si.selfAuthor, authorType: pick(si.authorType, ['self', 'kin', 'pro'], si.selfAuthor ? 'self' : 'pro'), authorKin: mid(si.authorKin), authorQual: pick(si.authorQual, QUALS, ''), inin: !!si.inin, ininAgent: si.ininAgent !== false, ininName: !!si.ininName, ininCopies: str(si.ininCopies, 10), mo: normMo(si.mo) },
       diagram: { showShare: sd.showShare !== undefined ? sd.showShare !== false : pick(sd.share, ['none', 'legal', 'concrete', 'final'], 'legal') !== 'none', calc: (() => { const c = {}; if (sd.calc && typeof sd.calc === 'object') Object.entries(sd.calc).slice(0, 500).forEach(([k, v]) => { c[k === '*' ? '*' : dk(k)] = pick(v, ['legal', 'concrete'], 'legal'); }); else if (sd.share === 'concrete') c['*'] = 'concrete'; return c; })(), addr: sd.addr !== false, honseki: !!sd.honseki, frame: sd.frame !== false, paper: pick(sd.paper, ['auto', 'a4l', 'a4p', 'a3l', 'a3p'], 'auto'), printMode: pick(sd.printMode, ['fit', 'split'], 'fit') },
     });
