@@ -1228,13 +1228,19 @@
       const sub = res.estates.find(e => e.key === (h.subsequentInkyo ? E.inkyoKey(h.id) : h.id)); if (!sub) return;
       sub.heirs.forEach(x => { if (!est.heirs.some(y => y.id === x.id) && !succ.some(y => y.id === x.id)) succ.push({ id: x.id, via: sub.key }); });
     });
-    io.applicantVia = (succ.find(x => x.id === io.applicant) || {}).via || '';
-    if (!est.heirs.some(h => h.id === io.applicant) && !io.applicantVia) io.applicant = '';
-    $('#ic-app').innerHTML = '<option value="">（選択してください）</option>' + est.heirs.map(h => `<option value="${esc(h.id)}" ${h.id === io.applicant ? 'selected' : ''}>${esc(nm(h.id))}</option>`).join('')
-      + succ.map(x => `<option value="${esc(x.id)}" ${x.id === io.applicant ? 'selected' : ''}>${esc(nm(x.id))}（${esc(decLabel(x.via))}の${E.isInkyoKey(x.via) ? '家督相続人' : '相続人'}）</option>`).join('');
+    // 申出人・作成者（親族）になれるのは、作成日（空欄なら今日）の時点で生存している者（一覧図に記載する相続人でも、既に死亡している者は申出をすることができない）
+    const refDate = parseDate(state.doc.created || '') || today();
+    const deadApp = est.heirs.map(h => h.id).concat(succ.map(x => x.id)).filter(id => deadOn(id, refDate));
+    const aliveHeirs = est.heirs.filter(h => !deadOn(h.id, refDate)), aliveSucc = succ.filter(x => !deadOn(x.id, refDate));
+    const deadSelApp = deadApp.includes(io.applicant) ? io.applicant : '';
+    io.applicantVia = (aliveSucc.find(x => x.id === io.applicant) || {}).via || '';
+    if (!aliveHeirs.some(h => h.id === io.applicant) && !io.applicantVia) io.applicant = '';
+    $('#ic-app').innerHTML = '<option value="">（選択してください）</option>' + aliveHeirs.map(h => `<option value="${esc(h.id)}" ${h.id === io.applicant ? 'selected' : ''}>${esc(nm(h.id))}</option>`).join('')
+      + aliveSucc.map(x => `<option value="${esc(x.id)}" ${x.id === io.applicant ? 'selected' : ''}>${esc(nm(x.id))}（${esc(decLabel(x.via))}の${E.isInkyoKey(x.via) ? '家督相続人' : '相続人'}）</option>`).join('');
     $('#ic-app').classList.toggle('need', !io.applicant);
     // 作成者（相続人）の候補：一覧図の相続人等のうち申出人以外
-    const kins = est.heirs.map(h => h.id).concat(succ.map(x => x.id)).filter((x, i, a) => x !== io.applicant && a.indexOf(x) === i);
+    const kins = aliveHeirs.map(h => h.id).concat(aliveSucc.map(x => x.id)).filter((x, i, a) => x !== io.applicant && a.indexOf(x) === i);
+    const deadSelKin = io.authorKin && deadApp.includes(io.authorKin) ? io.authorKin : '';
     if (!kins.includes(io.authorKin)) io.authorKin = '';
     $('#ic-akin').innerHTML = '<option value="">（選択してください）</option>' + kins.map(x => `<option value="${esc(x)}" ${x === io.authorKin ? 'selected' : ''}>${esc(nm(x))}</option>`).join('');
     $('#ic-akin').classList.toggle('need', io.authorType === 'kin' && !io.authorKin);
@@ -1263,6 +1269,10 @@
     const legal = compute('legal');
     const lst = [], must = [];
     const au0 = ichiranAuthor(io);
+    const refW = state.doc.created ? '作成日' : '今日';
+    if (deadSelApp) must.push(`申出人に選ばれていた${nm(deadSelApp)}は、${refW}（${wa(refDate)}）の時点で死亡しているので、申出人にできません。選択を外しました（死亡した相続人の地位を相続により承継した者は申出人になれます）。`);
+    if (deadSelKin) must.push(`作成者（相続人）に選ばれていた${nm(deadSelKin)}は、${refW}（${wa(refDate)}）の時点で死亡しているので、作成者にできません。選択を外しました。`);
+    if (deadApp.length) lst.push(`${deadApp.map(nm).join('・')}は、${refW}（${wa(refDate)}）の時点で死亡しているので、一覧図には記載しますが、申出人・作成者（相続人）の候補には出していません。`);
     if (au0.type === 'kin' && !io.authorKin) must.push('作成者（相続人）が選ばれていません。');
     if (au0.type === 'kin' && io.authorKin && !au0.addr) must.push(`作成者（${au0.name}）の住所が入力されていません。一覧図の作成者欄と、委任状の代理人の住所に使います。人物の「住所」に入力してください。`);
     if (au0.type === 'kin') lst.push('作成者を相続人の中から選んだときは、資格を「（親族）」と記載します。その者が申出人の親族（民法725条）であることを確認してください。委任による代理人は、申出人の親族又は戸籍法10条の2第3項に掲げる者（弁護士・司法書士・土地家屋調査士・税理士・社会保険労務士・弁理士・海事代理士・行政書士）に限られます（不動産登記規則247条2項2号）。');
