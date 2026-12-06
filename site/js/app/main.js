@@ -467,11 +467,17 @@
     const st = evClone(e => e.person === x), F = E.makeFacts(st, {}), dd = deathEv(D).date;
     return heirsOf(st, D, F).filter(v => v !== x && v !== D && deathEv(v) && (deathEv(v).date || '') > dd && heirsOf(st, v, F).includes(x));
   }
+  // 隠居（明治民法）：明治民法の施行（明治31年7月16日）から応急措置法の施行前（昭和22年5月2日）までに戸主であり得た者に限る。
+  // 普通隠居は満60年以上（明治民法752条1号）。特別隠居（疾病等・裁判所の許可：753条、婚姻による他家入籍：754条）と女戸主の隠居（755条）は年齢を問わない
+  const INKYO_FROM = '1898-07-16', INKYO_TO = '1947-05-02';
+  const inkyoCand = id => { const q = P(id); if (!q || q.third) return false; const b = birthEv(id)?.date, d = deathEv(id)?.date; return !(b && b > INKYO_TO) && !(d && d < INKYO_FROM); };
+  const inkyoKind = (id, iso) => { const b = birthEv(id)?.date; const at = iso || INKYO_TO; const age = b ? ageOn(b, at) : null; return age !== null && age >= 60 ? `普通隠居（満60年以上：明治民法752条）も可能です（${wa(at)}の時点で満${age}歳）。` : `${age !== null ? `${wa(at)}の時点で満${age}歳なので普通隠居（満60年以上：明治民法752条1号）はできず、` : ''}特別隠居（疾病・本家の相続又は再興その他やむを得ない事由による裁判所の許可：753条、婚姻による他家入籍：754条）${P(id)?.sex === 'F' ? 'か、女戸主の隠居（年齢を問わない：755条）' : ''}に限られます。`; };
   function openEvent(id, presetPerson, presetType, presetDec) {
     const e = id ? state.events.find(x => x.id === id) : { type: presetType || 'marriage', date: '', decedent: presetDec };
     edlg = { id };
     $('#edlg-title').textContent = id ? '事象を編集' : '事象を追加';
-    const types = ['marriage', 'divorce', 'ninchi', 'adoption', 'rien', 'houki', 'shikkaku', 'inkyo'].concat(id && ['birth', 'death'].includes(e.type) ? [e.type] : []);
+    const canInkyo = (id && e.type === 'inkyo') || (!id && presetPerson ? inkyoCand(presetPerson) : state.persons.some(q => inkyoCand(q.id)));
+    const types = ['marriage', 'divorce', 'ninchi', 'adoption', 'rien', 'houki', 'shikkaku'].concat(canInkyo ? ['inkyo'] : []).concat(id && ['birth', 'death'].includes(e.type) ? [e.type] : []);
     $('#edlg-body').innerHTML = `<label>種別<select id="g-type" ${id ? 'disabled' : ''}>${types.map(t => `<option value="${esc(t)}" ${t === e.type ? 'selected' : ''}>${esc(EV_LABEL[t])}</option>`).join('')}</select></label>
       <label>年月日<input id="g-date" value="${esc(e.date ? wa(e.date) : '')}" placeholder="例 平成2年3月1日"></label><small class="hint" id="h-gdate"></small>
       <div id="g-fields"></div>`;
@@ -506,11 +512,12 @@
           + `<small class="hint">候補は入力されている相続関係から絞っています（放棄した者が相続人となる相続だけを被相続人の候補にし、自分の相続は選べません）。再転相続：被相続人の相続人が、その相続について承認・放棄をしないで死亡したときは、その者の相続人（再転相続人）が被相続人の相続を放棄できます（民法916条）。「〇〇の相続人として」の候補は、被相続人の相続人で被相続人より後に死亡し、放棄した者がその相続人となる者です。</small>`;
       }
       else if (t === 'shikkaku') h = sel('対象者', 'g-person', e.person || pp, true) + sel0('被相続人', 'g-dec', e.decedent || (fixed ? '' : state.rootId)) + `<label>区分<select id="g-kind"><option ${e.kind === '欠格' ? 'selected' : ''}>欠格</option><option ${e.kind === '廃除' ? 'selected' : ''}>廃除</option></select></label><small class="hint">日付は、欠格は欠格事由が生じた日、廃除は審判が確定した日（遺言による廃除も同じ）を入力します。廃除できるのは遺留分を有する推定相続人（子・配偶者・直系尊属とその代襲者）に限られ、兄弟姉妹の廃除は考慮しません。</small>`;
-      else if (t === 'inkyo') h = sel('隠居した戸主', 'g-person', e.person || pp, true) + sel('家督相続人（空欄なら第一種法定家督相続人を自動で判定）', 'g-kadoku', e.kadokuHeir) + '<small class="hint">明治民法の隠居（752条〜757条）。隠居の届出の日に家督相続が開始します（964条1号・757条）。応急措置法の施行（昭和22年5月3日）前に限ります。隠居者がその後に死亡したときは、家族の死亡として遺産相続が開始します（992条）。被相続人の選択で「隠居による家督相続」を選べます。</small>';
+      else if (t === 'inkyo') { const cur = fixed || ($('#g-person') && $('#g-person').tagName === 'SELECT' ? $('#g-person').value : (e.person || pp)); const ids = state.persons.filter(q => inkyoCand(q.id) || q.id === e.person).map(q => q.id); h = (fixed ? fixedSel('隠居した戸主', 'g-person') : `<label>隠居した戸主<select id="g-person"><option value="">（選択）</option>${ids.map(q => `<option value="${esc(q)}" ${q === cur ? 'selected' : ''}>${esc(nm(q))}${birthEv(q)?.date ? '（' + esc(wa(birthEv(q).date)) + '生）' : ''}</option>`).join('')}</select></label>`) + sel('家督相続人（空欄なら第一種法定家督相続人を自動で判定）', 'g-kadoku', e.kadokuHeir) + '<small class="hint">明治民法の隠居（752条〜757条）。隠居の届出の日に家督相続が開始します（964条1号・757条）。応急措置法の施行（昭和22年5月3日）前に限ります。隠居者がその後に死亡したときは、家族の死亡として遺産相続が開始します（992条）。被相続人の選択で「隠居による家督相続」を選べます。</small>' + (cur ? `<small class="hint">${esc(nm(cur))}：${esc(inkyoKind(cur, parseDate($('#g-date').value || '') || ''))}</small>` : '') + `<small class="hint">候補は、明治民法の施行（明治31年7月16日）から昭和22年5月2日までに生存していた者（戸主であり得た者）に限っています。</small>`; }
       else h = '<p class="muted">出生・死亡は人物の編集画面で変更してください（日付のみここで変更できます）。</p>';
       $('#g-fields').innerHTML = h;
       if ($('#g-role')) $('#g-role').onchange = draw;
       if (t === 'houki') ['#g-person', '#g-dec'].forEach(q => { const el = $(q); if (el && el.tagName === 'SELECT') el.onchange = draw; });
+      if (t === 'inkyo' && $('#g-person') && $('#g-person').tagName === 'SELECT') $('#g-person').onchange = draw;
     };
     $('#g-type').onchange = () => { if ($('#g-role')) $('#g-role').remove(); draw(); }; draw();
     const f = () => { const v = $('#g-date').value, r = parseDate(v); $('#h-gdate').textContent = !v ? '' : r ? '→ ' + wa(r) : '日付を読み取れません'; };
@@ -530,7 +537,9 @@
     else if (t === 'houki') Object.assign(f, { person: v('#g-person'), decedent: v('#g-dec'), via: v('#g-via') });
     else if (t === 'shikkaku') Object.assign(f, { person: v('#g-person'), decedent: v('#g-dec'), kind: v('#g-kind') });
     else if (t === 'inkyo') Object.assign(f, { person: v('#g-person'), kadokuHeir: v('#g-kadoku') });
-    if (t === 'inkyo' && date && date > '1947-05-02') { notify('隠居は応急措置法の施行（昭和22年5月3日）前に限ります'); return false; }
+    if (t === 'inkyo' && date && date > INKYO_TO) { notify('隠居は応急措置法の施行（昭和22年5月3日）前に限ります'); return false; }
+    if (t === 'inkyo' && date && date < INKYO_FROM) { notify('明治民法の施行（明治31年7月16日）前の隠居は扱っていません'); return false; }
+    if (t === 'inkyo' && date && f.person && ((birthEv(f.person)?.date || '') > date || (deathEv(f.person)?.date && deathEv(f.person).date < date))) { notify('隠居の日に、隠居した戸主が生存していません'); return false; }
     const need = { marriage: ['a', 'b'], divorce: ['a', 'b'], ninchi: ['parent', 'child'], adoption: ['child'], rien: ['child'], houki: ['person', 'decedent'], shikkaku: ['person', 'decedent'], inkyo: ['person'] }[t] || [];
     if (need.some(k => !f[k]) || ((t === 'adoption' || t === 'rien') && !f.parents.length)) { notify('当事者を選択してください'); return false; }
     if ((t === 'houki' || t === 'shikkaku') && f.person === f.decedent) { notify('自分自身の相続を被相続人に選ぶことはできません'); return false; }
