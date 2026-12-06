@@ -22,7 +22,7 @@
 <meta property="og:image:height" content="640">
 <meta property="og:image:alt" content="相続関係説明図等メーカー（souzokufig）：アイコンとアプリ名・機能の説明">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="stylesheet" href="css/app.css?v=5962374f27">
+<link rel="stylesheet" href="css/app.css?v=7afb973783">
 </head>
 <body>
 <header>
@@ -46,6 +46,7 @@
     <button data-tab="ichiran">法定相続情報一覧図</button>
     <button data-tab="koseki">戸籍一覧</button>
     <button data-tab="kennin">遺言書検認申立書</button>
+    <button data-tab="houki">相続放棄申述書</button>
     <button data-tab="rules">時期別ルール</button>
     <button data-tab="data">データ</button>
   </nav>
@@ -72,7 +73,7 @@
   </div>
   <div class="panel">
     <div class="row between"><h2>身分事象（時系列）</h2><button class="pri" id="addEvent">＋ 事象を追加</button></div>
-    <p class="hint">出生・死亡は人物の編集画面で入力します。婚姻・離婚・認知・養子縁組・離縁・相続放棄・欠格/廃除はここで追加します（再婚・再縁組は事象を重ねて登録）。和暦（例：S30.4.1、平成2年3月1日）でも入力できます。</p>
+    <p class="hint">出生・死亡は人物の編集画面で入力します。婚姻・離婚・認知・養子縁組・離縁・相続放棄・欠格/廃除・隠居は、この「＋ 事象を追加」か、人物のカードの「＋事象」から追加します（人物のカードから追加すると、当事者はその人物に固定されます。再婚・再縁組は事象を重ねて登録）。和暦（例：S30.4.1、平成2年3月1日）でも入力できます。</p>
     <div id="eventList"></div>
   </div>
 </section>
@@ -159,6 +160,15 @@
   </div>
   <div id="knPages"></div>
 </section>
+<section class="pane" id="pane-houki" hidden>
+  <div class="panel noprint">
+    <h2>相続放棄申述書</h2>
+    <p class="hint">入力した情報を使って、家庭裁判所に提出する相続放棄申述書（裁判所の様式と同じ項目・配置）を作ります。被相続人は、入力タブで選んだ被相続人です。申述人ごとに1通作ります（申述人を選び替えて印刷してください）。</p>
+    <div id="hkBody"></div>
+    <div class="row"><button id="hkPrint" class="pri">申述書を印刷・PDF</button><small class="hint">A4縦（2枚）。</small></div>
+  </div>
+  <div id="hkPages"></div>
+</section>
 <section class="pane" id="pane-rules" hidden>
   <div class="panel"><h2>相続開始時期と適用される規定</h2><div id="rulesBody"></div></div>
 </section>
@@ -200,7 +210,7 @@
 <dialog id="edlg"><form method="dialog"><div class="dlg-h" id="edlg-title"></div><div class="dlg-b" id="edlg-body"></div>
   <div class="dlg-f"><button id="edlg-del" class="danger">削除</button><button id="edlg-cancel">キャンセル</button><button id="edlg-ok" class="pri">保存</button></div></form></dialog>
 <input type="file" id="hdrFile" accept=".json,application/json" hidden>
-<script src="js/engine/souzoku.js?v=446b58d1b0"></script>
-<script src="js/app/main.js?v=c5b3d629f7"></script>
+<script src="js/engine/souzoku.js?v=3953f8ebc6"></script>
+<script src="js/app/main.js?v=3e86ee16a2"></script>
 </body>
 </html>

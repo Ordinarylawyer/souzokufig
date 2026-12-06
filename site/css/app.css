@@ -73,6 +73,7 @@ legend{font-size:12px;color:var(--acc);font-weight:700}
 .koseki>tbody>tr>td:first-child{border-left:5px solid #c7ccd6}
 .koseki>tbody>tr.st-got>td:first-child{border-left-color:#3a9d5d}
 .koseki>tbody>tr.st-haiki>td:first-child{border-left-color:#d9822b}
+.koseki>tbody>tr.st-lost>td:first-child{border-left-color:#c0392b}
 .koseki>tbody>tr.st-na>td:first-child{border-left-style:dashed}
 .koseki tr.st-na>td{color:var(--mut)}
 .koseki tr.kcat-sep>td{font-size:12px;font-weight:700;color:#7a5a17;border-left:5px solid #e0b860!important;padding:5px 8px}
@@ -114,6 +115,11 @@ legend{font-size:12px;color:var(--acc);font-weight:700}
   body[data-print=kennin] #knPages{display:block!important}
   body[data-print=kennin] #knPages .kn-page{page:a4k;box-shadow:none;border:0;margin:0;padding:0}
   #knPages .kn-page+.kn-page{break-before:page}
+  body[data-print=houki] .pane,body[data-print=houki] header,body[data-print=houki] .tabs{display:none!important}
+  body[data-print=houki] #pane-houki{display:block!important}
+  body[data-print=houki] #hkPages{display:block!important}
+  body[data-print=houki] #hkPages .kn-page{page:a4k;box-shadow:none;border:0;margin:0;padding:0}
+  #hkPages .kn-page+.kn-page{break-before:page}
   #ininPrint .inin-page{page:a4w;border:0;box-shadow:none;margin:0;padding:0}
   #ichiranPrint .ic-page{page:a4i}
   #ichiranPrint .ic-page+.ic-page{break-before:page}
@@ -256,3 +262,43 @@ select.need{outline:2px solid var(--warn);outline-offset:1px}
 .kn-attl{margin:4px 0 4px 1.2em;padding:0}
 .kcase{margin-top:4px;font-size:.92em}.kcase input{margin:0 2px}
 .kn-att-sm .kn-v{font-size:inherit}
+
+/* 相続放棄申述書 */
+.hk-att td{font-size:9pt;line-height:1.55}.hk-attn{font-size:7.5pt}
+.hk-cb{display:inline-block;width:1.2em;font-family:sans-serif}
+.hk-main th small{font-size:7.5pt}
+.hk-age{margin-top:1mm}
+.hk-job{width:26mm;vertical-align:top}.hk-job div{font-size:8pt}
+.hk-rel{line-height:1.9}.hk-ind{display:inline-block;width:8.5em}
+.hk-rq{text-align:left!important;line-height:1.9;font-weight:normal}
+.hk-lbl{float:left;width:14mm;font-size:8.5pt;line-height:1.4}
+.hk-two{display:flex}.hk-two>div{flex:1}.hk-two>div+div{border-left:.3mm dotted #000;padding-left:2mm}
+.hk-shushi{letter-spacing:.3em;padding:5mm 10mm!important}
+.hk-riyu td{padding:2mm 4mm!important}
+.hk-know{margin:1mm 0 3mm 4mm}
+.hk-kgrid{display:grid;grid-template-columns:1fr 1fr;gap:2mm 6mm;margin-left:6mm}
+.hk-rlist{margin-left:6mm;line-height:2}
+.hk-other{border-left:.3mm solid #000;border-right:.3mm solid #000;border-radius:3mm;min-height:14mm;margin:1mm 0 2mm 6mm;padding:1mm 3mm}
+.kn-rep{border:1px solid #cbd;border-radius:4px;padding:6px 8px}
+.hk-main td{height:8mm;padding-top:.6mm!important;padding-bottom:.6mm!important}
+.hk-main .kn-zip,.hk-main .kn-kata{line-height:1.3}
+.hk-page .kn-top{height:36mm;margin-bottom:2.5mm}.hk-page .kn-uke{height:36mm}
+.hk-page .kn-sig td{height:13mm}
+.hk-page .kn-sigl{line-height:1.35}
+.hk-main .hk-lbl{float:none;display:inline-block;width:auto;margin-right:3mm}
+.hk-main .hk-two .hk-lbl{display:block}
+.hk-page .hk-att td{font-size:8.5pt;line-height:1.4}
+.hk-page .kn-jun td{padding-top:1mm!important;padding-bottom:1mm!important}
+.hk-age{margin-top:0}
+
+.hk-page .kn-sigl{width:34mm}
+.kn-blk+.kn-blk{border-top:0}
+.kn-blk{break-inside:avoid;page-break-inside:avoid}
+.kn-corp{display:block;font-size:8.5pt}
+.kn-cont .kn-blk:first-child{margin-top:0}
+.kn-blk:has(+.kn-blk){margin-bottom:0}
+.kn-sign .kn-v{display:block;padding-right:7mm}
+.kn-sign-sm .kn-v{font-size:9pt;line-height:1.4}
+.hk-addr2{font-size:8.5pt;margin-top:1mm}
+.fixed-p{display:block;padding:4px 0;font-weight:600}
+.hk-shushi-izou{letter-spacing:.05em}

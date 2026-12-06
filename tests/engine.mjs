@@ -220,6 +220,8 @@ function checkFinal(label, res, expect) {
   checkFinal('先に死亡した第三者への包括遺贈：効力を生じず相続人に帰属（994条1項・995条）', r, { X: '1/2', C: '1/2' });
   t = base(); r = run(t, [{ person: 'Z', share: '1/2', basis: 'hokatsu' }, { person: 'X', share: '1/4', basis: 'heir' }, { person: 'C', share: '1/4', basis: 'heir' }]);
   checkFinal('生存している受遺者への包括遺贈はそのまま', r, { Z: '1/2', X: '1/4', C: '1/4' });
+  t = base(); t.st.persons.find(p => p.id === 'Z').third = true; t.ev('houki', '2020-03-01', { person: 'Z', decedent: 'A' }); r = run(t, [{ person: 'Z', share: '1/2', basis: 'hokatsu' }, { person: 'X', share: '1/4', basis: 'heir' }, { person: 'C', share: '1/4', basis: 'heir' }]);
+  checkFinal('第三者が包括遺贈を放棄（家庭裁判所に申述）：効力を失い相続人に帰属（986条・990条・995条）', r, { X: '1/2', C: '1/2' });
 }
 // 17 再転相続：相続人Bが承認・放棄をしないで死亡し、Bの相続人（再転相続人）がAの相続を放棄
 { const base = () => { const t = mk(); const A = t.P('A', '1930-01-01'); const B = t.P('B', '1955-01-01', { f: A }); const X = t.P('X', '1957-01-01', { f: A }); const W = t.P('W', '1956-01-01'); t.marry(B, W, '1980-01-01');

@@ -728,6 +728,12 @@
         base.docs.push('will');
         return;
       }
+      // 第三者（相続人でない者）への包括遺贈が放棄された（家庭裁判所に申述した）とき：遺贈は効力を失い、受遺者が受けるべきであったものは相続人に帰属する（986条・990条・995条本文）
+      if (basis === 'hokatsu' && (F.persons.get(r.person) || {}).third && F.renounced(r.person, est.decId)) {
+        base.steps.push(`${F.name(r.person)}への包括遺贈（${fr.toJa()}）は、受遺者が放棄した（家庭裁判所に申述した）ので効力を失いました。受遺者が受けるべきであったものは相続人に帰属し（民法986条・990条・995条本文）、各相続人の法定相続分の割合で加えています。`);
+        lapsed = lapsed.add(fr); base.docs.push('will');
+        return;
+      }
       if ((basis === 'hokatsu' || basis === 'shitei') && predeceased(r.person)) {
         if (basis === 'shitei' && r.daishu !== 'no') base.warns.push(`${F.name(r.person)}への相続分の指定について、代襲者その他の者に承継させる意思（特段の事情）の有無（及びその対象）が選ばれていません。「なし」として扱っています。`);
         const why = basis === 'hokatsu'
