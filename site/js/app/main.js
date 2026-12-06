@@ -1641,13 +1641,18 @@
     const cbs = (cls, list, sel) => list.map(([v, l]) => `<label class="chk"><input type="checkbox" class="${esc(cls)}" value="${esc(v)}" ${sel.includes(v) ? 'checked' : ''}> ${esc(l)}</label>`).join('');
     // 再交付の申出は、当初の申出をした者が、その申出に係る登記所（一覧図が保管されている登記所）にする（不動産登記規則247条7項）ので、申出先の種別は一つだけ選ぶ
     if (m.re && m.kinds.length > 1) m.kinds = [m.kinds[0]];
+    // 必要書類一覧で一覧図の写しを取得済みにし、当初の申出の記録（申出人・申出先の登記所）を入力しているときは、その登記所を申出先にする（種別・管轄の候補から選ぶ必要はない）
+    const rec = m.re ? icRec(est.key) : null, ro = rec && splitOffice(rec.icOffice), recApp = rec && rec.icApp ? rec.icApp : '';
+    if (ro) Object.assign(m, ro, { auto: false });
+    const recAlive = recApp && !deadOn(recApp, parseDate(m.date) || today());
     const kindSel = m.re
       ? MO_KIND.map(([v0, l]) => `<label class="chk"><input type="radio" name="mo-kdr" class="mo-kd" value="${esc(v0)}" ${m.kinds[0] === v0 ? 'checked' : ''}> ${esc(l)}</label>`).join('')
       : cbs('mo-kd', MO_KIND, m.kinds);
     form.innerHTML = `<div class="grid2">
       <label class="span-all">申出書の種類<select id="mo-re"><option value="" ${m.re ? '' : 'selected'}>法定相続情報一覧図の保管及び交付の申出書（初めての申出）</option><option value="1" ${m.re ? 'selected' : ''}>法定相続情報一覧図の再交付の申出書</option></select></label>
-      ${m.re ? `<p class="hint span-all">再交付の申出は、当初の申出をした者が、その申出をした登記所（法定相続情報一覧図が保管されている登記所）にしかできません（不動産登記規則247条7項）。申出人には当初の申出人を選び、下の「申出先登記所の種別」で当初の申出のときの種別を<b>一つだけ</b>選んで、管轄の登記所の候補の中から、<b>法定相続情報一覧図が保管されている登記所</b>（一覧図の写しの認証文に記載された登記所）を選んでください。</p>
+      ${m.re ? `<p class="hint span-all">再交付の申出は、当初の申出をした者が、その申出をした登記所（法定相続情報一覧図が保管されている登記所）にしかできません（不動産登記規則247条7項）。${ro ? '申出人には当初の申出人を選んでください。申出先は、必要書類一覧に記録した保管登記所によります。' : `申出人には当初の申出人を選び、下の「申出先登記所の種別」で当初の申出のときの種別を<b>一つだけ</b>選んで、管轄の登記所の候補の中から、<b>法定相続情報一覧図が保管されている登記所</b>（一覧図の写しの認証文に記載された登記所）を選んでください。${rec ? '' : '必要書類一覧で一覧図の写しを取得済みにして当初の申出人・申出先の登記所を記録しておくと、申出先が自動で入り、申出人が当初の申出人かを確認できます。'}`}</p>
 ` : ''}
+      ${rec ? `<div class="span-all mo-rec"><b>必要書類一覧の記録</b>（${esc(decLabel(est.key))}の法定相続情報一覧図の写し）　当初の申出人：${esc(recApp ? nm(recApp) : '（未入力）')}　保管登記所：${esc(rec.icOffice || '（未入力）')}${rec.icDate ? '　写しの作成：' + esc(wa(rec.icDate)) : ''}${recAlive && recApp !== io.applicant ? ' <button type="button" id="mo-recapp">申出人を当初の申出人にする</button>' : ''}<br><small class="muted">記録は必要書類一覧の「法定相続情報一覧図の写し」の行で変更できます。</small></div>` : ''}
       <label>${m.re ? '再交付申出年月日' : '申出年月日'}（空欄なら今日）<input id="mo-date" value="${esc(m.date)}" placeholder="例：令和8年12月10日"></label>
       <label>申出人の連絡先（人物の電話番号）<input value="${esc((P(io.applicant) || {}).tel || '')}" disabled></label>
       <label>代理人<select id="mo-arel"><option value="" ${!m.agentRel ? 'selected' : ''}>${esc(auT === 'self' ? 'なし（申出人本人）' : '一覧図の作成者（委任による代理人）')}</option>${auT !== 'self' ? `<option value="none" ${m.agentRel === 'none' ? 'selected' : ''}>なし（申出人本人が申出をする）</option>` : ''}<option value="houtei" ${m.agentRel === 'houtei' ? 'selected' : ''}>法定代理人（親権者・成年後見人等）</option></select></label>
@@ -1657,14 +1662,14 @@
       <label>交付方法<select id="mo-deliv"><option value="">（選択）</option><option value="madoguchi" ${m.delivery === 'madoguchi' ? 'selected' : ''}>窓口で受取</option><option value="yuso" ${m.delivery === 'yuso' ? 'selected' : ''}>郵送</option></select></label>
       ${m.re ? '' : `<label>被相続人名義の不動産<select id="mo-fd"><option value="">（選択）</option><option value="yes" ${m.fudosan === 'yes' ? 'selected' : ''}>有</option><option value="no" ${m.fudosan === 'no' ? 'selected' : ''}>無</option></select></label>
       <label class="span-all">不動産所在事項又は不動産番号（有の場合）<textarea id="mo-fdt" rows="2" ${m.fudosan === 'yes' ? '' : 'disabled'}>${esc(m.fudosanText)}</textarea></label>`}
-      <div class="span-all"><b>申出先登記所の種別</b>${m.re ? '（一つだけ。当初の申出のときの種別）' : ''} ${kindSel}</div>
-      <div class="span-all" id="mo-cands"><span class="muted">管轄の登記所を調べています…</span></div>
-      <label>申出先：（地方）法務局<input id="mo-kyoku" value="${esc(m.kyoku)}" placeholder="例：大阪" size="10"></label>
-      <label>支局・出張所<input id="mo-shi" value="${esc(m.shikyoku)}" placeholder="例：北大阪（空欄なら本局）" size="12"></label>
+      ${ro ? '<p class="hint span-all">申出先は、記録した保管登記所です（申出先登記所の種別を選ぶ必要はありません）。</p>' : `<div class="span-all"><b>申出先登記所の種別</b>${m.re ? '（一つだけ。当初の申出のときの種別）' : ''} ${kindSel}</div>
+      <div class="span-all" id="mo-cands"><span class="muted">管轄の登記所を調べています…</span></div>`}
+      <label>申出先：（地方）法務局<input id="mo-kyoku" value="${esc(m.kyoku + (ro && m.kk ? m.kk : ''))}" placeholder="例：大阪" size="10" ${ro ? 'disabled' : ''}></label>
+      <label>支局・出張所<input id="mo-shi" value="${esc(m.shikyoku + (ro ? m.sk : ''))}" placeholder="例：北大阪（空欄なら本局）" size="12" ${ro ? 'disabled' : ''}></label>
     </div><p class="hint">申出先は、被相続人の本籍地・最後の住所地、申出人の住所地、又は被相続人を表題部所有者・所有権の登記名義人とする不動産の所在地を管轄する登記所です（不動産登記規則247条1項）。代理人によって申出をするときは、申出人の法定代理人か、その委任による代理人（親族又は戸籍法10条の2第3項に掲げる者）に限られます（同条2項2号）。郵送の場合、送付先は申出人（又は代理人）の表示欄の住所（事務所）となります（様式の注記。同項7号）。代理人によって申出をするときは、代理人の権限を証する書面（委任状、法定代理人なら親権者であることが分かる戸籍謄本・後見登記等の登記事項証明書など）を添付します（同条3項7号）。${m.re ? '再交付の申出にも、申出人の氏名・住所を確認できる公的書類と、代理人の権限を証する書面の規定が準用されます（同条7項・3項6号・7号）。申出書は、法務局が公開している再交付の申出書の様式の項目と配置によります。' : '申出書は、規則上の様式ではなく法務局が公開している様式（別記第1号様式）の項目と配置によります。'}</p>`;
     const up = () => {
       const g = q => $(q); const pv = { agentRel: m.agentRel, fudosan: m.fudosan, kyoku: m.kyoku, shikyoku: m.shikyoku, kinds: m.kinds.join() };
-      Object.assign(m, { re: g('#mo-re').value === '1', date: g('#mo-date').value.trim(), agentRel: g('#mo-arel').value, purposes: $$('.mo-pu').filter(c => c.checked).map(c => c.value), purposeOther: g('#mo-puo').value.trim(), copies: g('#mo-copies').value.trim(), delivery: g('#mo-deliv').value, kinds: $$('.mo-kd').filter(c => c.checked).map(c => c.value), kyoku: g('#mo-kyoku').value.trim(), shikyoku: g('#mo-shi').value.trim() });
+      Object.assign(m, { re: g('#mo-re').value === '1', date: g('#mo-date').value.trim(), agentRel: g('#mo-arel').value, purposes: $$('.mo-pu').filter(c => c.checked).map(c => c.value), purposeOther: g('#mo-puo').value.trim(), copies: g('#mo-copies').value.trim(), delivery: g('#mo-deliv').value, kinds: ro ? m.kinds : $$('.mo-kd').filter(c => c.checked).map(c => c.value), kyoku: ro ? m.kyoku : g('#mo-kyoku').value.trim(), shikyoku: ro ? m.shikyoku : g('#mo-shi').value.trim() });
       if (g('#mo-fd')) Object.assign(m, { fudosan: g('#mo-fd').value, fudosanText: g('#mo-fdt').value });
       // 法務局・支局等の名を手で変えたときは、自動の選択をやめ、様式の「（地方）法務局」「支局・出張所」のまま書く
       if (m.kyoku !== pv.kyoku || m.shikyoku !== pv.shikyoku) Object.assign(m, { kk: '', sk: '', auto: false });
@@ -1674,6 +1679,7 @@
       save(); renderIchiran();
     };
     form.querySelectorAll('input:not([disabled]),select,textarea').forEach(e => { e.onchange = up; });
+    if ($('#mo-recapp')) $('#mo-recapp').onclick = () => { io.applicant = recApp; save(); renderIchiran(); };
     moCands(est, m);
     // 様式
     const dp = P(est.decId) || {}, app = P(io.applicant) || {}, F = res.F;
@@ -1714,9 +1720,18 @@
     if (!m.purposes.length) warn.push('申出書：利用目的を選んでください（同項3号）。');
     if (!m.copies) warn.push('申出書：必要な写しの通数が入力されていません（同項4号）。');
     if (m.re) {
-      if (m.kinds.length !== 1) warn.push('申出書（再交付）：申出先登記所の種別を一つ選び、法定相続情報一覧図が保管されている登記所を選んでください（不動産登記規則247条7項）。');
-      if (!m.kyoku) warn.push('申出書（再交付）：申出先（法定相続情報一覧図が保管されている登記所）を入力してください。');
-      warn.push(`申出書（再交付）：再交付の申出ができるのは、当初の申出をした者に限られます（不動産登記規則247条7項）。申出人（${app.name || '未選択'}）が当初の申出人であることを確認してください。`);
+      // 申出先：記録した保管登記所があればそれによる。記録がないか読み取れないときは、種別を一つ選び、管轄の登記所の候補から保管登記所を選ぶ
+      if (rec && rec.icOffice && !ro) warn.push(`申出書（再交付）：必要書類一覧に記録した登記所名「${rec.icOffice}」を、法務局と支局・出張所に分けられません。「大阪法務局北出張所」「神戸地方法務局」のように入力してください。`);
+      if (!ro) {
+        if (m.kinds.length !== 1) warn.push('申出書（再交付）：申出先登記所の種別を一つ選び、法定相続情報一覧図が保管されている登記所を選んでください（不動産登記規則247条7項）。');
+        if (!m.kyoku) warn.push('申出書（再交付）：申出先（法定相続情報一覧図が保管されている登記所）を入力してください。');
+      }
+      // 申出人：再交付の申出ができるのは、当初の申出（同条1項）をした者に限られる（同条7項）
+      if (!recApp) warn.push(`申出書（再交付）：再交付の申出ができるのは、当初の申出をした者に限られます（不動産登記規則247条7項）。申出人（${app.name || '未選択'}）が当初の申出人であることを確認してください。${rec ? '' : '必要書類一覧で一覧図の写しを取得済みにし、当初の申出人を記録すると、ここで確認できます。'}`);
+      else if (!recAlive) warn.push(`申出書（再交付）：当初の申出人（${nm(recApp)}）は死亡しています。再交付の申出ができるのは当初の申出をした者に限られる（不動産登記規則247条7項）ので、再交付の申出はできません。当初の申出人の相続人等は、相続人の地位を相続により承継した者として改めて保管及び交付の申出（同条1項）をすることが考えられます。申出先の登記所に確認してください。`);
+      else if (io.applicant !== recApp) warn.push(`申出書（再交付）：申出人（${app.name || '未選択'}）は、記録した当初の申出人（${nm(recApp)}）と異なります。再交付の申出ができるのは当初の申出をした者に限られます（不動産登記規則247条7項）。`);
+      // 保存期間：法定相続情報一覧図つづり込み帳は作成の年の翌年から5年間（同規則28条の2第6号）。経過後は一覧図が保管されておらず、再交付を受けられないことがある
+      if (rec && rec.icDate && (parseDate(m.date) || today()) > icKeepEnd(rec.icDate)) warn.push(`申出書（再交付）：一覧図の写しの作成（${wa(rec.icDate)}）から、法定相続情報一覧図つづり込み帳の保存期間（作成の年の翌年から5年間。不動産登記規則28条の2第6号）を経過している可能性があります。保管登記所に確認し、保管されていないときは改めて保管及び交付の申出（同規則247条1項）をしてください。`);
       return warn;
     }
     if (!m.fudosan) warn.push('申出書：被相続人名義の不動産の有無を選んでください。');
@@ -1728,6 +1743,31 @@
   }
   // ===== 必要書類一覧 =====
   // 取得済みの一覧図の写しに相続人の住所が記載されているか（必要書類一覧で選ぶ。未選択なら一覧図タブの「相続人の住所」の設定）
+  // 一覧図の写しの記録（当初の申出人・申出先の登記所・写しの作成年月日）。再交付の申出は、当初の申出をした者が、その申出に係る登記所にする（不動産登記規則247条7項）ので、
+  // 再交付の申出書で申出先を補い、申出人が当初の申出人か、申出先が保管登記所かを確かめるのに使う。取得済みにしたものだけ
+  const icRec = K => { const r = state.koseki[`${K}:iccopy`]; return r && r.status === 'got' ? r : null; };
+  // 当初の申出人の候補：その相続の相続人と、相続人の地位を相続により承継した者（同条1項）
+  function icAppCands(resK, K) {
+    const est = resK && !resK.error && resK.estates.find(e => e.key === K); if (!est) return [];
+    const out = est.heirs.map(h => ({ id: h.id, label: nm(h.id) }));
+    est.heirs.forEach(h => {
+      if (!h.subsequent) return;
+      const sub = resK.estates.find(e => e.key === (h.subsequentInkyo ? E.inkyoKey(h.id) : h.id)); if (!sub) return;
+      sub.heirs.forEach(x => { if (!out.some(y => y.id === x.id)) out.push({ id: x.id, label: `${nm(x.id)}（${decLabel(sub.key)}の${E.isInkyoKey(sub.key) ? '家督相続人' : '相続人'}）` }); });
+    });
+    return out;
+  }
+  // 登記所名（例「大阪法務局北出張所」「神戸地方法務局」）を、申出書の「（地方）法務局」と「支局・出張所」に分ける
+  function splitOffice(str) {
+    const t = String(str || '').replace(/[\s　]+/g, '').replace(/（支局・出張所）$/, '');
+    const m = t.match(/^(.+?)(（地方）法務局|地方法務局|法務局)(.*)$/); if (!m) return null;
+    const r = m[3].replace(/本局$/, '').match(/^(.*?)(支局|出張所)?$/);
+    return { kyoku: m[1], kk: m[2] === '（地方）法務局' ? '' : m[2], shikyoku: r[1], sk: r[1] ? (r[2] || '') : '' };
+  }
+  // 申出書に入力した申出先を、登記所名の文字列にする（法務局・支局等を手で入力したときは、地方法務局かどうか分からないので「（地方）法務局」のまま）
+  const officeOf = m => !m.kyoku ? '' : m.kk ? m.kyoku + m.kk + m.shikyoku + m.sk : `${m.kyoku}（地方）法務局${m.shikyoku ? m.shikyoku + '（支局・出張所）' : ''}`;
+  // 法定相続情報一覧図つづり込み帳の保存期間は、作成の年の翌年から5年間（不動産登記規則28条の2第6号）。写しの作成の年を目安にする
+  const icKeepEnd = iso => iso ? `${+iso.slice(0, 4) + 5}-12-31` : '';
   const icAddrOf = K => { const v = (state.koseki[`${K}:iccopy`] || {}).icAddr; return typeof v === 'boolean' ? v : !!state.ichiran.addr; };
   function buildKoseki(res, resC, resK) {
     const F = res.F; const items = []; const seen = new Set();
@@ -1992,6 +2032,12 @@
         <td><small>${it.doc ? '' : (p.honseki ? '本籍 ' + esc(p.honseki) : '') + (p.honsekiHist && !parts.length ? '<br>' + esc(p.honsekiHist).replace(/\n/g, '<br>') : '')}</small></td>
         <td>${stat}
           ${/:iccopy$/.test(it.key) ? `<label class="kicno-w"><small>法定相続情報番号（メモ）</small><input class="kicno" data-k="${esc(it.key)}" value="${esc(k.icNo || '')}" placeholder="11桁の番号" size="16"></label>` : ''}
+          ${/:iccopy$/.test(it.key) && st === 'got' ? (() => { const K0 = it.key.replace(/:iccopy$/, ''), cands = icAppCands(resK, K0), mo = state.ichiran.mo || {}, canCopy = state.ichiran.dec === K0 && mo.on && !mo.re && (mo.kyoku || state.ichiran.applicant);
+            return `<div class="kicrec"><small><b>当初の申出の記録</b>（再交付の申出書で、申出人・申出先の確認に使います）</small>
+            <label><small>申出人</small><select class="kicapp" data-k="${esc(it.key)}"><option value="">（未入力）</option>${cands.map(c => `<option value="${esc(c.id)}" ${c.id === k.icApp ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}${k.icApp && !cands.some(c => c.id === k.icApp) ? `<option value="${esc(k.icApp)}" selected>${esc(nm(k.icApp) || '（不明）')}</option>` : ''}</select></label>
+            <label><small>申出先の登記所（一覧図の保管登記所）</small><input class="kicoff" data-k="${esc(it.key)}" value="${esc(k.icOffice || '')}" placeholder="例：大阪法務局北出張所"></label>
+            <label><small>写しの作成年月日（認証文の日付）</small><input class="kicdate" data-k="${esc(it.key)}" value="${esc(k.icDate ? wa(k.icDate) : '')}" placeholder="例：令和8年10月5日" size="14"></label>
+            ${canCopy ? `<button type="button" class="kicfrom" data-k="${esc(it.key)}">一覧図タブの申出書の申出人・申出先を入れる</button>` : ''}</div>`; })() : ''}
           <input class="km" data-k="${esc(it.key)}" value="${esc(k.memo || '')}" placeholder="${esc(parts.length ? 'この書類全体のメモ' : 'メモ（請求先・取得日等）')}">
           ${st === 'haiki' ? `<div class="haiki">${parts.length ? '廃棄・滅失により交付を受けられない除籍・改製原戸籍について、' : ''}市区町村長の「除籍等の謄本を交付することができない」旨の証明書（いわゆる廃棄証明書・告知書）を取得してください。相続登記では、戸籍・残存する除籍等の謄本に加えこの証明書があれば足り、「他に相続人はない」旨の相続人全員の証明書は不要です（平成28年3月11日法務省民二第219号通達。明治5年式戸籍（壬申戸籍）を除く）。</div>` : ''}${st === 'lost' ? `<div class="haiki">遺言書を紛失したときは、遺言の内容を他の資料で確認することになります。公正証書遺言は公証役場で謄本の交付を受けられ、法務局に保管されている自筆証書遺言は遺言書情報証明書の交付を受けられます。検認を経た自筆証書遺言は、検認の調書（家事事件手続法211条）を含む家庭裁判所の事件記録の謄写等を請求できます（同法47条1項。当事者以外は利害関係の疎明と家庭裁判所の許可が必要。記録の保存期間を経過していることもあります）。必要書類一覧に「検認調書の謄写」を加えています。</div>` : ''}</td></tr>`;
     });
@@ -2005,6 +2051,10 @@
     $$('.km').forEach(s => s.onchange = () => { K(s.dataset.k).memo = s.value; save(); });
     // 法定相続情報番号：アプリでは使わないメモ。相続登記では、一覧図の写しに代えて法定相続情報番号（11桁）を提供することで、相続を証する情報（一覧図に住所が記載されていれば住所を証する情報も）の提供に代えられる（不動産登記規則37条の3）
     $$('.kicno').forEach(s => s.onchange = () => { K(s.dataset.k).icNo = zen2han(s.value).trim().slice(0, 40); s.value = K(s.dataset.k).icNo; save(); });
+    $$('.kicapp').forEach(s => s.onchange = () => { K(s.dataset.k).icApp = s.value; save(); });
+    $$('.kicoff').forEach(s => s.onchange = () => { K(s.dataset.k).icOffice = s.value.replace(/[\s　]+/g, '').slice(0, 60); s.value = K(s.dataset.k).icOffice; s.classList.toggle('need', !!s.value && !splitOffice(s.value)); save(); });
+    $$('.kicdate').forEach(s => s.onchange = () => { const d = parseDate(s.value.trim()); K(s.dataset.k).icDate = d || ''; if (d) s.value = wa(d); s.classList.toggle('need', !!s.value.trim() && !d); save(); });
+    $$('.kicfrom').forEach(b => b.onclick = () => { const k = K(b.dataset.k), mo = moState(); if (state.ichiran.applicant) k.icApp = state.ichiran.applicant; if (mo.kyoku) k.icOffice = officeOf(mo); save(); renderKoseki(); });
     $$('.kicaddr').forEach(c => c.onchange = () => { K(c.dataset.k).icAddr = c.checked; save(); renderKoseki(); });
     $$('.kc-era, .kc-y, .kc-n').forEach(s => s.onchange = () => { const k = K(s.dataset.k); const c = k.caseNo = k.caseNo || { era: '令和', y: '', n: '' }; if (s.classList.contains('kc-era')) c.era = s.value; else { c[s.classList.contains('kc-y') ? 'y' : 'n'] = s.classList.contains('kc-y') ? caseNum(s.value) : caseNum(s.value).replace(/元/g, ''); s.value = c[s.classList.contains('kc-y') ? 'y' : 'n']; } save(); });
     $$('.kp-kind').forEach(s => s.onchange = () => { const x = part(s); if (x) x.kind = s.value; save(); });
@@ -2132,6 +2182,7 @@
     // （必要書類一覧では、亡甲野花子等の一覧図にも必要なものを除き「一覧図で代替」の区分にまとまる）
     const got = (key, memo) => { s.koseki[key] = Object.assign(s.koseki[key] || {}, { status: 'got', memo }); };
     got(`${taro}:iccopy`, '大阪法務局北出張所で交付を受けた（3通）');
+    Object.assign(s.koseki[`${taro}:iccopy`], { icApp: susu, icOffice: '大阪法務局北出張所', icDate: '2026-11-20' });
     got(`${taro}:jumin`, '大阪市北区役所で住民票の除票を取得');
     got(`${ichi}:b2d`, '大阪市北区役所・豊中市役所で取得');
     got(`${hana}:b2d`, '大阪市北区役所で取得');
@@ -3159,7 +3210,24 @@
   $('#hkPrint').onclick = () => { document.body.dataset.print = 'houki'; try { window.print(); } catch (e) { notify('印刷できません'); } setTimeout(() => { delete document.body.dataset.print; }, 500); };
   $('#knPrint').onclick = () => { document.body.dataset.print = 'kennin'; try { window.print(); } catch (e) { notify('印刷できません'); } setTimeout(() => { delete document.body.dataset.print; }, 500); };
   $('#ic-mo').onchange = () => { moState().on = $('#ic-mo').checked; save(); renderIchiran(); };
-  $('#ic-moprint').onclick = () => { document.body.dataset.print = 'moushide'; try { window.print(); } catch (e) { notify('印刷できません'); } setTimeout(() => { delete document.body.dataset.print; }, 500); };
+  // 初めての申出の申出書を作るときに、その申出人・申出先を必要書類一覧の一覧図の写しの記録とメモに反映し、「取得済」にするかを問う（再交付の申出書で使う。同じ内容では一度だけ問う）
+  let moRecAsked = '';
+  async function moRecAsk() {
+    const io = state.ichiran, m = moState(); if (!m.on || m.re || !io.dec) return;
+    const resK = ichiranCompute(); if (!resK || resK.error || !resK.estates.some(e => e.key === io.dec && !e.presumptive)) return;
+    const key = `${io.dec}:iccopy`, cur = state.koseki[key] || {}, office = officeOf(m);
+    const memo = `${wa(parseDate(m.date) || today())}${office ? '、' + office : ''}に保管及び交付の申出${m.copies ? `（写し${m.copies}通）` : ''}`;
+    if (cur.status === 'got' && (cur.icApp || '') === (io.applicant || cur.icApp || '') && (cur.icOffice || '') === (office || cur.icOffice || '') && (cur.memo || '').includes(memo)) return;
+    const sig = [io.dec, io.applicant, office, memo].join('|'); if (moRecAsked === sig) return; moRecAsked = sig;
+    const ok = await ask(`この申出書の内容を、必要書類一覧の「${decLabel(io.dec)}の法定相続情報一覧図の写し」に反映し、ステータスを「取得済」にしますか？\n\n・当初の申出人：${io.applicant ? nm(io.applicant) : '（未選択）'}\n・申出先の登記所：${office || '（未入力）'}\n・メモ：${memo}\n\n取得済にすると、この一覧図の写しで代えられる戸籍等は「一覧図で代替」にまとめられ、再交付の申出書ではこの記録を使います。写しの交付を受けたら、写しの作成年月日（認証文の日付）を必要書類一覧で入力してください。\n（OK・キャンセルのどちらでも、続けて印刷の画面を開きます。）`);
+    if (!ok) return;
+    const k = state.koseki[key] = Object.assign(state.koseki[key] || { memo: '' }, { status: 'got' });
+    if (io.applicant) k.icApp = io.applicant;
+    if (office) k.icOffice = office;
+    k.memo = (!k.memo ? memo : k.memo.includes(memo) ? k.memo : `${k.memo}／${memo}`).slice(0, 300);
+    save(); notify('必要書類一覧の一覧図の写しに反映し、取得済にしました');
+  }
+  $('#ic-moprint').onclick = async () => { await moRecAsk(); document.body.dataset.print = 'moushide'; try { window.print(); } catch (e) { notify('印刷できません'); } setTimeout(() => { delete document.body.dataset.print; }, 500); };
   $('#ic-ininprint').onclick = () => { document.body.dataset.print = 'inin'; try { window.print(); } catch (e) { notify('印刷できません'); } setTimeout(() => { delete document.body.dataset.print; }, 500); };
   $('#ic-created').onchange = () => { state.doc.created = $('#ic-created').value; save(); renderIchiran(); };
   $('#ic-print').onclick = doPrint;
@@ -3168,7 +3236,7 @@
     const s2 = JSON.parse(JSON.stringify(state));
     const map = new Map();
     s2.persons.forEach((p, i) => { map.set(p.id, '人物' + (i + 1)); p.name = '人物' + (i + 1); ['kana', 'zip', 'tel', 'honseki', 'address', 'toukiAddress', 'honsekiHist', 'note'].forEach(k => { if (p[k]) p[k] = ''; }); if (p.ward) Object.assign(p.ward, { name: p.ward.name ? '（成年後見人等）' : '', kana: '', zip: '', tel: '', address: '', repName: '' }); if (p.repName) p.repName = ''; });
-    Object.values(s2.koseki || {}).forEach(k => { if (k.memo) k.memo = ''; delete k.caseNo; delete k.icNo; (k.parts || []).forEach(x => { x.text = ''; x.memo = ''; }); });
+    Object.values(s2.koseki || {}).forEach(k => { if (k.memo) k.memo = ''; delete k.caseNo; delete k.icNo; delete k.icOffice; delete k.icDate; (k.parts || []).forEach(x => { x.text = ''; x.memo = ''; }); });
     Object.values(s2.adjust || {}).forEach(a => { (a.items || []).forEach(x => { x.memo = ''; }); a.notes = (a.notes || []).map(() => '（注記）'); });
     s2.doc = { author: '', created: '' };
     if (s2.ichiran) { s2.ichiran.authorAddr = ''; if (s2.ichiran.mo) ['agentTel', 'lgName', 'lgAddr', 'lgTel', 'fudosanText', 'purposeOther'].forEach(k => { if (s2.ichiran.mo[k]) s2.ichiran.mo[k] = ''; }); }
@@ -3220,7 +3288,7 @@
     const so = obj(src.opts), byDec = {};
     Object.entries(obj(so.illegitByDec)).forEach(([k, v]) => { const m = dk(k); if (m) byDec[m] = pick(v, ['equal', 'half'], 'equal'); });
     const koseki = {};
-    Object.entries(obj(src.koseki)).slice(0, 2000).forEach(([k, v]) => { const vv = obj(v); const e = { status: pick(vv.status, Object.keys(KS_ALL), 'todo'), memo: str(vv.memo, 300) }; const parts = arr(vv.parts).slice(0, 30).map(x => { const o = obj(x); return { kind: pick(o.kind, Object.keys(KK), 'other'), text: str(o.text, 300), status: pick(o.status, Object.keys(KS), 'todo'), memo: str(o.memo, 300) }; }); if (parts.length) e.parts = parts; if (vv.icNo && /:iccopy$/.test(String(k))) e.icNo = str(vv.icNo, 40); if (typeof vv.icAddr === 'boolean' && /:iccopy$/.test(String(k))) e.icAddr = vv.icAddr; if (vv.caseNo && isHoukiKey(String(k))) { const c = obj(vv.caseNo); e.caseNo = { era: pick(c.era, CASE_ERAS, '令和'), y: caseNum(str(c.y, 6)).slice(0, 3), n: caseNum(str(c.n, 20)).replace(/元/g, '').slice(0, 8) }; } koseki[str(k, 200)] = e; });
+    Object.entries(obj(src.koseki)).slice(0, 2000).forEach(([k, v]) => { const vv = obj(v); const e = { status: pick(vv.status, Object.keys(KS_ALL), 'todo'), memo: str(vv.memo, 300) }; const parts = arr(vv.parts).slice(0, 30).map(x => { const o = obj(x); return { kind: pick(o.kind, Object.keys(KK), 'other'), text: str(o.text, 300), status: pick(o.status, Object.keys(KS), 'todo'), memo: str(o.memo, 300) }; }); if (parts.length) e.parts = parts; if (vv.icNo && /:iccopy$/.test(String(k))) e.icNo = str(vv.icNo, 40); if (typeof vv.icAddr === 'boolean' && /:iccopy$/.test(String(k))) e.icAddr = vv.icAddr; if (/:iccopy$/.test(String(k))) { if (vv.icApp) e.icApp = str(vv.icApp, 60); if (vv.icOffice) e.icOffice = str(vv.icOffice, 60).replace(/[\s　]+/g, ''); if (/^\d{4}-\d{2}-\d{2}$/.test(String(vv.icDate || '')) && parseDate(vv.icDate)) e.icDate = vv.icDate; } if (vv.caseNo && isHoukiKey(String(k))) { const c = obj(vv.caseNo); e.caseNo = { era: pick(c.era, CASE_ERAS, '令和'), y: caseNum(str(c.y, 6)).slice(0, 3), n: caseNum(str(c.n, 20)).replace(/元/g, '').slice(0, 8) }; } koseki[str(k, 200)] = e; });
     const adjust = {};
     Object.entries(obj(src.adjust)).forEach(([k, v]) => {
       const m = dk(k); if (!m) return; const vv = obj(v);
