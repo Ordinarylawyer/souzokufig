@@ -1784,7 +1784,7 @@
     const nCat = { legal: 0, concrete: 0, ichiran: 0, touki: 0 }; allItems.forEach(it => nCat[it.cat]++);
     const nIc = allItems.filter(it => it.ic).length;
     const CAT = { legal: '法定相続分', concrete: '具体的事情', ichiran: '一覧図のみ', touki: '登記・調停' };
-    const SEP = { concrete: 'ここから下は、具体的事情を踏まえる場合に追加で必要なもの', ichiran: 'ここから下は、法定相続情報一覧図の申出にだけ必要なもの（戸籍の記載だけで判断するため、相続放棄をした者等も含む）', touki: 'ここから下は、相続登記・遺産分割調停をする場合に必要なもの（「一覧図」の印があるものは、一覧図に相続人の住所を記載するため、法定相続情報一覧図の申出にも必要）' };
+    const SEP = { concrete: 'ここから下は、具体的事情を踏まえる場合に追加で必要なもの', ichiran: 'ここから下は、法定相続情報一覧図の申出にだけ必要なもの（戸籍の記載だけで判断するため、相続放棄をした者等も含む）', touki: 'ここから下は、相続登記・遺産分割調停をする場合に必要なもの（「一覧図」の印があるものは、一覧図に相続人の住所を記載するときは、法定相続情報一覧図の申出にも必要）' };
     const icLabel = it => icDecs.length > 1 ? '一覧図：' + it.ic.slice().sort((a, b) => icDecs.indexOf(a) - icDecs.indexOf(b)).map(decLabel).join('・') : '一覧図';
     let h = `<p class="summary">${icOnly ? '法定相続情報一覧図の申出に必要なもの ' : '全'}${items.length}件：未取得 ${cnt.todo}／取得済 ${cnt.got}／廃棄・滅失あり ${cnt.haiki}／不要 ${cnt.na}${cnt.lost ? `／紛失 ${cnt.lost}` : ''}</p>`;
     h += `<div class="kcat-legend"><span class="kcat-sw cat-legal">${esc(CAT.legal)}</span> 法定相続分（相続人の範囲と割合）の確認に必要なもの ${nCat.legal}件　<span class="kcat-sw cat-concrete">${esc(CAT.concrete)}</span> 具体的事情（遺言・遺産分割・相続分の譲渡等）を踏まえて取得者を確認する場合に追加で必要なもの ${nCat.concrete}件${nCat.ichiran ? `　<span class="kcat-sw cat-ichiran">${esc(CAT.ichiran)}</span> 法定相続情報一覧図の申出にだけ必要なもの ${nCat.ichiran}件` : ''}${nCat.touki ? `　<span class="kcat-sw cat-touki">${esc(CAT.touki)}</span> 相続登記・遺産分割調停をする場合に必要なもの ${nCat.touki}件` : ''}`
