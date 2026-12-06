@@ -81,6 +81,12 @@ legend{font-size:12px;color:var(--acc);font-weight:700}
 .kcat-sw.cat-legal,.cat-legal .kcat-tag{background:#dce9f8;border-color:#8fb1d9;color:#24507f}
 .kcat-sw.cat-concrete,.cat-concrete .kcat-tag{background:#f6e2bb;border-color:#d9b46a;color:#7a5a17}
 .kcat-tag{margin-right:6px;vertical-align:1px}
+.koseki tr.cat-ichiran>td{background:#eef6ef}
+.koseki tr.kcat-sep.cat-ichiran>td{color:#2f6b3d;border-left-color:#7fbf8f!important}
+.kcat-sw.cat-ichiran,.cat-ichiran .kcat-tag{background:#d8eedd;border-color:#86c296;color:#2f6b3d}
+.kic-tag{display:inline-block;border-radius:10px;padding:0 7px;font-size:11px;font-weight:700;border:1px solid #2f6b3d;color:#2f6b3d;background:#fff;margin-right:6px;vertical-align:1px}
+.kic-note{margin:0 0 8px;line-height:1.6}
+.kic-only{display:inline-flex!important;margin:2px 0 0}
 .koseki .km{width:100%;margin-top:4px;font-size:12px}
 .haiki{font-size:11.5px;color:var(--warn);margin-top:4px}
 .summary{font-weight:700}
@@ -135,7 +141,7 @@ select.need{outline:2px solid var(--warn);outline-offset:1px}
 .koseki .kp-sum{font-size:12px;font-weight:700}
 .koseki .kp-btns{margin:4px 0 2px}
 .koseki .kp-btns button{font-size:12px;padding:2px 8px}
-@media print{.koseki .kp-btns,.koseki .kp-del{display:none}.koseki,.kcat-legend{-webkit-print-color-adjust:exact;print-color-adjust:exact}.koseki tr.cat-legal>td{background:#e4eefa}.koseki tr.cat-concrete>td{background:#f8e7c6}}
+@media print{.koseki .kp-btns,.koseki .kp-del{display:none}.koseki,.kcat-legend{-webkit-print-color-adjust:exact;print-color-adjust:exact}.koseki tr.cat-legal>td{background:#e4eefa}.koseki tr.cat-concrete>td{background:#f8e7c6}.koseki tr.cat-ichiran>td{background:#e3f1e6}}
 
 /* このアプリについて（ページ下部の静的な説明と、一覧サイトへのリンク） */
 .site-about { max-width: 60rem; margin: 32px auto 24px; padding: 16px 20px 4px; border-top: 1px solid rgba(127, 127, 127, 0.35); font-size: 13.5px; line-height: 1.8; }
