@@ -42,9 +42,9 @@
     <button data-tab="input">入力</button>
     <button data-tab="adjust">具体的事情</button>
     <button data-tab="result">相続人・相続分</button>
+    <button data-tab="koseki">必要書類一覧</button>
     <button data-tab="diagram">説明図</button>
     <button data-tab="ichiran">法定相続情報一覧図</button>
-    <button data-tab="koseki">戸籍一覧</button>
     <button data-tab="kennin">遺言書検認申立書</button>
     <button data-tab="houki">相続放棄申述書</button>
     <button data-tab="rules">時期別ルール</button>
@@ -154,7 +154,7 @@
   <div id="moPrint"></div>
 </section>
 <section class="pane" id="pane-koseki" hidden>
-  <div class="panel noprint"><div class="row between"><h2>必要な戸籍等の一覧（確認用）</h2><button id="kosekiPrint">印刷</button></div>
+  <div class="panel noprint"><div class="row between"><h2>必要書類一覧（確認用）</h2><button id="kosekiPrint">印刷</button></div>
   <p class="hint">入力された相続関係から、相続人の確定に必要な戸籍・除籍・改製原戸籍等を列挙します。法定相続分の確認に必要なもの（青）と、具体的事情（遺言・遺産分割等）を踏まえる場合に追加で必要なもの（黄）を色分けして表示します。法定相続情報一覧図の申出（不動産登記規則247条）に必要なものには「一覧図」の印を付け、一覧図にだけ必要なもの（相続放棄をした相続人の戸籍謄本等）は緑で表示します。出生から死亡までの戸籍は1通ずつ入力でき、一部の除籍・改製原戸籍を「廃棄・滅失（交付不能）」にすると、廃棄証明書による対応を表示します。</p></div>
   <div class="panel" id="kosekiBody"></div>
 </section>
@@ -205,7 +205,7 @@
     <li>代襲・再代襲、相続放棄・欠格・廃除、数次相続（各相続をその開始時の法令で判定し、最終の取得割合を通算）を扱います。</li>
     <li>相続関係説明図（法定相続分や、遺言・遺産分割等を踏まえた取得割合の付記も可）を印刷・PDF にできます。</li>
     <li>法務局の法定相続情報一覧図（戸籍の記載に基づくもの。相続放棄は反映しない）の案を作れます。</li>
-    <li>必要な戸籍等の一覧を作り、取得状況（戸籍の廃棄を含む）を管理できます。</li>
+    <li>必要な戸籍等の書類の一覧（必要書類一覧）を作り、取得状況（戸籍の廃棄を含む）を管理できます。</li>
   </ul>
   <p>判定の考え方と使い方は <a href="https://github.com/Ordinarylawyer/souzokufig" target="_blank" rel="noopener noreferrer">GitHub のリポジトリ</a>にあります。入力した情報はブラウザの外に送りません。</p>
   <p class="site-about-more">ほかのアプリ：<a href="https://ordinarylawyer.github.io/" target="_blank" rel="noopener noreferrer">民事実務の Web アプリ（一覧）</a></p>
@@ -218,6 +218,6 @@
   <div class="dlg-f"><button id="edlg-del" class="danger">削除</button><button id="edlg-cancel">キャンセル</button><button id="edlg-ok" class="pri">保存</button></div></form></dialog>
 <input type="file" id="hdrFile" accept=".json,application/json" hidden>
 <script src="js/engine/souzoku.js?v=3953f8ebc6"></script>
-<script src="js/app/main.js?v=a01bcd05b9"></script>
+<script src="js/app/main.js?v=86b282f64f"></script>
 </body>
 </html>
