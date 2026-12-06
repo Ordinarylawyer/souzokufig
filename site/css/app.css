@@ -327,7 +327,10 @@ select.need{outline:2px solid var(--warn);outline-offset:1px}
 .mo-ho{font-size:9pt;margin:0 0 1mm 8mm}
 .mo-t{width:100%;border-collapse:collapse}
 .mo-t th,.mo-t td{border:.3mm solid #000;padding:1mm 2.4mm;vertical-align:top;text-align:left;font-weight:400}
-.mo-t th{width:30mm;letter-spacing:.15em}
+/* 項目名は様式・記入例のとおり1行で均等割り（「再交付申出年月日」「被相続人の表示」も1行）。長い項目名だけ2行 */
+.mo-t th{width:33mm;white-space:nowrap;text-align:justify;text-align-last:justify;letter-spacing:0}
+.mo-t th.mo-wrap{white-space:normal;text-align-last:left;letter-spacing:.05em}
+.mo-t tr:first-child>*{vertical-align:middle;height:8mm}
 /* 申出人が記入する欄は太枠で囲む。右上の法定相続情報番号の欄（登記所が記入）は太枠の外（左・下だけ太線）：様式どおり */
 .mo-t th{border-left-width:.8mm}
 .mo-t tr:first-child>*{border-top-width:.8mm}
