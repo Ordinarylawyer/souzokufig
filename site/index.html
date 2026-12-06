@@ -7,7 +7,7 @@
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>相続関係説明図等メーカー</title>
-<meta name="description" content="被相続人を起点に、出生・死亡・婚姻・離婚・養子縁組・離縁・認知・相続放棄等の身分事象から相続人を判定し、相続関係説明図（法定相続分・具体的な取得割合の付記も可）と必要な戸籍の一覧を作ります。明治民法・応急措置法以降の改正経過、代襲・数次相続、家督相続に対応。ブラウザの中だけで動き、入力した情報をどこにも送りません。">
+<meta name="description" content="被相続人を起点に、出生・死亡・婚姻・離婚・養子縁組・離縁・認知・相続放棄等の身分事象から相続人を判定し、相続関係説明図・法定相続情報一覧図（申出書・委任状を含む）、遺言書検認申立書・相続放棄申述書の案と、必要書類の一覧を作ります。明治民法・応急措置法以降の改正経過、代襲・数次相続・再転相続、家督相続に対応。ブラウザの中だけで動き、入力した情報をどこにも送りません。">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -15,7 +15,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="民事実務の Web アプリ">
 <meta property="og:title" content="相続関係説明図等メーカー">
-<meta property="og:description" content="被相続人を起点に、出生・死亡・婚姻・離婚・養子縁組・離縁・認知・相続放棄等の身分事象から相続人を判定し、相続関係説明図（法定相続分・具体的な取得割合の付記も可）と必要な戸籍の一覧を作ります。明治民法・応急措置法以降の改正経過、代襲・数次相続、家督相続に対応。ブラウザの中だけで動き、入力した情報をどこにも送りません。">
+<meta property="og:description" content="被相続人を起点に、出生・死亡・婚姻・離婚・養子縁組・離縁・認知・相続放棄等の身分事象から相続人を判定し、相続関係説明図・法定相続情報一覧図（申出書・委任状を含む）、遺言書検認申立書・相続放棄申述書の案と、必要書類の一覧を作ります。明治民法・応急措置法以降の改正経過、代襲・数次相続・再転相続、家督相続に対応。ブラウザの中だけで動き、入力した情報をどこにも送りません。">
 <meta property="og:url" content="https://ordinarylawyer.github.io/souzokufig/">
 <meta property="og:image" content="https://ordinarylawyer.github.io/souzokufig/og-image.png">
 <meta property="og:image:width" content="1280">
@@ -200,13 +200,14 @@
 </main>
 <section class="site-about" aria-labelledby="site-about-h">
   <h2 id="site-about-h">このアプリについて</h2>
-  <p>被相続人を起点に、関係者の出生・死亡・婚姻・離婚・認知・養子縁組・離縁・相続放棄・欠格／廃除を入力すると、相続開始時の法令で相続人を判定し、相続関係説明図と必要な戸籍の一覧を作る Web アプリです。</p>
+  <p>被相続人を起点に、関係者の出生・死亡・婚姻・離婚・認知・養子縁組・離縁・相続放棄・欠格／廃除・隠居を入力すると、相続開始時の法令で相続人を判定し、相続関係説明図・法定相続情報一覧図や、家庭裁判所・法務局に出す書面の案と、必要な書類の一覧を作る Web アプリです。</p>
   <ul>
     <li>明治民法（遺産相続・家督相続）、応急措置法、昭和22年・昭和37年・昭和55年・平成25年改正後の民法に対応します。</li>
-    <li>代襲・再代襲、相続放棄・欠格・廃除、数次相続（各相続をその開始時の法令で判定し、最終の取得割合を通算）を扱います。</li>
+    <li>代襲・再代襲、相続放棄・欠格・廃除、数次相続・再転相続（各相続をその開始時の法令で判定し、最終の取得割合を通算）を扱います。未成年者・成年被後見人等の法定代理人も入力できます。</li>
     <li>相続関係説明図（法定相続分や、遺言・遺産分割等を踏まえた取得割合の付記も可）を印刷・PDF にできます。</li>
-    <li>法務局の法定相続情報一覧図（戸籍の記載に基づくもの。相続放棄は反映しない）の案を作れます。</li>
-    <li>必要な戸籍等の書類の一覧（必要書類一覧）を作り、取得状況（戸籍の廃棄を含む）を管理できます。</li>
+    <li>法務局の法定相続情報一覧図（戸籍の記載に基づくもの。相続放棄は反映しない）の案を作れます。1枚に収まらないときは、法務局の記載例の形で複数ページに分けられます。申出の委任状、保管及び交付の申出書・再交付の申出書（申出先の登記所の候補を住所から表示）も作れます。</li>
+    <li>家庭裁判所に出す遺言書検認申立書・相続放棄申述書（包括遺贈の放棄を含む）の案を、裁判所の書式に沿って作れます（管轄の家庭裁判所の候補・添付書類も表示）。</li>
+    <li>必要な戸籍等の書類の一覧（必要書類一覧）を作り、取得状況（戸籍の廃棄を含む）を管理できます。法定相続情報一覧図・相続登記・遺産分割調停に必要な書類を区分し、取得した一覧図の写しで代わり得る書類もまとめます。</li>
   </ul>
   <p>判定の考え方と使い方は <a href="https://github.com/Ordinarylawyer/souzokufig" target="_blank" rel="noopener noreferrer">GitHub のリポジトリ</a>にあります。入力した情報はブラウザの外に送りません。</p>
   <p class="site-about-more">ほかのアプリ：<a href="https://ordinarylawyer.github.io/" target="_blank" rel="noopener noreferrer">民事実務の Web アプリ（一覧）</a></p>
