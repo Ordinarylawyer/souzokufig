@@ -1764,7 +1764,8 @@
       { person: satsuki, share: '1/10', basis: 'hokatsu', memo: '同遺言（孫五月に10分の1を包括遺贈）' }], notes: [] };
     // 甲野三太の相続：自筆証書遺言で長女五月に2分の1を包括遺贈（五月は唯一の相続人でもある。五月が相続を放棄すると、残りは次順位の相続人である祖母冬子〔未成年後見人〕に帰属する）
     s.adjust[santa] = { items: [
-      { person: satsuki, share: '1/2', basis: 'hokatsu', memo: '令和7年3月3日付け自筆証書遺言' }], notes: [] };
+      { person: satsuki, share: '1/2', basis: 'hokatsu', memo: '令和7年3月3日付け自筆証書遺言' },
+      { person: satsuki, share: '1/2', basis: 'heir', memo: '残りの2分の1は唯一の相続人として' }], notes: [] };
     // 説明図の計算方法：既定のとおり、具体的事情が入力されている相続はすべて具体的事情を考慮して計算する（相続ごとに法定相続に切り替えられる）
     s.diagram = Object.assign({}, s.diagram, { showShare: true, calc: { '*': 'concrete' } });
     // 甲野太郎の出生から死亡までの戸籍：父甲野一の除籍だけが廃棄済みという例
