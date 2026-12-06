@@ -1430,7 +1430,10 @@
       const c = est.concrete; if (!c) return;
       const X = est.decId, xn = nm(X);
       c.docs.forEach(d => {
-        if (d === 'will') add(`${X}:will`, X, `亡${xn}の遺言書（公正証書遺言の正本・謄本、法務局保管の遺言書情報証明書、又は検認を経た自筆証書遺言）`, '遺言による相続分の指定・遺贈等の確認', { court: false, doc: true });
+        if (d === 'will') {
+          add(`${X}:will`, X, `亡${xn}の遺言書（公正証書遺言の正本・謄本、法務局保管の遺言書情報証明書、又は検認を経た自筆証書遺言）`, '遺言による相続分の指定・遺贈等の確認', { court: false, doc: true });
+          if (kosekiStatus(state.koseki[`${X}:will`]) === 'lost') add(`${X}:kenchosho`, X, `亡${xn}の遺言書の検認調書の謄写（家庭裁判所の事件記録。家事事件手続法211条・47条1項）`, '検認を経た自筆証書遺言を紛失したときの遺言の内容の確認', { court: true, doc: true });
+        }
         if (d === 'final:gutai') add(`${X}:gutai`, X, `亡${xn}の相続に関する特別受益・寄与分の資料（贈与の資料、寄与分の協議書又は審判書等）`, '具体的相続分の確認', { doc: true });
         if (d === 'joto') add(`${X}:joto`, X, `亡${xn}の相続に関する相続分譲渡証書及び譲渡人の印鑑証明書`, '相続分の譲渡の確認', { doc: true });
         if (d === 'final:kyogi') add(`${X}:kyogi`, X, `亡${xn}の遺産分割協議書（共同相続人全員の記名押印）及び各人の印鑑証明書`, '遺産分割による取得の確認', { doc: true });
@@ -1503,6 +1506,10 @@
     return items.map((it, i) => Object.assign(it, { i })).sort((a, b) => (a.cat === b.cat ? a.i - b.i : ORD[a.cat] - ORD[b.cat]));
   }
   const KS = { todo: '未取得', got: '取得済', haiki: '廃棄・滅失（交付不能）', na: '不要' };
+  const KS_ALL = Object.assign({}, KS, { lost: '紛失' });
+  // 状況の選択肢：廃棄・滅失（保存期間の経過等による交付不能）があり得るのは戸籍・除籍・住民票の除票等だけ。遺言書は「紛失」、家庭裁判所の証明書・登記事項証明書・協議書等は取得済か否かだけ
+  const isKosekiDoc = it => /:(b2d|b2i|b2now|death|current|gp|haijo)$/.test(it.key) || (/:jumin$/.test(it.key) && !P(it.pid)?.corp);
+  const ksFor = it => isKosekiDoc(it) ? KS : /:will$/.test(it.key) ? { todo: KS.todo, got: KS.got, lost: '紛失', na: KS.na } : { todo: KS.todo, got: KS.got, na: KS.na };
   // 連続した戸籍の1通ごとの種類
   const KK = { cur: '現在戸籍', joseki: '除籍', kaisei_h: '改製原戸籍（平成改製）', kaisei_s: '改製原戸籍（昭和改製）', kaisei: '改製原戸籍', old: '旧法戸籍（明治・大正式）', other: 'その他' };
   const isChain = key => /:(b2d|b2i|b2now)$/.test(key);
@@ -1539,17 +1546,18 @@
     const allItems = buildKoseki(res, compute('concrete'), resK);
     const icOnly = !!state.view.kosekiIc && icDecs.length > 0;
     const items = icOnly ? allItems.filter(it => it.ic) : allItems;
-    const cnt = { todo: 0, got: 0, haiki: 0, na: 0 };
-    items.forEach(it => { cnt[kosekiStatus(state.koseki[it.key])]++; });
+    const cnt = { todo: 0, got: 0, haiki: 0, na: 0, lost: 0 };
+    const stOf = it => { const st = kosekiStatus(state.koseki[it.key]); return Object.prototype.hasOwnProperty.call(ksFor(it), st) ? st : 'todo'; };
+    items.forEach(it => { cnt[stOf(it)]++; });
     const nCat = { legal: 0, concrete: 0, ichiran: 0 }; allItems.forEach(it => nCat[it.cat]++);
     const nIc = allItems.filter(it => it.ic).length;
     const CAT = { legal: '法定相続分', concrete: '具体的事情', ichiran: '一覧図のみ' };
     const SEP = { concrete: 'ここから下は、具体的事情を踏まえる場合に追加で必要なもの', ichiran: 'ここから下は、法定相続情報一覧図の申出にだけ必要なもの（戸籍の記載だけで判断するため、相続放棄をした者等も含む）' };
     const icLabel = it => icDecs.length > 1 ? '一覧図：' + it.ic.slice().sort((a, b) => icDecs.indexOf(a) - icDecs.indexOf(b)).map(decLabel).join('・') : '一覧図';
-    let h = `<p class="summary">${icOnly ? '法定相続情報一覧図の申出に必要なもの ' : '全'}${items.length}件：未取得 ${cnt.todo}／取得済 ${cnt.got}／廃棄・滅失あり ${cnt.haiki}／不要 ${cnt.na}</p>`;
+    let h = `<p class="summary">${icOnly ? '法定相続情報一覧図の申出に必要なもの ' : '全'}${items.length}件：未取得 ${cnt.todo}／取得済 ${cnt.got}／廃棄・滅失あり ${cnt.haiki}／不要 ${cnt.na}${cnt.lost ? `／紛失 ${cnt.lost}` : ''}</p>`;
     h += `<div class="kcat-legend"><span class="kcat-sw cat-legal">${esc(CAT.legal)}</span> 法定相続分（相続人の範囲と割合）の確認に必要なもの ${nCat.legal}件　<span class="kcat-sw cat-concrete">${esc(CAT.concrete)}</span> 具体的事情（遺言・遺産分割・相続分の譲渡等）を踏まえて取得者を確認する場合に追加で必要なもの ${nCat.concrete}件${nCat.ichiran ? `　<span class="kcat-sw cat-ichiran">${esc(CAT.ichiran)}</span> 法定相続情報一覧図の申出にだけ必要なもの ${nCat.ichiran}件` : ''}`
       + (icDecs.length ? `<br><span class="kic-tag">一覧図</span> 法定相続情報一覧図の保管及び写しの交付の申出（不動産登記規則247条）に必要なもの ${nIc}件${icDecs.length > 1 ? '（数次相続では被相続人ごとに一覧図を作るので、どの被相続人の一覧図に必要かを示します）' : ''}<label class="chk noprint kic-only"><input type="checkbox" id="kosekiIc" ${icOnly ? 'checked' : ''}> 法定相続情報一覧図の申出に必要なものだけ表示</label>` : '')
-      + `<br><small class="muted">左端の線は取得状況（灰：未取得、緑：取得済、橙：廃棄・滅失あり、点線：不要）</small></div>`;
+      + `<br><small class="muted">左端の線は取得状況（灰：未取得、緑：取得済、橙：廃棄・滅失あり、赤：紛失、点線：不要）</small></div>`;
     if (icDecs.length) h += `<p class="kic-note"><small>法定相続情報一覧図の申出には、「一覧図」の印の書類のほか、申出人の氏名・住所を確認できる公的書類（運転免許証・マイナンバーカード表面の写しに原本と相違ない旨を記載して記名したもの、住民票記載事項証明書等。不動産登記規則247条3項6号）、代理人による申出のときは委任状等の代理人の権限を証する書面（同項7号）が必要です。相続人の戸籍謄抄本は、被相続人の死亡日以後の証明日のものを用意します。兄弟姉妹が相続人となる場合などは、被相続人の親等に係る戸除籍謄本等が求められることがあります（法務局の案内）。共通する書類は、同じ申出人が同じ登記所に同時に申し出るときは1通で足ります。</small></p>`;
     if (!nCat.concrete && !icOnly) h += '<p class="muted"><small>「具体的事情」タブで遺言・遺産分割等を入力すると、追加で必要な書類を色分けして表示します。</small></p>';
     h += `<table class="tbl koseki"><thead><tr><th>書類</th><th>目的</th><th>本籍等</th><th>状況・メモ</th></tr></thead><tbody>`;
@@ -1557,7 +1565,7 @@
       if (idx > 0 && it.cat !== items[idx - 1].cat && SEP[it.cat]) h += `<tr class="kcat-sep cat-${esc(it.cat)}"><td colspan="4">${esc(SEP[it.cat])}</td></tr>`;
       const p = P(it.pid) || {}; const k = state.koseki[it.key] || {};
       const parts = k.parts || [];
-      const st = kosekiStatus(k);
+      const st = stOf(it), KSi = ksFor(it);
       const chain = isChain(it.key);
       const bd = birthEvFrom(it.pid);
       const old = chain && bd && bd < '1926-12-25';
@@ -1572,7 +1580,7 @@
               <input class="kp-memo" data-k="${esc(it.key)}" data-i="${esc(String(i))}" value="${esc(x.memo || '')}" placeholder="メモ（請求先・取得日等）"></td>
             <td><button type="button" class="kp-del" data-k="${esc(it.key)}" data-i="${esc(String(i))}" title="この1通を削除" aria-label="この1通を削除">×</button></td></tr>`).join('')}</tbody></table>`;
       } else {
-        stat = `<select data-k="${esc(it.key)}" class="ks">${Object.entries(KS).map(([v, l]) => `<option value="${esc(v)}" ${v === st ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+        stat = `<select data-k="${esc(it.key)}" class="ks">${Object.entries(KSi).map(([v, l]) => `<option value="${esc(v)}" ${v === st ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
       }
       if (chain) stat += `<div class="kp-btns"><button type="button" class="kp-add" data-k="${esc(it.key)}">＋ 戸籍を1通追加</button>${p.honsekiHist ? ` <button type="button" class="kp-hist" data-k="${esc(it.key)}">本籍の変遷から取り込む</button>` : ''}</div>`
         + (parts.length ? '' : '<small class="muted">一部の除籍・改製原戸籍だけが廃棄・滅失しているときは、1通ずつ入力して状況を付けてください。</small>');
@@ -1581,7 +1589,7 @@
         <td><small>${it.doc ? '' : (p.honseki ? '本籍 ' + esc(p.honseki) : '') + (p.honsekiHist && !parts.length ? '<br>' + esc(p.honsekiHist).replace(/\n/g, '<br>') : '')}</small></td>
         <td>${stat}
           <input class="km" data-k="${esc(it.key)}" value="${esc(k.memo || '')}" placeholder="${esc(parts.length ? 'この書類全体のメモ' : 'メモ（請求先・取得日等）')}">
-          ${st === 'haiki' ? `<div class="haiki">${parts.length ? '廃棄・滅失により交付を受けられない除籍・改製原戸籍について、' : ''}市区町村長の「除籍等の謄本を交付することができない」旨の証明書（いわゆる廃棄証明書・告知書）を取得してください。相続登記では、戸籍・残存する除籍等の謄本に加えこの証明書があれば足り、「他に相続人はない」旨の相続人全員の証明書は不要です（平成28年3月11日法務省民二第219号通達。明治5年式戸籍（壬申戸籍）を除く）。</div>` : ''}</td></tr>`;
+          ${st === 'haiki' ? `<div class="haiki">${parts.length ? '廃棄・滅失により交付を受けられない除籍・改製原戸籍について、' : ''}市区町村長の「除籍等の謄本を交付することができない」旨の証明書（いわゆる廃棄証明書・告知書）を取得してください。相続登記では、戸籍・残存する除籍等の謄本に加えこの証明書があれば足り、「他に相続人はない」旨の相続人全員の証明書は不要です（平成28年3月11日法務省民二第219号通達。明治5年式戸籍（壬申戸籍）を除く）。</div>` : ''}${st === 'lost' ? `<div class="haiki">遺言書を紛失したときは、遺言の内容を他の資料で確認することになります。公正証書遺言は公証役場で謄本の交付を受けられ、法務局に保管されている自筆証書遺言は遺言書情報証明書の交付を受けられます。検認を経た自筆証書遺言は、検認の調書（家事事件手続法211条）を含む家庭裁判所の事件記録の謄写等を請求できます（同法47条1項。当事者以外は利害関係の疎明と家庭裁判所の許可が必要。記録の保存期間を経過していることもあります）。戸籍一覧に「検認調書の謄写」を加えています。</div>` : ''}</td></tr>`;
     });
     h += '</tbody></table>';
     h += `<div class="note">ℹ 出生から死亡までの戸籍は、通常、現在戸籍（除籍）・改製原戸籍・転籍前の除籍など複数通に分かれます。廃棄・滅失しているのは保存期間を経過した古い除籍・改製原戸籍の一部であることが多いため、1通ずつ取得状況を付けられます。除籍簿・改製原戸籍簿の保存期間は当該年度の翌年から150年（戸籍法施行規則5条4項）。廃棄済みの部分は、残存する戸籍・除籍等で相続人を確定できるかを確認し、廃棄証明書を添付します。戸籍に記載されている者又はその配偶者・直系尊属・直系卑属は、磁気ディスクで調製された戸籍・除籍の謄本を本籍地以外の指定市町村長にも請求できます（戸籍法120条の2第1項1号・10条1項）。</div>`;
@@ -2649,7 +2657,7 @@
     const so = obj(src.opts), byDec = {};
     Object.entries(obj(so.illegitByDec)).forEach(([k, v]) => { const m = dk(k); if (m) byDec[m] = pick(v, ['equal', 'half'], 'equal'); });
     const koseki = {};
-    Object.entries(obj(src.koseki)).slice(0, 2000).forEach(([k, v]) => { const vv = obj(v); const e = { status: pick(vv.status, Object.keys(KS), 'todo'), memo: str(vv.memo, 300) }; const parts = arr(vv.parts).slice(0, 30).map(x => { const o = obj(x); return { kind: pick(o.kind, Object.keys(KK), 'other'), text: str(o.text, 300), status: pick(o.status, Object.keys(KS), 'todo'), memo: str(o.memo, 300) }; }); if (parts.length) e.parts = parts; if (vv.caseNo && isHoukiKey(String(k))) { const c = obj(vv.caseNo); e.caseNo = { era: pick(c.era, CASE_ERAS, '令和'), y: caseNum(str(c.y, 6)).slice(0, 3), n: caseNum(str(c.n, 20)).replace(/元/g, '').slice(0, 8) }; } koseki[str(k, 200)] = e; });
+    Object.entries(obj(src.koseki)).slice(0, 2000).forEach(([k, v]) => { const vv = obj(v); const e = { status: pick(vv.status, Object.keys(KS_ALL), 'todo'), memo: str(vv.memo, 300) }; const parts = arr(vv.parts).slice(0, 30).map(x => { const o = obj(x); return { kind: pick(o.kind, Object.keys(KK), 'other'), text: str(o.text, 300), status: pick(o.status, Object.keys(KS), 'todo'), memo: str(o.memo, 300) }; }); if (parts.length) e.parts = parts; if (vv.caseNo && isHoukiKey(String(k))) { const c = obj(vv.caseNo); e.caseNo = { era: pick(c.era, CASE_ERAS, '令和'), y: caseNum(str(c.y, 6)).slice(0, 3), n: caseNum(str(c.n, 20)).replace(/元/g, '').slice(0, 8) }; } koseki[str(k, 200)] = e; });
     const adjust = {};
     Object.entries(obj(src.adjust)).forEach(([k, v]) => {
       const m = dk(k); if (!m) return; const vv = obj(v);
