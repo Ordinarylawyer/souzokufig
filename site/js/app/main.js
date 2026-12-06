@@ -2280,7 +2280,7 @@
     // 同じオブジェクトを返す（フォームの再描画をしない更新でも、bindKennin が持つ参照と state.kennin を一致させる）
     if (!state.kennin || typeof state.kennin !== 'object') state.kennin = {};
     const k = state.kennin;
-    for (const [key, v] of Object.entries({ court: '', date: '', applicant: '', qual: '1', count: '1', seal: '', sealBy: '', sealOther: '', keep: '', keepDate: '', keepOther: '', place: '', notes: '', att1: '', att2: '', signName: true, useIc: false, extra: [], exclude: [], appManual: {} })) if (!(key in k)) k[key] = Array.isArray(v) ? [] : v;
+    for (const [key, v] of Object.entries({ court: '', date: '', applicant: '', qual: '1', count: '1', seal: '', sealBy: '', sealOther: '', keep: '', keepDate: '', keepOther: '', place: '', notes: '', att1: '', att2: '', signName: true, useIc: false, certRecv: '', extra: [], exclude: [], appManual: {} })) if (!(key in k)) k[key] = Array.isArray(v) ? [] : v;
     if (!k.appManual || typeof k.appManual !== 'object') k.appManual = {};
     if (!k.rep || typeof k.rep !== 'object') k.rep = repBlank(); if (!Array.isArray(k.rep.ids)) k.rep.ids = []; if (!k.rep.manual) k.rep.manual = repBlank().manual;
     if (!Array.isArray(k.extra)) k.extra = []; if (!Array.isArray(k.exclude)) k.exclude = [];
@@ -2510,6 +2510,7 @@
       <label>添付書類：遺言者の戸（除）籍謄本の通数（空欄なら必要書類一覧から）<input id="kn-att1" value="${esc(k.att1)}" size="3" inputmode="numeric"></label>
       <label>添付書類：相続人全員の戸籍謄本の通数（空欄なら必要書類一覧から）<input id="kn-att2" value="${esc(k.att2)}" size="3" inputmode="numeric"></label>
       <label class="chk span-all"><input type="checkbox" id="kn-sign" ${k.signName ? 'checked' : ''}> 申立人の氏名を記名欄に記載する（押印は別途）</label>
+      <label>検認済証明書の受領方法<select id="kn-certrecv"><option value="" ${!k.certRecv ? 'selected' : ''}>未定（受領欄は空欄）</option><option value="kofu" ${k.certRecv === 'kofu' ? 'selected' : ''}>交付（受領欄に申立人を記入）</option><option value="yuso" ${k.certRecv === 'yuso' ? 'selected' : ''}>郵送（受領欄は空欄）</option></select></label>
     </div>`;
     h += `<h3>相続人等目録</h3><table class="tbl"><thead><tr><th>載せる</th><th>区分</th><th>氏名</th><th>続柄</th><th>住所</th></tr></thead><tbody>`;
     all.forEach(o => { const p = P(o.id) || {}; const on = !k.exclude.includes(o.id); h += `<tr${on ? '' : ' class="muted"'}><td><input type="checkbox" class="kn-inc" data-id="${esc(o.id)}" ${on ? 'checked' : ''}></td><td>${esc(on ? (list.find(x => x.id === o.id) || o).label : o.kind)}${o.auto ? '' : ' <button class="link kn-del" data-id="' + esc(o.id) + '">削除</button>'}</td><td>${esc(p.name || '')}</td><td>${esc(o.zoku)}</td><td>${esc(p.address || '')}${p.address ? '' : ' <span class="warn-t">住所未入力</span>'}</td></tr>`; });
@@ -2541,6 +2542,7 @@
       const before = { qual: k.qual, applicant: k.applicant, seal: k.seal, keep: k.keep, date: k.date, useIc: !!k.useIc };
       Object.assign(k, { applicant: $('#kn-app').value, qual: $('#kn-qual').value, count: $('#kn-count').value.trim(), date: $('#kn-date').value.trim(), court: $('#kn-court').value.trim(), seal: $('#kn-seal').value, keep: $('#kn-keep').value, place: $('#kn-place').value, notes: $('#kn-notes').value, att1: $('#kn-att1').value.trim(), att2: $('#kn-att2').value.trim(), signName: $('#kn-sign').checked });
       if ($('#kn-useic')) k.useIc = $('#kn-useic').checked;
+      if ($('#kn-certrecv')) k.certRecv = $('#kn-certrecv').value;
       const sx = $('#kn-sealx').value; if (k.seal === '2') k.sealBy = sx; else if (k.seal === '4') k.sealOther = sx;
       const kx = $('#kn-keepx').value; if (k.keep === '4') k.keepOther = kx; else k.keepDate = kx;
       if (k.applicant !== before.applicant) k.rep = repBlank();
@@ -2554,7 +2556,7 @@
       $('#kn-m-zip2addr').onclick = async () => { const z = normZip($('#kn-m-zip').value); if (!z) { notify('郵便番号を7桁で入力してください'); return; } const c = await zipToAddr(z); if (!c.length) { notify('この郵便番号は見つかりません'); return; } if (!$('#kn-m-addr').value.trim() || !$('#kn-m-addr').value.startsWith(c[0])) $('#kn-m-addr').value = c.length === 1 ? c[0] : commonPrefix(c); upm(); };
       $('#kn-m-addr2zip').onclick = async () => { const r = await addrToZip($('#kn-m-addr').value.trim()); if (!r) { notify('住所から郵便番号を特定できません'); return; } $('#kn-m-zip').value = fmtZip(r.zip); upm(); };
     }
-    ['#kn-app', '#kn-qual', '#kn-count', '#kn-date', '#kn-court', '#kn-seal', '#kn-sealx', '#kn-keep', '#kn-keepx', '#kn-place', '#kn-notes', '#kn-att1', '#kn-att2', '#kn-sign', '#kn-useic'].forEach(s => { if ($(s)) $(s).onchange = up; });
+    ['#kn-app', '#kn-qual', '#kn-count', '#kn-date', '#kn-court', '#kn-seal', '#kn-sealx', '#kn-keep', '#kn-keepx', '#kn-place', '#kn-notes', '#kn-att1', '#kn-att2', '#kn-sign', '#kn-useic', '#kn-certrecv'].forEach(s => { if ($(s)) $(s).onchange = up; });
     bindRep('kn', k.rep, renderKennin, refreshKennin);
     if ($('#kn-courtsel')) $('#kn-courtsel').onchange = () => { if ($('#kn-courtsel').value) { k.court = $('#kn-courtsel').value; $('#kn-court').value = k.court; save(); refreshKennin(); } };
     $$('.kn-inc').forEach(c => c.onchange = () => { const id = c.dataset.id; k.exclude = k.exclude.filter(x => x !== id); if (!c.checked) k.exclude.push(id); save(); renderKennin(); });
@@ -3063,6 +3065,9 @@
       </table>
       <div class="kn-note">（注）太枠の中だけ記入してください。　※の部分は、当てはまる番号を〇で囲んでください。</div>
       ${foot(1)}</div>`;
+    // 検認済証明申請書：申立人欄は記入する（法定代理人によるときは記名押印欄と同じ書き方）。日付は空欄。
+    // 受領欄は、受領方法で「交付（窓口で受領）」を選んだときだけ申立人を記入する（郵送か交付か分からないときは空欄）
+    const certName = ap.name ? repSign(ap.name, knRep(k), k.applicant !== KN_MANUAL ? P(k.applicant) : null) : '';
     const kd = k.keepDate ? (eraOf(parseDate(k.keepDate) || '') || null) : null;
     const kdTxt = kd && kd.era !== '平成' && kd.era !== '令和' ? null : kd;
     const ymd = (sel) => kdTxt && String(k.keep) === String(sel) ? `<span class="kn-o">${kdTxt.era}</span> ${v(kdTxt.y)}年${v(kdTxt.m)}月${v(kdTxt.d)}日` : '平成・令和　　年　　月　　日';
@@ -3075,8 +3080,8 @@
         <tr><th>相続人等<br>の表示</th><td>別紙相続人等目録記載のとおり</td></tr></table>
       <div class="kn-note">（注）太枠の中だけ記入してください。※の部分は、当てはまる番号を◯で囲み、４を選んだ場合には、（　　）内に具体的に記入してください。</div>
       <div class="kn-box kn-cert"><div class="kn-title2">検 認 済 証 明 申 請 書</div><div class="kn-inshi2"><div>（この欄に遺言書１通につき収入印紙150円を貼ってください。）</div><div class="kn-r">（貼った印紙に押印しないでください。）</div></div>
-        <div>　　本件遺言書が検認済みであることを証明してください。</div><div class="kn-ind">令和　　年　　月　　日</div><div class="kn-ind2">申　立　人</div></div>
-      <table class="kn-t kn-rcv"><tr><td>上記検認済証明書　　通を受領しました。<br>　　令和　　年　　月　　日<br>　　申立人</td><td>上記検認済証明書　　通を郵送した。<br>　　令和　　年　　月　　日</td></tr><tr><td></td><td>裁判所書記官　　　　　　印</td></tr></table>
+        <div>　　本件遺言書が検認済みであることを証明してください。</div><div class="kn-ind">令和　　年　　月　　日</div><div class="kn-ind2">申　立　人　${certName ? v(certName) : ''}</div></div>
+      <table class="kn-t kn-rcv"><tr><td>上記検認済証明書　　通を受領しました。<br>　　令和　　年　　月　　日<br>　　申立人　${k.certRecv === 'kofu' && certName ? v(certName) : ''}</td><td>上記検認済証明書　　通を郵送した。<br>　　令和　　年　　月　　日</td></tr><tr><td></td><td>裁判所書記官　　　　　　印</td></tr></table>
       ${foot(2)}</div>`;
     const entry = x => {
       const p = x ? (P(x.id) || {}) : {};
@@ -3228,7 +3233,7 @@
       koseki, adjust,
       view: { resultMode: pick(sv.resultMode, ['legal', 'concrete'], 'legal'), adjDec: dk(sv.adjDec), kosekiIc: !!sv.kosekiIc },
       doc: { author: str(doc.author, 100), created: str(doc.created, 40) },
-      kennin: (() => { const sk = obj(src.kennin); return { court: str(sk.court, 100), date: str(sk.date, 40), applicant: sk.applicant === '__manual' ? '__manual' : mid(sk.applicant), qual: pick(sk.qual, ['1', '2'], '1'), count: str(sk.count, 5), seal: pick(sk.seal, ['', '1', '2', '3', '4'], ''), sealBy: str(sk.sealBy, 100), sealOther: str(sk.sealOther, 200), keep: pick(sk.keep, ['', '1', '2', '3', '4'], ''), keepDate: str(sk.keepDate, 40), keepOther: str(sk.keepOther, 200), place: str(sk.place, 200), notes: str(sk.notes, 1000), att1: str(sk.att1, 5), att2: str(sk.att2, 5), signName: sk.signName !== false, useIc: !!sk.useIc, appManual: (() => { const m = obj(sk.appManual); return { name: str(m.name, 100), kana: str(m.kana, 100), birth: str(m.birth, 40), tel: str(m.tel, 30), honseki: str(m.honseki, 300), zip: str(m.zip, 10), address: str(m.address, 300) }; })(), extra: (Array.isArray(sk.extra) ? sk.extra : []).map(x => ({ person: mid(obj(x).person), kind: pick(obj(x).kind, ['受遺者', '相続人'], '受遺者') })).filter(x => x.person), exclude: (Array.isArray(sk.exclude) ? sk.exclude : []).map(mid).filter(Boolean), rep: repNorm(sk.rep, obj, str, mid, pick) }; })(),
+      kennin: (() => { const sk = obj(src.kennin); return { court: str(sk.court, 100), date: str(sk.date, 40), applicant: sk.applicant === '__manual' ? '__manual' : mid(sk.applicant), qual: pick(sk.qual, ['1', '2'], '1'), count: str(sk.count, 5), seal: pick(sk.seal, ['', '1', '2', '3', '4'], ''), sealBy: str(sk.sealBy, 100), sealOther: str(sk.sealOther, 200), keep: pick(sk.keep, ['', '1', '2', '3', '4'], ''), keepDate: str(sk.keepDate, 40), keepOther: str(sk.keepOther, 200), place: str(sk.place, 200), notes: str(sk.notes, 1000), att1: str(sk.att1, 5), att2: str(sk.att2, 5), signName: sk.signName !== false, useIc: !!sk.useIc, certRecv: pick(sk.certRecv, ['', 'kofu', 'yuso'], ''), appManual: (() => { const m = obj(sk.appManual); return { name: str(m.name, 100), kana: str(m.kana, 100), birth: str(m.birth, 40), tel: str(m.tel, 30), honseki: str(m.honseki, 300), zip: str(m.zip, 10), address: str(m.address, 300) }; })(), extra: (Array.isArray(sk.extra) ? sk.extra : []).map(x => ({ person: mid(obj(x).person), kind: pick(obj(x).kind, ['受遺者', '相続人'], '受遺者') })).filter(x => x.person), exclude: (Array.isArray(sk.exclude) ? sk.exclude : []).map(mid).filter(Boolean), rep: repNorm(sk.rep, obj, str, mid, pick) }; })(),
       houki: (() => { const sh = obj(src.houki); return { applicant: mid(sh.applicant), izou: !!sh.izou, useIc: !!sh.useIc, will: str(sh.will, 200), via: String(sh.via || '').split(',').map(mid).filter(Boolean).slice(0, 6).join(','), date: str(sh.date, 40), court: str(sh.court, 100), job: str(sh.job, 100), rel: pick(sh.rel, ['', '1', '2', '3', '4', '5', '6', '7'], ''), relOther: str(sh.relOther, 100), know: str(sh.know, 40), knowAuto: !!sh.knowAuto, knowSelAuto: !!sh.knowSelAuto, knowOtherAuto: !!sh.knowOtherAuto, knowSel: pick(sh.knowSel, ['', '1', '2', '3', '4'], ''), knowOther: str(sh.knowOther, 200), reasons: (Array.isArray(sh.reasons) ? sh.reasons : []).map(String).filter(x => /^[1-6]$/.test(x)), reasonOther: str(sh.reasonOther, 1000), signName: sh.signName !== false, rep: repNorm(sh.rep, obj, str, mid, pick) }; })(),
       ichiran: { pair: !!si.pair, split: pick(si.split, ['fit', 'pages'], 'fit'), dec: dk(si.dec), zoku: pick(si.zoku, ['koseki', 'ko'], 'koseki'), addr: si.addr !== false, honseki: si.honseki !== false, applicant: mid(si.applicant), authorAddr: str(si.authorAddr, 200), selfAuthor: !!si.selfAuthor, authorType: pick(si.authorType, ['self', 'kin', 'pro'], si.selfAuthor ? 'self' : 'pro'), authorKin: mid(si.authorKin), authorQual: pick(si.authorQual, QUALS, ''), inin: !!si.inin, ininAgent: si.ininAgent !== false, ininName: !!si.ininName, ininCopies: str(si.ininCopies, 10), mo: normMo(si.mo) },
       diagram: { showShare: sd.showShare !== undefined ? sd.showShare !== false : pick(sd.share, ['none', 'legal', 'concrete', 'final'], 'legal') !== 'none', calc: (() => { const c = {}; if (sd.calc && typeof sd.calc === 'object') Object.entries(sd.calc).slice(0, 500).forEach(([k, v]) => { c[k === '*' ? '*' : dk(k)] = pick(v, ['legal', 'concrete'], 'legal'); }); else if (sd.share === 'concrete') c['*'] = 'concrete'; return c; })(), addr: sd.addr !== false, honseki: !!sd.honseki, frame: sd.frame !== false, paper: pick(sd.paper, ['auto', 'a4l', 'a4p', 'a3l', 'a3p'], 'auto'), printMode: pick(sd.printMode, ['fit', 'split'], 'fit') },
