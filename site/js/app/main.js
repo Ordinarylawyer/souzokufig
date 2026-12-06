@@ -2505,7 +2505,8 @@
     const sign = h.signName && h.applicant ? repSign(ap.name, r) : '';
     // 法定代理人欄：1 親権者 2 後見人 3 その他（具体的に）
     const r1 = r.reps[0] || {}, r2 = r.reps[1] || {};
-    const qn = !r.reps.length ? '' : r1.qual === '親権者' ? '1' : ['未成年後見人', '成年後見人'].includes(r1.qual) ? '2' : '3';
+    // 様式の法定代理人欄：1 親権者、2 後見人（成年後見人）、3 その他（未成年後見人・保佐人・補助人・任意後見人・特別代理人は3を選んで具体的に記載）
+    const qn = !r.reps.length ? '' : r1.qual === '親権者' ? '1' : r1.qual === '成年後見人' ? '2' : '3';
     const q3 = qn === '3' ? qShort(r1.qual) + (r1.qual === '保佐人' || r1.qual === '補助人' ? '（代理権付与）' : '') : '';
     const chk = on => `<span class="hk-cb">${on ? '☑' : '□'}</span>`;
     const rows = h.applicant ? [`${chk(true)}戸籍（除籍・改製原戸籍）謄本（全部事項証明書）　合計${v(att.total === '' ? '' : String(att.total))}通`, `${chk(att.jumin)}被相続人の住民票除票又は戸籍附票`]
