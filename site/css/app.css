@@ -263,6 +263,10 @@ select.need{outline:2px solid var(--warn);outline-offset:1px}
 .kn-inshi2{border:.3mm solid #000;width:112mm;height:18mm;font-size:7.5pt;padding:1.5mm;display:flex;flex-direction:column;justify-content:space-between;margin-bottom:2mm}
 .kn-ind{padding-left:20mm}.kn-ind2{padding-left:36mm;margin-bottom:2mm}
 .kn-rcv td{width:50%;vertical-align:top;line-height:1.9}
+/* 日付は2字下げ、申立人・裁判所書記官の行は「令和」の「和」の位置（3字目）から。書記官の「印」は枠の右端から1字ほど離す */
+.kn-rcv .kn-rc-d{padding-left:2em}
+.kn-rcv .kn-rc-n{padding-left:3em}
+.kn-rcv .kn-rc-sk{display:flex;justify-content:space-between;padding-right:1em}
 .kn-sub{text-align:center;font-size:8.5pt}
 .kn-title3{text-align:center;font-size:12pt;letter-spacing:.4em;margin:0 0 3mm;font-weight:700}
 .kn-title3 small{font-weight:400;letter-spacing:0;margin-left:2mm}
