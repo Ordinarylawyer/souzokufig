@@ -1762,10 +1762,11 @@
       { person: fuyu, share: '3/5', basis: 'shitei', memo: '令和5年1月10日付け自筆証書遺言' },
       { person: santa, share: '3/10', basis: 'shitei', memo: '同遺言' },
       { person: satsuki, share: '1/10', basis: 'hokatsu', memo: '同遺言（孫五月に10分の1を包括遺贈）' }], notes: [] };
-    // 甲野三太の相続：自筆証書遺言で長女五月に2分の1を包括遺贈（五月は唯一の相続人でもある。五月が相続を放棄すると、残りは次順位の相続人である祖母冬子〔未成年後見人〕に帰属する）
+    // 甲野三太の相続：自筆証書遺言で妻桜と長女五月に2分の1ずつ相続させるとしていたが、桜は三太と同時に死亡したので（同時死亡の推定：民法32条の2）、
+    // 桜への相続分の指定は効力を生じず（桜は相続人とならない）、その部分は法定相続により唯一の相続人である五月に帰属し、結局五月が全部を取得する
     s.adjust[santa] = { items: [
-      { person: satsuki, share: '1/2', basis: 'hokatsu', memo: '令和7年3月3日付け自筆証書遺言' },
-      { person: satsuki, share: '1/2', basis: 'heir', memo: '残りの2分の1は唯一の相続人として' }], notes: [] };
+      { person: sakura, share: '1/2', basis: 'shitei', memo: '令和7年3月3日付け自筆証書遺言', daishu: 'no' },
+      { person: satsuki, share: '1/2', basis: 'shitei', memo: '同遺言' }], notes: [] };
     // 説明図の計算方法：既定のとおり、具体的事情が入力されている相続はすべて具体的事情を考慮して計算する（相続ごとに法定相続に切り替えられる）
     s.diagram = Object.assign({}, s.diagram, { showShare: true, calc: { '*': 'concrete' } });
     // 甲野太郎の出生から死亡までの戸籍：父甲野一の除籍だけが廃棄済みという例
