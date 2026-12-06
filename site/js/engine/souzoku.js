@@ -43,6 +43,7 @@
 
   const BASIS = {
     P1: '明治民法（明治31年法律第9号）992条（遺産相続は家族の死亡により開始）、994条（直系卑属：親等の近い者が先、同親等は同順位）、995条（代襲）、996条（直系卑属がないとき配偶者→直系尊属→戸主）、1004条（同順位は均等、直系卑属が数人あるとき庶子・私生子は嫡出子の2分の1）、1005条（代襲相続分）、1039条（放棄は相続開始時に遡り、その相続分は他の相続人の相続分に応じて帰属）。',
+    P1I: '明治民法964条1号（戸主の隠居により家督相続開始）、752条〜755条（隠居の要件）、757条（隠居は隠居者及び家督相続人の届出により効力を生ずる）、970条（被相続人の家族たる直系卑属が家督相続人）、974条（代襲）、988条（隠居者は確定日付のある証書で財産を留保できる）。隠居者がその後に死亡したときは、家族の死亡として遺産相続が開始する（992条）。',
     P1K: '明治民法964条1号（戸主の死亡により家督相続開始）、970条（被相続人の家族たる直系卑属：①親等の近い者 ②男 ③嫡出子 ④嫡出子・庶子は女でも私生子に先んずる ⑤年長者。準正・養子は身分取得時に出生とみなす）、974条（代襲）、1020条（法定家督相続人は放棄できない）。',
     P2: '日本国憲法の施行に伴う民法の応急的措置に関する法律（昭和22年法律第74号）7条（家督相続の規定不適用、8条・9条によるほか遺産相続の規定に従う）、8条（直系卑属・直系尊属・兄弟姉妹の順位、配偶者は常に相続人で1/3・1/2・2/3）。兄弟姉妹の代襲相続なし（最判昭和43年11月22日民集22巻12号2777頁）。',
     P3: '民法の一部を改正する法律（昭和22年法律第222号、昭和23年1月1日施行）による民法887条（直系卑属）・888条（代襲）・889条・890条・900条（配偶者1/3・1/2・2/3、嫡出でない子・半血兄弟姉妹は1/2）・901条・939条（放棄者の相続分は他の相続人の相続分に応じて帰属。最判昭和42年5月30日民集21巻4号988頁）。',
@@ -84,6 +85,11 @@
 
   // ===== 事実の再構成 =====
   // fopts.kosekiOnly：戸籍の記載だけで判断する（法定相続情報一覧図用）。相続放棄・欠格は戸籍に記載されないので考慮せず、廃除（戸籍法97条）は考慮する
+  // 隠居による家督相続は、同じ人物の死亡による相続とは別の相続として「人物ID@inkyo」で表す
+  const INKYO = '@inkyo';
+  function isInkyoKey(k) { return typeof k === 'string' && k.endsWith(INKYO); }
+  function baseId(k) { return isInkyoKey(k) ? k.slice(0, -INKYO.length) : k; }
+  function inkyoKey(id) { return id + INKYO; }
   function makeFacts(state, fopts) {
     const kosekiOnly = !!(fopts && fopts.kosekiOnly);
     const persons = new Map(state.persons.map(p => [p.id, p]));
@@ -91,7 +97,9 @@
     const by = t => evs.filter(e => e.type === t);
     const births = new Map(); by('birth').forEach(e => { if (!births.has(e.child)) births.set(e.child, e); });
     const deaths = new Map(); by('death').forEach(e => { if (!deaths.has(e.person)) deaths.set(e.person, e); });
-    const name = id => (persons.get(id) || {}).name || '（不明）';
+    const inkyos = new Map(); by('inkyo').forEach(e => { if (e.date && !inkyos.has(e.person)) inkyos.set(e.person, e); });
+    const name = id => (persons.get(baseId(id)) || {}).name || '（不明）';
+    function inkyo(id) { return inkyos.get(id) || null; }
 
     function birthDate(id) { const b = births.get(id); return b && b.date ? b.date : null; }
     function death(id) { const d = deaths.get(id); return d && d.date ? d : null; }
@@ -236,7 +244,7 @@
     function saitenEvents(dec) { if (kosekiOnly) return []; return evs.filter(e => e.type === 'houki' && e.decedent === dec && e.via && e.person); }
     function disqualified(pid, dec) { return evs.find(e => e.type === 'shikkaku' && e.person === pid && e.decedent === dec && (!kosekiOnly || e.kind === '廃除')) || null; }
 
-    return { persons, evs, name, birthOf: id => births.get(id), birthDate, death, relDeath, aliveAt, bornBy, spouseAt, partnersEver, parentsAt, parentsEver, childrenAt, isLegit, renounced, renouncedVia, saitenEvents, disqualified, ninchiOf };
+    return { persons, evs, inkyo, name, birthOf: id => births.get(id), birthDate, death, relDeath, aliveAt, bornBy, spouseAt, partnersEver, parentsAt, parentsEver, childrenAt, isLegit, renounced, renouncedVia, saitenEvents, disqualified, ninchiOf };
   }
 
   // ===== 遺産ごとの計算 =====
@@ -244,7 +252,11 @@
     F = F || makeFacts(state, { kosekiOnly: opts && opts.kosekiOnly });
     opts = opts || {};
     const warnings = [], notes = [];
-    const d = F.death(decId);
+    // key：相続の識別子（死亡による相続は人物ID、隠居による家督相続は「人物ID@inkyo」）。decId は被相続人の人物ID
+    const key = decId;
+    const ik = isInkyoKey(key) ? F.inkyo(baseId(key)) : null;
+    decId = baseId(key);
+    const d = ik ? { date: ik.date, koshu: true, kadokuHeir: ik.kadokuHeir || '', inkyo: true } : F.death(decId);
     let T;
     if (Tover) T = Tover;
     else if (d) T = { date: d.date, time: d.time || null, seq: d.seq || null, open: false };
@@ -254,7 +266,9 @@
     const involved = new Set([decId]);
     const excluded = []; // {id, reason}
     const basis = [];
-    const out = { decId, T, period: per, presumptive: !d, heirs: [], excluded, involved, warnings, notes, basis, order: null, spouseId: null, illegitEqual: null };
+    const out = { decId, key, inkyo: !!ik, T, period: per, presumptive: !d, heirs: [], excluded, involved, warnings, notes, basis, order: null, spouseId: null, illegitEqual: null };
+    if (isInkyoKey(key) && !ik) { out.presumptive = true; warnings.push(`${F.name(decId)}の隠居が入力されていません。`); return out; }
+    if (ik && pn !== 1) { warnings.push(`隠居（${jdate(ik.date)}）は明治民法の制度で、応急措置法の施行（昭和22年5月3日）により家督相続の規定は適用されなくなりました（同法7条1項）。この日付の隠居による家督相続は計算できません。`); return out; }
 
     if (pn === 0) {
       warnings.push('明治民法施行（明治31年7月16日）前の相続です。本アプリでは計算できません。');
@@ -274,7 +288,7 @@
     let halfIllegit = pn <= 4 || (pn === 5 && T.date < '2001-07-01');
     const illegitWindow = pn === 5 && T.date >= '2001-07-01';
     if (illegitWindow) {
-      const sel = (opts.illegit2001ByDec || {})[decId] || opts.illegit2001 || 'equal';
+      const sel = (opts.illegit2001ByDec || {})[key] || opts.illegit2001 || 'equal';
       halfIllegit = sel === 'half';
       out.illegitEqual = !halfIllegit;
     }
@@ -292,7 +306,12 @@
     if (pn === 1 && d && d.koshu) {
       out.order = 'kadoku';
       basis.length = 0;
-      basis.push(BASIS.P1K);
+      basis.push(ik ? BASIS.P1I : BASIS.P1K);
+      if (ik) {
+        notes.push(`隠居による家督相続：${F.name(decId)}は${jdate(ik.date)}に隠居したので、この日に家督相続が開始したものとして判定しています（明治民法964条1号・757条）。隠居者は生存しているので、一覧図の被相続人の欄には死亡の年月日に代えて隠居の年月日を書きます。`);
+        warnings.push('隠居者は確定日付のある証書によって財産を留保することができ（明治民法988条）、留保した財産と隠居後に取得した財産は、隠居者の死亡の時に遺産相続により承継されます（992条）。留保の有無を確認してください。');
+        warnings.push('隠居には、隠居者が満60年以上で、完全の能力を有する家督相続人が相続の単純承認をすること等の要件があります（明治民法752条。753条〜755条の例外あり）。家督相続人は戸籍の記載で確認してください。');
+      }
       const sexOf = id => ((F.persons.get(id) || {}).sex || '');
       const parentMarriageDate = (c) => {
         const ps = F.parentsAt(c, T.date).filter(x => x.kind === 'bio').map(x => x.id);
@@ -346,13 +365,17 @@
           explain.forEach(x => notes.push(x));
           if (isRen(r.id)) warnings.push('法定家督相続人は相続を放棄できません（明治民法1020条本文）。放棄の事象（再転相続人による放棄を含む）は考慮していません。');
         } else {
-          warnings.push('第一種法定家督相続人（直系卑属）がいません。指定家督相続人（979条）、選定家督相続人（982条）、直系尊属（984条）、選定（985条）を戸籍で確認し、死亡の事象で家督相続人を入力してください。なお、応急措置法施行前に開始した家督相続で、新法施行後に旧法によれば家督相続人を選定しなければならない場合は、新法が適用されます（昭和22年法律第222号附則25条2項）。');
+          warnings.push('第一種法定家督相続人（直系卑属）がいません。指定家督相続人（979条）、選定家督相続人（982条）、直系尊属（984条）、選定（985条）を戸籍で確認し、' + (ik ? '隠居' : '死亡') + 'の事象で家督相続人を入力してください。なお、応急措置法施行前に開始した家督相続で、新法施行後に旧法によれば家督相続人を選定しなければならない場合は、新法が適用されます（昭和22年法律第222号附則25条2項）。');
         }
       }
       warnings.push('家督相続人となる直系卑属は被相続人の「家族」（同じ家に在る者）に限られます（970条1項）。他家に在る者がいないか、972条（入籍した直系卑属）に当たる者がいないかを戸籍で確認してください。');
       return out;
     }
-    if (pn === 1) notes.push('戸主以外の者の死亡として遺産相続の規定で計算しています。被相続人が戸主の場合は、死亡の事象で「戸主（家督相続）」を指定してください。');
+    if (pn === 1) {
+      const ik0 = F.inkyo(decId);
+      if (ik0 && ik0.date < T.date) notes.push(`${F.name(decId)}は${jdate(ik0.date)}に隠居しているので、その後の死亡は家族の死亡として遺産相続の規定で計算しています（明治民法992条）。対象は、隠居の際に留保した財産（988条）と隠居後に取得した財産です。隠居による家督相続は、被相続人の選択で「隠居による家督相続」を選ぶと計算できます。`);
+      else notes.push('戸主以外の者の死亡として遺産相続の規定で計算しています。被相続人が戸主の場合は、死亡の事象で「戸主（家督相続）」を指定してください。');
+    }
 
 
     // 代襲事由（死亡・同時死亡・欠格・廃除）
@@ -768,6 +791,7 @@
     function heirsOf(est) { return est.heirs; }
     function rawEst(decId, extra) {
       const est = computeEstate(state, decId, extra && extra.size ? Object.assign({}, opts, { extraRen: extra }) : opts, F);
+      decId = est.key; // 以下、状態（具体的事情等）は相続の識別子で引く
       // opts.concrete：全部の相続で具体的事情を考慮。opts.concreteFor：相続（被相続人ID）ごとに具体的事情を考慮するかを指定
       if (opts.concrete === true || (opts.concreteFor && opts.concreteFor[decId])) {
         const c = applyConcrete(est, (state.adjust || {})[decId], F);
@@ -782,7 +806,7 @@
       if (!cache.has(decId)) {
         let est = rawEst(decId);
         const saiten = [];
-        if (!est.presumptive) {
+        if (!est.presumptive && !est.inkyo) {
           // 再転相続人の放棄の整理（全員放棄なら、その相続人の放棄として計算し直す）
           const extra = new Set();
           const evs = F.saitenEvents(decId);
@@ -851,6 +875,15 @@
         const portion = frac.mul(h.share).div(tot);
         h.portion = h.portion.add(portion);
         const hd = F.death(h.id);
+        // 取得した後、死亡より前に隠居した相続人：戸主の財産は隠居による家督相続で家督相続人に移る（留保財産を除く）
+        const hik = F.inkyo(h.id);
+        if (hik && !est.presumptive && hik.date > est.T.date && (!hd || hik.date < hd.date) && F.relDeath(h.id, est.T) === 1 && periodOf(hik.date).key === 'P1' && depth < 10) {
+          h.subsequent = true; h.subsequentInkyo = true;
+          const sub = getEst(inkyoKey(h.id), depth + 1);
+          if (sub.heirs.length) walk(inkyoKey(h.id), portion, route.concat([decId]), depth + 1, null);
+          else addFinal(h.id, portion, route.concat([decId]), true);
+          continue;
+        }
         if (hd && !est.presumptive && F.relDeath(h.id, est.T) === 1 && depth < 10) {
           h.subsequent = true; // 相続開始後に死亡 → 数次相続・再転相続
           const sub = getEst(h.id, depth + 1);
@@ -871,7 +904,7 @@
     return { estates, final: [...final.values()], total, F };
   }
 
-  const API = { Fr, PERIODS, BASIS, deemedDeathDate, DEATH_CAUSE_LABEL, periodOf, makeFacts, computeEstate, computeAll, spouseShare, applyConcrete, parseFr, parseYen };
+  const API = { isInkyoKey, baseId, inkyoKey, Fr, PERIODS, BASIS, deemedDeathDate, DEATH_CAUSE_LABEL, periodOf, makeFacts, computeEstate, computeAll, spouseShare, applyConcrete, parseFr, parseYen };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else root.SouzokuEngine = API;
 })(typeof window !== 'undefined' ? window : globalThis);
