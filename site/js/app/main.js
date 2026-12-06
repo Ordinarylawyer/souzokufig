@@ -1837,12 +1837,13 @@
     const ci = await courtsFor(dp.address, dp.zip);
     const csel = $('#kn-courtsel');
     if (csel) {
-      csel.innerHTML = '<option value="">（管轄の候補から選ぶ）</option>' + ci.list.map(x => `<option value="${esc(x.c)}">${esc(x.c)}${x.n ? '：' + esc(x.n.slice(0, 40)) : ''}</option>`).join('');
+      // 家裁出張所の管内では、出張所（取り扱う場合）と、出張所の区域を管轄区域に含む本庁・支部の両方を選べるようにする
+      csel.innerHTML = '<option value="">（管轄の候補から選ぶ）</option>' + ci.list.map(x => `<option value="${esc(x.c)}">${esc(x.c)}${x.n ? '：' + esc(x.n.slice(0, 40)) : ''}</option>` + (x.o ? `<option value="${esc(x.o)}">${esc(x.o)}（出張所で取り扱う場合）${x.n ? '：' + esc(x.n.slice(0, 30)) : ''}</option>` : '')).join('');
       csel.hidden = !ci.list.length;
       if (!k.court && ci.list.length === 1) { k.court = ci.list[0].c; $('#kn-court').value = k.court; save(); }
       const info = !ci.city ? '遺言者の最後の住所（又は郵便番号）から市区町村を特定できないため、管轄の候補を出せません。'
         : !ci.list.length ? `${ci.pref}${ci.city}の管轄は、管轄区域表で見つかりませんでした。`
-        : `相続を開始した地（遺言者の最後の住所：${ci.pref}${ci.city}）を管轄する家庭裁判所の候補：${ci.list.map(x => x.c + (x.o ? `（${x.o}の管内）` : '') + (x.n ? `〔${x.n}〕` : '')).join('／')}。${ci.list.length > 1 ? '市区町村の一部の区域ごとに管轄が分かれています。最後の住所がどの区域に当たるか確認してください。' : ''}${ci.list.some(x => x.o) ? '家裁出張所が取り扱う事件か、提出先を確認してください。' : ''}（裁判所ウェブサイト「裁判所の管轄区域」の管轄区域表〔市町村名等は${ci.asof}現在の行政区画等による。${ci.got}取得〕をもとにしています。事件の種類等により提出先が異なることがあるので、申立ての際は裁判所に確認してください。）`;
+        : `相続を開始した地（遺言者の最後の住所：${ci.pref}${ci.city}）を管轄する家庭裁判所の候補：${ci.list.map(x => x.c + (x.o ? `（${x.o}の管内）` : '') + (x.n ? `〔${x.n}〕` : '')).join('／')}。${ci.list.length > 1 ? '市区町村の一部の区域ごとに管轄が分かれています。最後の住所がどの区域に当たるか確認してください。' : ''}${ci.list.some(x => x.o) ? `家裁出張所は家庭裁判所が定めた範囲の家事事件の事務を取り扱います（家庭裁判所出張所設置規則2項）。出張所で遺言書の検認を取り扱っていないときは、出張所の区域を管轄区域に含む${ci.list.filter(x => x.o).map(x => x.c).join('・')}に申し立てます。` : ''}（裁判所ウェブサイト「裁判所の管轄区域」の管轄区域表〔市町村名等は${ci.asof}現在の行政区画等による。${ci.got}取得〕をもとにしています。事件の種類等により提出先が異なることがあるので、申立ての際は裁判所に確認してください。）`;
       $('#kn-courtinfo').textContent = info;
     }
     $('#knPages').innerHTML = buildKennin(k, list, dec);
