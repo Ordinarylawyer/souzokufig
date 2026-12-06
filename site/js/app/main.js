@@ -66,10 +66,14 @@
   migrateDiagram(state.diagram);
   state.adjust = state.adjust || {}; state.view = Object.assign({ resultMode: 'legal', adjDec: '' }, state.view || {});
   function save() { /* 保存はしない（JSON に保存で手元に残す） */ }
-  const P = id => state.persons.find(p => p.id === id);
+  // 隠居による家督相続は「人物ID@inkyo」で表す（同じ人物の死亡による相続と区別する）。P・nm はどちらでも人物を返す
+  const P = id => state.persons.find(p => p.id === E.baseId(id));
   const nm = id => (P(id) || {}).name || '（未選択）';
   const birthEv = id => state.events.find(e => e.type === 'birth' && e.child === id);
   const deathEv = id => state.events.find(e => e.type === 'death' && e.person === id);
+  const inkyoEv = id => state.events.find(e => e.type === 'inkyo' && e.person === E.baseId(id));
+  // 相続の呼び名：死亡による相続は「亡○○」、隠居による家督相続は「○○（隠居）」
+  const decLabel = k => E.isInkyoKey(k) ? `${nm(k)}（隠居）` : `亡${nm(k)}`;
 
   // ===== タブ =====
   let tab = 'input';
@@ -116,11 +120,11 @@
   // 計算方法（相続ごと）を設定する。説明図と相続人・相続分の画面で共通
   function setCalc(decId, v, ests) {
     const c = state.diagram.calc;
-    if ('*' in c) { const all = c['*']; delete c['*']; (ests || []).forEach(e => { if (!(e.decId in c)) c[e.decId] = all; }); }
+    if ('*' in c) { const all = c['*']; delete c['*']; (ests || []).forEach(e => { if (!(e.key in c)) c[e.key] = all; }); }
     c[decId] = v;
   }
   function calcLabel(res) {
-    return res.estates.filter(e => !e.presumptive).map(e => `亡${nm(e.decId)}：${e.concrete ? '具体的事情を考慮' : '法定相続'}`).join('、');
+    return res.estates.filter(e => !e.presumptive).map(e => `${decLabel(e.key)}：${e.concrete ? '具体的事情を考慮' : '法定相続'}`).join('、');
   }
   function computeDiagram() {
     if (!state.rootId || !P(state.rootId)) return null;
@@ -129,7 +133,7 @@
   }
 
   // ===== 入力タブ =====
-  const EV_LABEL = { birth: '出生', death: '死亡', marriage: '婚姻', divorce: '離婚', ninchi: '認知', adoption: '養子縁組', rien: '離縁', houki: '相続放棄', shikkaku: '欠格・廃除' };
+  const EV_LABEL = { birth: '出生', death: '死亡', marriage: '婚姻', divorce: '離婚', ninchi: '認知', adoption: '養子縁組', rien: '離縁', houki: '相続放棄', shikkaku: '欠格・廃除', inkyo: '隠居（明治民法）' };
   function personOptions(sel, allowEmpty = true, exclude) {
     const list = state.persons.slice().sort((a, b) => (birthEv(a.id)?.date || '9') < (birthEv(b.id)?.date || '9') ? -1 : 1);
     return (allowEmpty ? '<option value="">（なし）</option>' : '') + list.filter(p => p.id !== exclude).map(p => `<option value="${esc(p.id)}" ${p.id === sel ? 'selected' : ''}>${esc(p.name)}${birthEv(p.id)?.date ? '（' + wa(birthEv(p.id).date) + '生）' : ''}</option>`).join('');
@@ -145,11 +149,14 @@
       case 'rien': return `${(e.parents || []).filter(Boolean).map(nm).join('・')} と ${nm(e.child)} 離縁`;
       case 'houki': return `${nm(e.person)} が ${e.via ? `亡${nm(e.via)}の相続人（再転相続人）として ` : ''}亡${nm(e.decedent)} の相続を放棄`;
       case 'shikkaku': return `${nm(e.person)} が 亡${nm(e.decedent)} の相続につき${e.kind || '欠格・廃除'}`;
+      case 'inkyo': return `${nm(e.person)} 隠居（家督相続開始${e.kadokuHeir ? '・家督相続人 ' + nm(e.kadokuHeir) : ''}）`;
     }
     return e.type;
   }
   function renderInput() {
-    $('#rootSel').innerHTML = '<option value="">（被相続人を選択）</option>' + personOptions(state.rootId, false);
+    const iks = state.events.filter(e => e.type === 'inkyo' && P(e.person));
+    $('#rootSel').innerHTML = '<option value="">（被相続人を選択）</option>' + personOptions(state.rootId, false)
+      + (iks.length ? `<optgroup label="隠居による家督相続">${iks.map(e => `<option value="${esc(E.inkyoKey(e.person))}" ${E.inkyoKey(e.person) === state.rootId ? 'selected' : ''}>${esc(nm(e.person))}（${esc(wa(e.date))}隠居）</option>`).join('')}</optgroup>` : '');
     $('#rootSel').value = state.rootId || '';
     const root = P(state.rootId);
     const alive = root && !deathEv(root.id);
@@ -160,8 +167,8 @@
     $('#personList').innerHTML = ps.length ? ps.map(p => {
       const b = birthEv(p.id), d = deathEv(p.id);
       const sps = state.events.filter(e => e.type === 'marriage' && (e.a === p.id || e.b === p.id)).map(e => nm(e.a === p.id ? e.b : e.a));
-      return `<div class="card ${p.id === state.rootId ? 'root' : ''}">
-        <div class="card-h"><b>${esc(p.name)}</b> <span class="muted">${p.sex === 'M' ? '男' : p.sex === 'F' ? '女' : ''}${p.zokugara ? ' ' + esc(p.zokugara) : ''}</span>${p.id === state.rootId ? ' <span class="tag">被相続人</span>' : ''}${p.third ? ' <span class="tag">第三者</span>' : ''}</div>
+      return `<div class="card ${p.id === E.baseId(state.rootId) ? 'root' : ''}">
+        <div class="card-h"><b>${esc(p.name)}</b> <span class="muted">${p.sex === 'M' ? '男' : p.sex === 'F' ? '女' : ''}${p.zokugara ? ' ' + esc(p.zokugara) : ''}</span>${p.id === E.baseId(state.rootId) ? ' <span class="tag">被相続人</span>' : ''}${p.third ? ' <span class="tag">第三者</span>' : ''}</div>
         <div class="card-b">
           ${b && b.date ? `<div>出生 ${wa(b.date)}${b.father || b.mother ? `（父 ${esc(b.father ? nm(b.father) : '―')}／母 ${esc(b.mother ? nm(b.mother) : '―')}）` : ''}</div>` : '<div class="muted">出生日未入力</div>'}
           ${d ? `<div>${d.cause === 'shisso' || d.cause === 'kinan' ? '死亡とみなされる日' : '死亡'} ${wa(d.date)}${d.time ? ' ' + esc(d.time) : ''}${d.seq ? '（同日の順番 ' + esc(d.seq) + '）' : ''}${E.DEATH_CAUSE_LABEL[d.cause] ? '（' + esc(E.DEATH_CAUSE_LABEL[d.cause]) + '）' : ''}</div>` : ''}
@@ -318,7 +325,7 @@
     state.persons = state.persons.filter(p => p.id !== id);
     state.events = state.events.filter(e => ![e.child, e.person, e.a, e.b, e.decedent].includes(id) && !(e.parents || []).includes(id));
     state.events.forEach(e => { if (e.father === id) e.father = ''; if (e.mother === id) e.mother = ''; if (e.kadokuHeir === id) e.kadokuHeir = ''; });
-    if (state.rootId === id) state.rootId = null;
+    if (E.baseId(state.rootId) === id) state.rootId = null;
     save();
   }
 
@@ -328,7 +335,7 @@
     const e = id ? state.events.find(x => x.id === id) : { type: presetType || 'marriage', date: '', decedent: presetDec };
     edlg = { id };
     $('#edlg-title').textContent = id ? '事象を編集' : '事象を追加';
-    const types = ['marriage', 'divorce', 'ninchi', 'adoption', 'rien', 'houki', 'shikkaku'].concat(id && ['birth', 'death'].includes(e.type) ? [e.type] : []);
+    const types = ['marriage', 'divorce', 'ninchi', 'adoption', 'rien', 'houki', 'shikkaku', 'inkyo'].concat(id && ['birth', 'death'].includes(e.type) ? [e.type] : []);
     $('#edlg-body').innerHTML = `<label>種別<select id="g-type" ${id ? 'disabled' : ''}>${types.map(t => `<option value="${esc(t)}" ${t === e.type ? 'selected' : ''}>${esc(EV_LABEL[t])}</option>`).join('')}</select></label>
       <label>年月日<input id="g-date" value="${esc(e.date ? wa(e.date) : '')}" placeholder="例 平成2年3月1日"></label><small class="hint" id="h-gdate"></small>
       <div id="g-fields"></div>`;
@@ -342,6 +349,7 @@
       else if (t === 'houki') h = sel('放棄した者', 'g-person', e.person || pp) + sel('被相続人（どの相続を放棄したか）', 'g-dec', e.decedent || state.rootId)
         + `<label>放棄した立場<select id="g-via"><option value="">本人として（被相続人の相続人として）</option>${state.persons.map(q => `<option value="${esc(q.id)}" ${q.id === e.via ? 'selected' : ''}>${esc(q.name)}の相続人（再転相続人）として</option>`).join('')}</select></label><small class="hint">再転相続：被相続人の相続人が、その相続について承認・放棄をしないで死亡したときは、その者の相続人（再転相続人）が被相続人の相続を放棄できます（民法916条）。この場合は「〇〇の相続人として」を選び、〇〇には死亡した相続人を選んでください。</small>`;
       else if (t === 'shikkaku') h = sel('対象者', 'g-person', e.person || pp) + sel('被相続人', 'g-dec', e.decedent || state.rootId) + `<label>区分<select id="g-kind"><option ${e.kind === '欠格' ? 'selected' : ''}>欠格</option><option ${e.kind === '廃除' ? 'selected' : ''}>廃除</option></select></label><small class="hint">日付は、欠格は欠格事由が生じた日、廃除は審判が確定した日（遺言による廃除も同じ）を入力します。廃除できるのは遺留分を有する推定相続人（子・配偶者・直系尊属とその代襲者）に限られ、兄弟姉妹の廃除は考慮しません。</small>`;
+      else if (t === 'inkyo') h = sel('隠居した戸主', 'g-person', e.person || pp) + sel('家督相続人（空欄なら第一種法定家督相続人を自動で判定）', 'g-kadoku', e.kadokuHeir) + '<small class="hint">明治民法の隠居（752条〜757条）。隠居の届出の日に家督相続が開始します（964条1号・757条）。応急措置法の施行（昭和22年5月3日）前に限ります。隠居者がその後に死亡したときは、家族の死亡として遺産相続が開始します（992条）。被相続人の選択で「隠居による家督相続」を選べます。</small>';
       else h = '<p class="muted">出生・死亡は人物の編集画面で変更してください（日付のみここで変更できます）。</p>';
       $('#g-fields').innerHTML = h;
     };
@@ -362,7 +370,9 @@
     else if (t === 'adoption' || t === 'rien') Object.assign(f, { child: v('#g-child'), parents: [v('#g-p1'), v('#g-p2')].filter(Boolean), special: t === 'adoption' && $('#g-special').checked });
     else if (t === 'houki') Object.assign(f, { person: v('#g-person'), decedent: v('#g-dec'), via: v('#g-via') });
     else if (t === 'shikkaku') Object.assign(f, { person: v('#g-person'), decedent: v('#g-dec'), kind: v('#g-kind') });
-    const need = { marriage: ['a', 'b'], divorce: ['a', 'b'], ninchi: ['parent', 'child'], adoption: ['child'], rien: ['child'], houki: ['person', 'decedent'], shikkaku: ['person', 'decedent'] }[t] || [];
+    else if (t === 'inkyo') Object.assign(f, { person: v('#g-person'), kadokuHeir: v('#g-kadoku') });
+    if (t === 'inkyo' && date && date > '1947-05-02') { notify('隠居は応急措置法の施行（昭和22年5月3日）前に限ります'); return false; }
+    const need = { marriage: ['a', 'b'], divorce: ['a', 'b'], ninchi: ['parent', 'child'], adoption: ['child'], rien: ['child'], houki: ['person', 'decedent'], shikkaku: ['person', 'decedent'], inkyo: ['person'] }[t] || [];
     if (need.some(k => !f[k]) || ((t === 'adoption' || t === 'rien') && !f.parents.length)) { notify('当事者を選択してください'); return false; }
     if (t === 'houki' && f.via && (f.via === f.person || f.via === f.decedent)) { notify('「〇〇の相続人として」には、放棄した者・被相続人以外の、死亡した相続人を選んでください'); return false; }
     if (e) Object.assign(e, f); else state.events.push(Object.assign({ id: uid('e'), type: t }, f));
@@ -389,20 +399,20 @@
     if (!res) { el.innerHTML = '<p class="muted">入力タブで被相続人を選択してください。</p>'; return; }
     if (res.error) { el.innerHTML = `<p class="warn">計算エラー：${esc(res.error)}</p>`; return; }
     const realEsts = res.estates.filter(e => !e.presumptive);
-    const allLegal = realEsts.every(e => !e.concrete), allConc = realEsts.every(e => e.concrete || !hasConcrete(e.decId)) && realEsts.some(e => e.concrete);
+    const allLegal = realEsts.every(e => !e.concrete), allConc = realEsts.every(e => e.concrete || !hasConcrete(e.key)) && realEsts.some(e => e.concrete);
     $$('#resMode button').forEach(b => b.classList.toggle('on', b.dataset.mode === 'legal' ? allLegal : allConc));
     let h = '';
     res.estates.forEach((est, i) => {
       const dec = P(est.decId);
       const mode = est.concrete ? 'concrete' : 'legal';
       const shareHead = mode === 'concrete' ? '具体的な相続分' : '法定相続分';
-      const can = !est.presumptive && hasConcrete(est.decId);
-      h += `<section class="estate"><h3>${i === 0 ? (est.presumptive ? '推定相続人' : '第1次相続') : `第${i + 1}次相続（数次相続）`}　被相続人 ${esc(dec.name)}</h3>
-        <div class="meta">${est.presumptive ? `基準日 ${wa(est.T.date)}（生存中：推定相続人）` : `相続開始 ${wa(est.T.date)}${est.T.time ? ' ' + esc(est.T.time) : ''}${(() => { const dc = deathEv(est.decId)?.cause; return dc === 'shisso' || dc === 'kinan' ? '（失踪宣告により死亡とみなされた日）' : dc === 'nintei' ? '（認定死亡）' : ''; })()}`}　適用法令：<b>${esc(est.period.name)}</b>　${orderLabel(est.order)}${i > 0 ? `　<span class="muted">（この遺産は第1次の被相続人の遺産の ${est.frac.toJa()}）</span>` : ''}</div>`;
-      if (!est.presumptive) h += `<div class="row noprint"><label>計算方法<select class="res-calc" data-d="${esc(est.decId)}"><option value="legal" ${mode === 'legal' ? 'selected' : ''}>法定相続で計算</option>${can ? `<option value="concrete" ${mode === 'concrete' ? 'selected' : ''}>具体的事情を考慮して計算</option>` : ''}</select>${can ? '' : '<small class="muted">（具体的事情の入力なし）</small>'}</label></div>`;
+      const can = !est.presumptive && !est.inkyo && hasConcrete(est.key);
+      h += `<section class="estate"><h3>${i === 0 ? (est.presumptive ? '推定相続人' : '第1次相続') : `第${i + 1}次相続（数次相続）`}　被相続人 ${esc(dec.name)}${est.inkyo ? '（隠居による家督相続）' : ''}</h3>
+        <div class="meta">${est.presumptive ? `基準日 ${wa(est.T.date)}（生存中：推定相続人）` : `相続開始 ${wa(est.T.date)}${est.inkyo ? '（隠居の日）' : ''}${est.T.time ? ' ' + esc(est.T.time) : ''}${(() => { const dc = deathEv(est.decId)?.cause; return dc === 'shisso' || dc === 'kinan' ? '（失踪宣告により死亡とみなされた日）' : dc === 'nintei' ? '（認定死亡）' : ''; })()}`}　適用法令：<b>${esc(est.period.name)}</b>　${orderLabel(est.order)}${i > 0 ? `　<span class="muted">（この遺産は第1次の被相続人の遺産の ${est.frac.toJa()}）</span>` : ''}</div>`;
+      if (!est.presumptive) h += `<div class="row noprint"><label>計算方法<select class="res-calc" data-d="${esc(est.key)}"><option value="legal" ${mode === 'legal' ? 'selected' : ''}>法定相続で計算</option>${can ? `<option value="concrete" ${mode === 'concrete' ? 'selected' : ''}>具体的事情を考慮して計算</option>` : ''}</select>${can ? '' : '<small class="muted">（具体的事情の入力なし）</small>'}</label></div>`;
       if (est.illegitRelevant) {
-        const v = (state.opts.illegitByDec || {})[est.decId] || state.opts.illegit2001 || 'equal';
-        h += `<div class="row noprint"><label>この相続の嫡出でない子（平成13年7月1日〜平成25年9月4日開始）<select class="ill-dec" data-dec="${esc(est.decId)}"><option value="equal" ${v === 'equal' ? 'selected' : ''}>嫡出子と同等（最大決平25.9.4の趣旨）</option><option value="half" ${v === 'half' ? 'selected' : ''}>2分の1（遺産分割等で確定的となった法律関係がある）</option></select></label></div>`;
+        const v = (state.opts.illegitByDec || {})[est.key] || state.opts.illegit2001 || 'equal';
+        h += `<div class="row noprint"><label>この相続の嫡出でない子（平成13年7月1日〜平成25年9月4日開始）<select class="ill-dec" data-dec="${esc(est.key)}"><option value="equal" ${v === 'equal' ? 'selected' : ''}>嫡出子と同等（最大決平25.9.4の趣旨）</option><option value="half" ${v === 'half' ? 'selected' : ''}>2分の1（遺産分割等で確定的となった法律関係がある）</option></select></label></div>`;
       }
       if (mode === 'concrete') h += concreteBlock(est);
       if (est.heirs.length) {
@@ -411,7 +421,7 @@
           const via = (x.paths || []).filter(p => p.length > 2).map(p => p.slice(1, -1).map(nm).join('→')).join('、');
           const lg = mode === 'concrete' ? (est.legalHeirs || []).find(y => y.id === x.id) : null;
           h += `<tr><td><b>${esc(nm(x.id))}</b></td><td>${esc(x.role)}${via ? `<br><small class="muted">被代襲者：${esc(via)}</small>` : ''}</td>${mode === 'concrete' ? `<td class="num">${lg ? lg.share.toJa() : '―'}</td>` : ''}<td class="num">${x.share.toJa()}${x.label && mode === 'concrete' ? `<br><small class="muted">${esc(x.label)}${x.memo ? '（' + esc(x.memo) + '）' : ''}</small>` : ''}</td><td class="num">${x.portion ? x.portion.toJa() : ''}</td>
-            <td>${x.subsequent ? `<span class="tag">数次</span> ${wa(deathEv(x.id)?.date)}死亡 → 次の相続へ` : ''}${x.accrued ? `<small>放棄者の相続分の帰属前 ${x.before.toJa()}</small>` : ''}${(est.saitenSkip || []).filter(k => k.persons.includes(x.id)).map(k => `<small>再転相続人として亡${esc(nm(k.from))}の相続を放棄（亡${esc(nm(k.from))}から承継する分は取得しない）</small>`).join('')}</td></tr>`;
+            <td>${x.subsequentInkyo ? `<span class="tag">数次</span> ${wa(inkyoEv(x.id)?.date)}隠居 → 次の相続（隠居による家督相続）へ` : x.subsequent ? `<span class="tag">数次</span> ${wa(deathEv(x.id)?.date)}死亡 → 次の相続へ` : ''}${x.accrued ? `<small>放棄者の相続分の帰属前 ${x.before.toJa()}</small>` : ''}${(est.saitenSkip || []).filter(k => k.persons.includes(x.id)).map(k => `<small>再転相続人として亡${esc(nm(k.from))}の相続を放棄（亡${esc(nm(k.from))}から承継する分は取得しない）</small>`).join('')}</td></tr>`;
         });
         if (mode === 'concrete' && est.concrete && est.concrete.zero.length) est.concrete.zero.forEach(x => { h += `<tr class="muted"><td>${esc(nm(x.id))}</td><td>${esc(x.role)}</td><td class="num">${((est.legalHeirs || []).find(y => y.id === x.id)?.share || E.Fr.of(0)).toJa()}</td><td class="num">0</td><td></td><td></td></tr>`; });
         h += '</tbody></table>';
@@ -425,7 +435,7 @@
       const cf = commonFormatter(res.final);
       h += `<section class="estate final"><h3>最終的な取得割合（数次相続を通算）</h3><p class="meta">計算方法：${esc(calcLabel(res))}</p><table class="tbl"><thead><tr><th>氏名</th><th>取得割合${cf.D > 1n ? `（分母を${cf.D}にそろえて表示）` : ''}</th><th>経路</th></tr></thead><tbody>`;
       res.final.slice().sort((a, b) => Number(b.share.n * 1000000n / b.share.d) - Number(a.share.n * 1000000n / a.share.d)).forEach(f => {
-        h += `<tr><td><b>${esc(nm(f.id))}</b>${f.noHeir ? ' <span class="warn-t">（死亡・相続人なし）</span>' : ''}</td><td class="num">${cf(f.share)}${cf.D > 1n && f.share.d !== cf.D ? `<br><small class="muted">（${f.share.toJa()}）</small>` : ''}</td><td><small>${f.routes.map(r => r.route.map(x => '亡' + nm(x)).join('→') + ' から ' + r.portion.toJa()).map(esc).join('<br>')}</small></td></tr>`;
+        h += `<tr><td><b>${esc(nm(f.id))}</b>${f.noHeir ? ' <span class="warn-t">（死亡・相続人なし）</span>' : ''}</td><td class="num">${cf(f.share)}${cf.D > 1n && f.share.d !== cf.D ? `<br><small class="muted">（${f.share.toJa()}）</small>` : ''}</td><td><small>${f.routes.map(r => r.route.map(decLabel).join('→') + ' から ' + r.portion.toJa()).map(esc).join('<br>')}</small></td></tr>`;
       });
       h += `</tbody><tfoot><tr><td>合計</td><td class="num">${res.total.eq(E.Fr.of(1)) ? (cf.D > 1n ? `${cf.D}分の${cf.D}` : '1') : cf(res.total)}</td><td>${res.total.eq(E.Fr.of(1)) ? '✓' : '<span class="warn-t">1にならない（相続人不存在の遺産等があります）</span>'}</td></tr></tfoot></table></section>`;
     }
@@ -494,7 +504,7 @@
   function wrap(s, n) { const out = []; s = String(s || ''); while (s.length > n) { out.push(s.slice(0, n)); s = s.slice(n); } if (s) out.push(s); return out; }
   function buildDiagram(res, opt) {
     const F = res.F;
-    const rootId = state.rootId;
+    const rootId = E.baseId(state.rootId);
     const R = new Set();
     res.estates.forEach(est => est.involved.forEach(x => R.add(x)));
     // 子の他方の親（配偶者・元配偶者）を補う
@@ -576,6 +586,8 @@
       L.push({ t: p.name, cls: 'name' });
       const b = F.birthDate(id), d = F.death(id);
       if (b) L.push({ t: '出生 ' + wa(b) });
+      const ikE = res.estates.find(e => e.inkyo && e.decId === id);
+      if (ikE) L.push({ t: '隠居 ' + wa(ikE.T.date) });
       if (d) {
         L.push({ t: '死亡 ' + wa(d.date) });
         if (d.cause === 'shisso' || d.cause === 'kinan') L.push({ t: '（失踪宣告・死亡とみなされた日）', cls: 'sub' });
@@ -591,11 +603,11 @@
       if (opt.showShare) {
         hs.forEach(({ est, h }) => {
           let label;
-          if (!est.concrete) label = est.decId === rootId ? (est.presumptive ? '推定相続分' : '法定相続分') : `亡${nm(est.decId)}の相続分`;
-          else label = (est.decId === rootId ? '' : `亡${nm(est.decId)}の`) + (h.label && h.label !== '法定相続分' ? h.label : '相続分');
+          if (!est.concrete) label = est.key === state.rootId ? (est.presumptive ? '推定相続分' : '法定相続分') : `${decLabel(est.key)}の相続分`;
+          else label = (est.key === state.rootId ? '' : `${decLabel(est.key)}の`) + (h.label && h.label !== '法定相続分' ? h.label : '相続分');
           L.push({ t: `${label} ${h.share.toJa()}`, cls: 'share' });
         });
-        res.estates.forEach(est => { if (est.concrete && est.concrete.zero.some(z => z.id === id)) L.push({ t: `${est.decId === rootId ? '' : '亡' + nm(est.decId) + 'の相続：'}取得なし（${est.concrete.zero.find(z => z.id === id).role}）`, cls: 'sub' }); });
+        res.estates.forEach(est => { if (est.concrete && est.concrete.zero.some(z => z.id === id)) L.push({ t: `${est.key === state.rootId ? '' : decLabel(est.key) + 'の相続：'}取得なし（${est.concrete.zero.find(z => z.id === id).role}）`, cls: 'sub' }); });
         const f = finalMap.get(id);
         if (f && (res.estates.length > 1) && !(decIds.has(id) && id !== rootId)) L.push({ t: `取得割合 ${commonJa(f.share)}`, cls: 'final' });
       }
@@ -604,7 +616,7 @@
       if (opt.showShare && cDec.size && opt.legalRes && !opt.legalRes.error) {
         const lh = opt.legalRes.estates.filter(est => cDec.has(est.decId)).flatMap(est => est.heirs.filter(h => h.id === id).map(h => ({ est, h })));
         const ch = hs.some(({ est, h }) => est.concrete && h.share && !h.share.isZero());
-        if (lh.length || ch) L.out = lh.length ? lh.map(({ est, h }) => `${est.decId === rootId ? '法定相続分' : `亡${nm(est.decId)}の法定相続分`} ${h.share.toJa()}`) : ['法定相続分なし'];
+        if (lh.length || ch) L.out = lh.length ? lh.map(({ est, h }) => `${est.key === state.rootId ? '法定相続分' : `${decLabel(est.key)}の法定相続分`} ${h.share.toJa()}`) : ['法定相続分なし'];
       }
       return L;
     }
@@ -826,8 +838,8 @@
     // 関係する相続ごとの計算方法（具体的事情がない相続は法定相続で計算のみ）
     const ests = res.estates.filter(e => !e.presumptive);
     $('#dg-calc').innerHTML = ests.length ? `<span class="hint">計算方法：</span>` + ests.map(e => {
-      const can = hasConcrete(e.decId), v = e.concrete ? 'concrete' : 'legal';
-      return `<label>亡${esc(nm(e.decId))}の相続<select class="dg-calc" data-d="${esc(e.decId)}" ${state.diagram.showShare ? '' : 'disabled'}><option value="legal" ${v === 'legal' ? 'selected' : ''}>法定相続で計算</option>${can ? `<option value="concrete" ${v === 'concrete' ? 'selected' : ''}>具体的事情を考慮して計算</option>` : ''}</select>${can ? '' : '<small class="muted">（具体的事情の入力なし）</small>'}</label>`;
+      const can = !e.inkyo && hasConcrete(e.key), v = e.concrete ? 'concrete' : 'legal';
+      return `<label>${esc(decLabel(e.key))}の相続<select class="dg-calc" data-d="${esc(e.key)}" ${state.diagram.showShare ? '' : 'disabled'}><option value="legal" ${v === 'legal' ? 'selected' : ''}>法定相続で計算</option>${can ? `<option value="concrete" ${v === 'concrete' ? 'selected' : ''}>具体的事情を考慮して計算</option>` : ''}</select>${can ? '' : '<small class="muted">（具体的事情の入力なし）</small>'}</label>`;
     }).join('') : '';
     $$('.dg-calc').forEach(sl => sl.onchange = () => { setCalc(sl.dataset.d, sl.value, ests); save(); renderDiagram(); });
     el.innerHTML = buildDiagram(res, Object.assign({}, state.diagram, { legalRes: res.estates.some(e => e.concrete) ? compute('legal') : null }));
@@ -847,7 +859,7 @@
     const id = h.id, p = P(id) || {}, sex = p.sex;
     const kinds = h.multi || [h.kind];
     const kind = kinds.includes('child') ? 'child' : kinds.includes('daishu') ? 'daishu' : kinds[0];
-    if (style === 'koseki' && dec === state.rootId && p.zokugara && kind !== 'spouse') return p.zokugara;
+    if (style === 'koseki' && dec === E.baseId(state.rootId) && p.zokugara && kind !== 'spouse') return p.zokugara;
     const bySex = (m, f, u) => sex === 'M' ? m : sex === 'F' ? f : u;
     const g = (h.path || []).length - 2;
     switch (kind) {
@@ -904,16 +916,21 @@
       const b = F.birthDate(h.id); if (b) L.push({ t: '出生　' + wa(b) });
       if (h.kind === 'sibling' && h.full === false) L.push({ t: '（父母の一方のみを同じくする）', cls: 'sub' });
       const daishu = h.kind === 'daishu' || h.kind === 'nephew';
-      L.push({ t: `（${ichiranZoku(h, dec, F, opt.zoku)}${daishu ? '・代襲者' : ''}）`, cls: 'role' });
+      // 明治民法の相続は、続柄に家督相続人又は遺産相続人である旨を併記する（法務局の記載例）
+      const zk = ichiranZoku(h, dec, F, opt.zoku);
+      const kind1 = est.order === 'kadoku' ? (zk === '家督相続人' ? '' : '・家督相続人') : est.period.key === 'P1' ? '・遺産相続人' : '';
+      L.push({ t: `（${zk}${daishu ? '・代襲者' : ''}${kind1}）`, cls: 'role' });
       L.push({ t: p.name + (h.id === opt.applicant ? '（申出人）' : ''), cls: 'name' });
       return L;
     };
     const decLines = () => {
       const L = [];
-      if (dp.address) { L.push({ t: '最後の住所', cls: 'sub' }); wrap(dp.address, 18).forEach(t => L.push({ t, cls: 'sub' })); }
-      if (opt.honseki && dp.honseki) { L.push({ t: '最後の本籍', cls: 'sub' }); wrap(dp.honseki, 18).forEach(t => L.push({ t, cls: 'sub' })); }
+      // 隠居による家督相続：被相続人は生存しているので、最後の住所は書かず、本籍は隠居時の本籍とし、死亡に代えて隠居の年月日を書く（法務局の記載例）
+      if (dp.address && !est.inkyo) { L.push({ t: '最後の住所', cls: 'sub' }); wrap(dp.address, 18).forEach(t => L.push({ t, cls: 'sub' })); }
+      if (opt.honseki && dp.honseki) { L.push({ t: est.inkyo ? '隠居時の本籍' : '最後の本籍', cls: 'sub' }); wrap(dp.honseki, 18).forEach(t => L.push({ t, cls: 'sub' })); }
       const b = F.birthDate(dec); if (b) L.push({ t: '出生　' + wa(b) });
-      const d = F.death(dec); if (d) L.push({ t: '死亡　' + wa(d.date) });
+      if (est.inkyo) L.push({ t: '隠居　' + wa(est.T.date) });
+      else { const d = F.death(dec); if (d) L.push({ t: '死亡　' + wa(d.date) }); }
       L.push({ t: '（被相続人）', cls: 'role' });
       L.push({ t: dp.name, cls: 'name' });
       return L;
@@ -1050,19 +1067,23 @@
     let y = maxY + 30;
     const foot = [];
     foot.push({ t: '以下余白', x: W - IPAD - 70, y }); y += 34;
+    if (opt.noFoot) y -= 14;
     const created = state.doc.created ? (wa(parseDate(state.doc.created) || '') || state.doc.created) : wa(today());
+    if (!opt.noFoot) {
     foot.push({ t: '作成日：' + created, x: IPAD, y }); y += 20;
-    if (opt.applicant && opt.applicantVia) { foot.push({ t: `申出人：${nm(opt.applicant)}（亡${nm(opt.applicantVia)}の相続人）`, x: IPAD, y }); y += 20; }
+    if (opt.applicant && opt.applicantVia) { foot.push({ t: `申出人：${nm(opt.applicant)}（${decLabel(opt.applicantVia)}の${E.isInkyoKey(opt.applicantVia) ? '家督相続人' : '相続人'}）`, x: IPAD, y }); y += 20; }
     const au = ichiranAuthor(opt);
     // 記載例：「作成者：住所 …」の次の行に「氏名 …」
     if (au.addr) {
       wrap('住所　' + au.addr, 36).forEach((t, i) => { foot.push({ t: (i === 0 ? '作成者：' : '') + t, x: IPAD + (i === 0 ? 0 : 56), y }); y += 18; });
       foot.push({ t: '氏名　' + au.name, x: IPAD + 56, y }); y += 20;
     } else { foot.push({ t: '作成者：氏名　' + au.name, x: IPAD, y }); y += 20; }
+    }
     const H = y + 20;
     let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${esc(String(W))} ${esc(String(H))}" width="${esc(String(W))}" height="${esc(String(H))}" font-family="'Noto Serif JP','Yu Mincho','Hiragino Mincho ProN',serif" font-size="12.5">`;
     s += `<rect width="100%" height="100%" fill="#fff"/>`;
     s += `<text x="${esc(String(W / 2))}" y="40" font-size="18" font-weight="700" text-anchor="middle">${esc('被相続人　' + (dp.name || '') + '　法定相続情報')}</text>`;
+    if (opt.page) s += `<text x="${esc(String(W - IPAD))}" y="66" font-size="13" text-anchor="end">${esc(opt.page)}</text>`;
     lines.forEach(l => {
       if (l.dbl) { const o = 1.6; s += l.h ? `<line x1="${l.x1}" y1="${l.y1 - o}" x2="${l.x2}" y2="${l.y2 - o}" stroke="#000"/><line x1="${l.x1}" y1="${l.y1 + o}" x2="${l.x2}" y2="${l.y2 + o}" stroke="#000"/>` : `<line x1="${l.x1 - o}" y1="${l.y1}" x2="${l.x2 - o}" y2="${l.y2}" stroke="#000"/><line x1="${l.x1 + o}" y1="${l.y1}" x2="${l.x2 + o}" y2="${l.y2}" stroke="#000"/>`; return; }
       s += `<line x1="${l.x1}" y1="${l.y1}" x2="${l.x2}" y2="${l.y2}" stroke="#000" ${l.dash ? 'stroke-dasharray="5 3"' : ''}/>`;
@@ -1097,35 +1118,47 @@
     const fail = msg => { el.innerHTML = `<p class="muted">${esc(msg)}</p>`; notes.innerHTML = ''; pr.innerHTML = ''; ichiranInfo = null; $('#ic-dec').innerHTML = ''; $('#ic-app').innerHTML = ''; };
     if (!res || res.error) return fail('被相続人を選択してください。');
     if (res.estates[0].presumptive) return fail('法定相続情報一覧図は、相続が開始した（被相続人が死亡した）場合に作るものです。選択中の人物は死亡していません。');
-    const decs = res.estates.filter(e => !e.presumptive).map(e => e.decId);
+    const decs = res.estates.filter(e => !e.presumptive).map(e => e.key);
     if (!decs.includes(io.dec)) io.dec = decs[0];
-    $('#ic-dec').innerHTML = decs.map((d, i) => `<option value="${esc(d)}" ${d === io.dec ? 'selected' : ''}>${esc(nm(d))}${i === 0 ? '（被相続人）' : '（数次相続）'}</option>`).join('');
-    const est = res.estates.find(e => e.decId === io.dec);
-    // 申出人の候補：一覧図の相続人のほか、被相続人より後に死亡した相続人の地位を相続により承継した者（不動産登記規則247条1項）
+    $('#ic-dec').innerHTML = decs.map((d, i) => `<option value="${esc(d)}" ${d === io.dec ? 'selected' : ''}>${esc(nm(d))}${E.isInkyoKey(d) ? '（隠居による家督相続）' : ''}${i === 0 ? '（被相続人）' : '（数次相続）'}</option>`).join('');
+    const est = res.estates.find(e => e.key === io.dec);
+    // 申出人の候補：一覧図の相続人のほか、被相続人より後に死亡（又は隠居）した相続人の地位を相続により承継した者（不動産登記規則247条1項）
     const succ = [];
     est.heirs.forEach(h => {
-      const d = res.F.death(h.id); if (!d || res.F.relDeath(h.id, est.T) !== 1) return;
-      const sub = res.estates.find(e => e.decId === h.id); if (!sub) return;
-      sub.heirs.forEach(x => { if (!est.heirs.some(y => y.id === x.id) && !succ.some(y => y.id === x.id)) succ.push({ id: x.id, via: h.id }); });
+      if (!h.subsequent) return;
+      const sub = res.estates.find(e => e.key === (h.subsequentInkyo ? E.inkyoKey(h.id) : h.id)); if (!sub) return;
+      sub.heirs.forEach(x => { if (!est.heirs.some(y => y.id === x.id) && !succ.some(y => y.id === x.id)) succ.push({ id: x.id, via: sub.key }); });
     });
     io.applicantVia = (succ.find(x => x.id === io.applicant) || {}).via || '';
     if (!est.heirs.some(h => h.id === io.applicant) && !io.applicantVia) io.applicant = '';
     $('#ic-app').innerHTML = '<option value="">（選択してください）</option>' + est.heirs.map(h => `<option value="${esc(h.id)}" ${h.id === io.applicant ? 'selected' : ''}>${esc(nm(h.id))}</option>`).join('')
-      + succ.map(x => `<option value="${esc(x.id)}" ${x.id === io.applicant ? 'selected' : ''}>${esc(nm(x.id))}（亡${esc(nm(x.via))}の相続人）</option>`).join('');
+      + succ.map(x => `<option value="${esc(x.id)}" ${x.id === io.applicant ? 'selected' : ''}>${esc(nm(x.id))}（${esc(decLabel(x.via))}の${E.isInkyoKey(x.via) ? '家督相続人' : '相続人'}）</option>`).join('');
     $('#ic-app').classList.toggle('need', !io.applicant);
     showAuthor();
-    const out = buildIchiran(est, res.F, io);
-    ichiranInfo = out;
-    el.innerHTML = out.svg;
-    const sc = Math.min(1, ICHIRAN_AREA.w / (out.W * MM), ICHIRAN_AREA.h / (out.H * MM));
-    pr.innerHTML = `<div class="ic-page">${out.svg.replace(/width="[^"]*" height="[^"]*"/, `width="${(out.W * MM * sc).toFixed(1)}mm" height="${(out.H * MM * sc).toFixed(1)}mm"`)}</div>`;
-    $('#ic-printinfo').textContent = `印刷：A4縦・1ページ（${Math.round(sc * 100)}%）。下から約5cmは認証文のため空けています。`;
+    // 同一人について隠居による家督相続と死亡による遺産相続があるときは、1枚目に隠居、2枚目に死亡の一覧図を作る（法務局の記載例）
+    const pid = est.decId, ikE = inkyoEv(pid), dE = deathEv(pid);
+    const pairable = !!(ikE && dE && dE.date > ikE.date);
+    $('#ic-pairw').hidden = !pairable; $('#ic-pair').checked = pairable && !!io.pair;
+    let pages = [{ est, F: res.F }];
+    if (pairable && io.pair) {
+      const otherKey = est.inkyo ? pid : E.inkyoKey(pid);
+      const r2 = E.computeAll(state, otherKey, { baseDate: state.opts.baseDate || today(), illegit2001: state.opts.illegit2001, illegit2001ByDec: state.opts.illegitByDec || {}, today: today(), kosekiOnly: true });
+      const p2 = { est: r2.estates[0], F: r2.F };
+      pages = est.inkyo ? [pages[0], p2] : [p2, pages[0]];
+    }
+    const outs = pages.map((pg, i) => buildIchiran(pg.est, pg.F, Object.assign({}, io, pages.length > 1 ? { page: `${i + 1}／${pages.length}`, noFoot: i < pages.length - 1 } : {})));
+    const out = outs[outs.length - 1];
+    ichiranInfo = { svg: outs.map(o => o.svg).join('\n'), W: out.W, H: out.H };
+    el.innerHTML = outs.map(o => o.svg).join('<hr class="ic-sep">');
+    const scs = outs.map(o => Math.min(1, ICHIRAN_AREA.w / (o.W * MM), ICHIRAN_AREA.h / (o.H * MM)));
+    pr.innerHTML = outs.map((o, i) => `<div class="ic-page">${o.svg.replace(/width="[^"]*" height="[^"]*"/, `width="${(o.W * MM * scs[i]).toFixed(1)}mm" height="${(o.H * MM * scs[i]).toFixed(1)}mm"`)}</div>`).join('');
+    $('#ic-printinfo').textContent = `印刷：A4縦・${outs.length}ページ（${scs.map(x => Math.round(x * 100) + '%').join('・')}）。下から約5cmは認証文のため空けています。`;
     // 注意点（相続関係説明図との違い）
     const legal = compute('legal');
     const lst = [], must = [];
     if (!io.applicant) must.push('申出人が選ばれていません。一覧図には申出人の記名が必要です（不動産登記規則247条3項1号）。申出人を選んでください' + (io.selfAuthor ? '（「作成者は申出人」の転記も、申出人を選ぶと行われます）。' : '。'));
     if (!ichiranAuthor(io).addr) must.push('作成者の住所が入力されていません。法務局の記載例では、作成者は作成した日を記載し、自身の住所を記載の上、記名します。');
-    const exL = legal && !legal.error ? (legal.estates.find(e => e.decId === io.dec) || { excluded: [], heirs: [] }) : { excluded: [], heirs: [] };
+    const exL = legal && !legal.error ? (legal.estates.find(e => e.key === io.dec) || { excluded: [], heirs: [] }) : { excluded: [], heirs: [] };
     const renL = exL.excluded.filter(x => /放棄/.test(x.reason) && est.heirs.some(h => h.id === x.id)).map(x => nm(x.id));
     if (renL.length) lst.push(`相続放棄をした ${renL.join('・')} も、戸籍の記載に基づき相続人として記載しています。一覧図の写しには「相続放棄に関しては、本書面に記載されない」旨が付記されます。相続手続では、相続放棄申述受理証明書を併せて提出します。`);
     const kesL = exL.excluded.filter(x => /欠格/.test(x.reason) && est.heirs.some(h => h.id === x.id)).map(x => nm(x.id));
@@ -1134,8 +1167,10 @@
     if (haiL.length) lst.push(`推定相続人から廃除された ${haiL.join('・')} は記載していません（廃除は戸籍に記載されます。平成29年4月17日法務省民二第292号通達）。`);
     const later = est.heirs.filter(h => { const d = res.F.death(h.id); return d && res.F.relDeath(h.id, est.T) === 1; }).map(h => nm(h.id));
     if (later.length) lst.push(`${later.join('・')} は被相続人より後に死亡していますが、相続開始の時の相続人として記載し、死亡の年月日は記載していません。その者の相続については、別に一覧図を作ります（上の「被相続人」で選べます）。`);
-    if (decs.length > 1 && io.dec === decs[0]) lst.push(`数次相続があるため、${decs.slice(1).map(nm).join('・')} についても、それぞれ一覧図を作ります。`);
-    if (!personOf(io.dec).address) lst.push('被相続人の最後の住所が入力されていません（一覧図の必要的記載事項です。不動産登記規則247条1項1号）。');
+    if (decs.length > 1 && io.dec === decs[0]) lst.push(`数次相続があるため、${decs.slice(1).map(d => nm(d) + (E.isInkyoKey(d) ? '（隠居による家督相続）' : '')).join('・')} についても、それぞれ一覧図を作ります。`);
+    if (pairable && !io.pair) lst.push(`${nm(pid)}については、隠居による家督相続と死亡による遺産相続の両方が生じています。原則として、1枚目に隠居による家督相続、2枚目に死亡による遺産相続の一覧図を作り、各一覧図に「1／2」「2／2」と書きます（法務局の記載例）。「隠居と死亡を2枚で作る」にチェックすると2枚で出力します。相続手続をとる財産が専ら隠居による家督相続で承継されている場合などは、死亡による遺産相続の一覧図は省略できます。`);
+    if (est.inkyo) lst.push('隠居による家督相続の一覧図では、被相続人の欄に最後の住所は書かず、本籍は隠居時の本籍（又は最後の本籍）とし、死亡の年月日に代えて隠居の年月日を書きます。相続人の続柄には家督相続人である旨を併記します（法務局の記載例）。');
+    if (!est.inkyo && !personOf(io.dec).address) lst.push('被相続人の最後の住所が入力されていません（一覧図の必要的記載事項です。不動産登記規則247条1項1号）。');
     else if (io.selfAuthor && !personOf(io.applicant).address) lst.push('申出人の住所が入力されていないため、作成者の住所は空欄です（人物の「住所」に入力すると転記されます）。');
     if (io.zoku === 'ko') lst.push('続柄を「子」「配偶者」等とした一覧図は、相続税の申告など利用できない手続があります。');
     else lst.push('続柄（長男・二女等）は、入力された出生日・性別・父母から自動で付けています。戸籍の記載と照合し、違うときは人物の「続柄（説明図用）」を入力してください（第1次相続の被相続人との続柄に限り反映します）。');
@@ -1153,11 +1188,14 @@
       const X = est.decId, xn = nm(X);
       const tag = i === 0 ? '' : `（第${i + 1}次相続）`;
       if (est.presumptive) add(`${X}:b2now`, X, `${xn}の出生から現在までの戸籍（除籍・改製原戸籍）謄本`, '推定相続人（子・配偶者等）の確定');
+      else if (est.inkyo) add(`${X}:b2i`, X, `${xn}の出生から隠居までの戸籍（除籍・改製原戸籍）謄本（隠居及び家督相続の記載のあるもの）`, `隠居による家督相続${tag}の家督相続人の確定`, { b2d: true });
       else {
         const dc = deathEv(X)?.cause;
         add(`${X}:b2d`, X, `${xn}の出生から死亡までの連続した戸籍（除籍・改製原戸籍）謄本` + (dc === 'shisso' || dc === 'kinan' ? '（失踪宣告の記載のあるもの）' : dc === 'nintei' ? '（認定死亡による死亡の記載のあるもの）' : ''), `被相続人${tag}の相続人（子・配偶者）の確定`, { b2d: true });
       }
-      if (i === 0 && !est.presumptive) add(`${X}:jumin`, X, `${xn}の住民票の除票又は戸籍の附票の写し`, '最後の住所（登記簿上の住所との同一性）の確認');
+      // 最後の住所：登記簿上の住所との同一性のほか、家庭裁判所の手続（遺産分割調停の申立て等）でも必要なので、死亡した被相続人ごとに必須とする
+      // （隠居による家督相続では、隠居者が死亡しているときにその最後の住所を確認する）
+      if (!est.presumptive && deathEv(X)) add(`${X}:jumin`, X, `${xn}の住民票の除票又は戸籍の附票の写し`, `最後の住所の確認${tag}（登記簿上の住所との同一性、家庭裁判所の手続（遺産分割調停の申立て等）など）`);
       est.excluded.forEach(x => {
         if (/代襲原因/.test(x.reason)) add(`${x.id}:b2d`, x.id, `${nm(x.id)}の出生から死亡までの戸籍（除籍・改製原戸籍）謄本`, `被代襲者${nm(x.id)}の代襲相続人（子）の確定${tag}`, { b2d: true });
         else if (/先に死亡|同時死亡|開始前に死亡/.test(x.reason)) add(`${x.id}:death`, x.id, `${nm(x.id)}の死亡の記載のある戸籍（除籍）謄本`, `${nm(x.id)}が相続開始前に死亡していることの確認${tag}`);
@@ -1215,46 +1253,49 @@
     if (resK && !resK.error) {
       const FK = resK.F;
       resK.estates.filter(e => !e.presumptive).forEach(est => {
-        const X = est.decId, xn = nm(X);
-        icAdd(`${X}:b2d`, X, `${xn}の出生から死亡までの連続した戸籍（除籍・改製原戸籍）謄本`, `亡${xn}の法定相続情報一覧図（不動産登記規則247条3項2号）`, X);
-        icAdd(`${X}:jumin`, X, `${xn}の住民票の除票（取得できないときは戸籍の附票の写し）`, `亡${xn}の最後の住所の確認（法定相続情報一覧図。不動産登記規則247条3項3号）`, X);
+        const X = est.decId, xn = nm(X), K = est.key, dl = decLabel(K);
+        if (est.inkyo) icAdd(`${X}:b2i`, X, `${xn}の出生から隠居までの戸籍（除籍・改製原戸籍）謄本（隠居及び家督相続の記載のあるもの）`, `${dl}の法定相続情報一覧図（不動産登記規則247条3項2号）`, K);
+        else icAdd(`${X}:b2d`, X, `${xn}の出生から死亡までの連続した戸籍（除籍・改製原戸籍）謄本`, `${dl}の法定相続情報一覧図（不動産登記規則247条3項2号）`, K);
+        if (!est.inkyo) icAdd(`${X}:jumin`, X, `${xn}の住民票の除票（取得できないときは戸籍の附票の写し）`, `${dl}の最後の住所の確認（法定相続情報一覧図。不動産登記規則247条3項3号）`, K);
         est.excluded.forEach(x => {
-          if (/代襲原因/.test(x.reason)) icAdd(`${x.id}:b2d`, x.id, `${nm(x.id)}の出生から死亡までの戸籍（除籍・改製原戸籍）謄本`, `被代襲者${nm(x.id)}（法定相続情報一覧図。不動産登記規則247条3項2号）`, X);
+          if (/代襲原因/.test(x.reason)) icAdd(`${x.id}:b2d`, x.id, `${nm(x.id)}の出生から死亡までの戸籍（除籍・改製原戸籍）謄本`, `被代襲者${nm(x.id)}（法定相続情報一覧図。不動産登記規則247条3項2号）`, K);
         });
         est.heirs.forEach(h => {
           const hn = nm(h.id);
           if (FK.death(h.id)) {
             // 被相続人より後に死亡した相続人：死亡の記載のある戸籍（出生から死亡までの戸籍を集めるときはそれで足りる）
-            if (seen.has(`${h.id}:b2d`) || resK.estates.some(e => e.decId === h.id)) icAdd(`${h.id}:b2d`, h.id, `${hn}の出生から死亡までの連続した戸籍（除籍・改製原戸籍）謄本`, `亡${xn}の相続人${hn}の確認（法定相続情報一覧図。不動産登記規則247条3項4号）`, X);
-            else icAdd(`${h.id}:death`, h.id, `${hn}の死亡の記載のある戸籍（除籍）謄本`, `亡${xn}の相続人${hn}が亡${xn}の死亡後に死亡したことの確認（法定相続情報一覧図。不動産登記規則247条3項4号）`, X);
+            if (seen.has(`${h.id}:b2d`) || resK.estates.some(e => e.decId === h.id)) icAdd(`${h.id}:b2d`, h.id, `${hn}の出生から死亡までの連続した戸籍（除籍・改製原戸籍）謄本`, `${dl}の相続人${hn}の確認（法定相続情報一覧図。不動産登記規則247条3項4号）`, K);
+            else icAdd(`${h.id}:death`, h.id, `${hn}の死亡の記載のある戸籍（除籍）謄本`, `${dl}の相続人${hn}が${dl}の死亡後に死亡したことの確認（法定相続情報一覧図。不動産登記規則247条3項4号）`, K);
           } else {
-            icAdd(`${h.id}:current`, h.id, `${hn}の現在の戸籍謄本（又は抄本）`, `亡${xn}の相続人であることの確認（法定相続情報一覧図。不動産登記規則247条3項4号）`, X);
-            if (state.ichiran.addr) icAdd(`${h.id}:jumin`, h.id, `${hn}の住民票の写し（又は戸籍の附票）`, '一覧図に記載する相続人の住所の証明（法定相続情報一覧図。不動産登記規則247条4項）', X);
+            icAdd(`${h.id}:current`, h.id, `${hn}の現在の戸籍謄本（又は抄本）`, `${dl}の相続人であることの確認（法定相続情報一覧図。不動産登記規則247条3項4号）`, K);
+            if (state.ichiran.addr) icAdd(`${h.id}:jumin`, h.id, `${hn}の住民票の写し（又は戸籍の附票）`, '一覧図に記載する相続人の住所の証明（法定相続情報一覧図。不動産登記規則247条4項）', K);
           }
         });
         if (est.order === 2 || est.order === 3) {
           // 兄弟姉妹・直系尊属が相続人となる場合：被相続人の親等に係る戸除籍謄本等が求められることがある（法務局の案内）
           const why = '直系尊属・兄弟姉妹が相続人となる場合の確認（法定相続情報一覧図。法務局の案内）';
           FK.parentsAt(X, est.T.date).forEach(pp => {
-            if (est.order === 3) icAdd(`${pp.id}:b2d`, pp.id, `${nm(pp.id)}の出生から死亡までの戸籍（除籍・改製原戸籍）謄本`, why, X);
-            if (FK.relDeath(pp.id, est.T) !== 1) icAdd(`${pp.id}:death`, pp.id, `${nm(pp.id)}の死亡の記載のある戸籍（除籍）謄本`, why, X);
+            if (est.order === 3) icAdd(`${pp.id}:b2d`, pp.id, `${nm(pp.id)}の出生から死亡までの戸籍（除籍・改製原戸籍）謄本`, why, K);
+            if (FK.relDeath(pp.id, est.T) !== 1) icAdd(`${pp.id}:death`, pp.id, `${nm(pp.id)}の死亡の記載のある戸籍（除籍）謄本`, why, K);
           });
-          if (est.order === 3) icAdd(`${X}:gp`, X, `${xn}の祖父母（直系尊属）の死亡の記載のある戸籍（除籍）謄本`, why, X);
+          if (est.order === 3) icAdd(`${X}:gp`, X, `${xn}の祖父母（直系尊属）の死亡の記載のある戸籍（除籍）謄本`, why, K);
         }
       });
       // 申出人が相続人の地位を相続により承継した者（数次相続の相続人）であるときは、これを証する書面（同項5号）。
       // 中身は、死亡した相続人の死亡の記載のある戸籍（その相続人の相続人の確定のための出生から死亡までの戸籍）と申出人の戸籍なので、戸籍の列挙に含める
       const io = state.ichiran, ests = resK.estates.filter(e => !e.presumptive);
-      const est = ests.find(e => e.decId === io.dec) || ests[0];
+      const est = ests.find(e => e.key === io.dec) || ests[0];
       if (est && io.applicant && !est.heirs.some(h => h.id === io.applicant)) {
-        const X = est.decId, xn = nm(X), an = nm(io.applicant);
-        const via = est.heirs.find(h => FK.death(h.id) && (resK.estates.find(e => e.decId === h.id) || { heirs: [] }).heirs.some(x => x.id === io.applicant));
+        const X = est.decId, K = est.key, dl = decLabel(K), an = nm(io.applicant);
+        const subKey = h => h.subsequentInkyo ? E.inkyoKey(h.id) : h.id;
+        const via = est.heirs.find(h => h.subsequent && (resK.estates.find(e => e.key === subKey(h)) || { heirs: [] }).heirs.some(x => x.id === io.applicant));
         if (via) {
-          const vn = nm(via.id), why5 = `申出人${an}が亡${vn}の相続人として亡${xn}の相続人の地位を承継したことの証明（法定相続情報一覧図。不動産登記規則247条3項5号）`;
-          icAdd(`${via.id}:b2d`, via.id, `${vn}の出生から死亡までの連続した戸籍（除籍・改製原戸籍）謄本`, why5, X);
-          if (FK.death(io.applicant)) icAdd(`${io.applicant}:death`, io.applicant, `${an}の死亡の記載のある戸籍（除籍）謄本`, why5, X);
-          else icAdd(`${io.applicant}:current`, io.applicant, `${an}の現在の戸籍謄本（又は抄本）`, why5, X);
-          const it = items.find(i => i.key === `${via.id}:b2d`); if (it && !it.purposes.includes(why5)) it.purposes.push(why5);
+          const vn = nm(via.id), why5 = `申出人${an}が${decLabel(subKey(via))}の${via.subsequentInkyo ? '家督相続人' : '相続人'}として${dl}の相続人の地位を承継したことの証明（法定相続情報一覧図。不動産登記規則247条3項5号）`;
+          const vk = `${via.id}:${via.subsequentInkyo ? 'b2i' : 'b2d'}`;
+          icAdd(vk, via.id, via.subsequentInkyo ? `${vn}の出生から隠居までの戸籍（除籍・改製原戸籍）謄本（隠居及び家督相続の記載のあるもの）` : `${vn}の出生から死亡までの連続した戸籍（除籍・改製原戸籍）謄本`, why5, K);
+          if (FK.death(io.applicant)) icAdd(`${io.applicant}:death`, io.applicant, `${an}の死亡の記載のある戸籍（除籍）謄本`, why5, K);
+          else icAdd(`${io.applicant}:current`, io.applicant, `${an}の現在の戸籍謄本（又は抄本）`, why5, K);
+          const it = items.find(i => i.key === vk); if (it && !it.purposes.includes(why5)) it.purposes.push(why5);
           const it2 = items.find(i => i.key === `${io.applicant}:current`); if (it2 && !it2.purposes.includes(why5)) it2.purposes.push(why5);
         }
       }
@@ -1265,7 +1306,7 @@
   const KS = { todo: '未取得', got: '取得済', haiki: '廃棄・滅失（交付不能）', na: '不要' };
   // 連続した戸籍の1通ごとの種類
   const KK = { cur: '現在戸籍', joseki: '除籍', kaisei_h: '改製原戸籍（平成改製）', kaisei_s: '改製原戸籍（昭和改製）', kaisei: '改製原戸籍', old: '旧法戸籍（明治・大正式）', other: 'その他' };
-  const isChain = key => /:(b2d|b2now)$/.test(key);
+  const isChain = key => /:(b2d|b2i|b2now)$/.test(key);
   function guessKind(t) {
     if (/改製原/.test(t)) return /平成/.test(t) ? 'kaisei_h' : /昭和/.test(t) ? 'kaisei_s' : 'kaisei';
     if (/明治|大正|旧法/.test(t)) return 'old';
@@ -1289,7 +1330,7 @@
     const res = compute('legal'); const el = $('#kosekiBody');
     if (!res || res.error) { el.innerHTML = '<p class="muted">被相続人を選択してください。</p>'; return; }
     const resK = ichiranCompute();
-    const icDecs = resK && !resK.error ? resK.estates.filter(e => !e.presumptive).map(e => e.decId) : [];
+    const icDecs = resK && !resK.error ? resK.estates.filter(e => !e.presumptive).map(e => e.key) : [];
     const allItems = buildKoseki(res, compute('concrete'), resK);
     const icOnly = !!state.view.kosekiIc && icDecs.length > 0;
     const items = icOnly ? allItems.filter(it => it.ic) : allItems;
@@ -1299,7 +1340,7 @@
     const nIc = allItems.filter(it => it.ic).length;
     const CAT = { legal: '法定相続分', concrete: '具体的事情', ichiran: '一覧図のみ' };
     const SEP = { concrete: 'ここから下は、具体的事情を踏まえる場合に追加で必要なもの', ichiran: 'ここから下は、法定相続情報一覧図の申出にだけ必要なもの（戸籍の記載だけで判断するため、相続放棄をした者等も含む）' };
-    const icLabel = it => icDecs.length > 1 ? '一覧図：' + it.ic.slice().sort((a, b) => icDecs.indexOf(a) - icDecs.indexOf(b)).map(d => '亡' + nm(d)).join('・') : '一覧図';
+    const icLabel = it => icDecs.length > 1 ? '一覧図：' + it.ic.slice().sort((a, b) => icDecs.indexOf(a) - icDecs.indexOf(b)).map(decLabel).join('・') : '一覧図';
     let h = `<p class="summary">${icOnly ? '法定相続情報一覧図の申出に必要なもの ' : '全'}${items.length}件：未取得 ${cnt.todo}／取得済 ${cnt.got}／廃棄・滅失あり ${cnt.haiki}／不要 ${cnt.na}</p>`;
     h += `<div class="kcat-legend"><span class="kcat-sw cat-legal">${esc(CAT.legal)}</span> 法定相続分（相続人の範囲と割合）の確認に必要なもの ${nCat.legal}件　<span class="kcat-sw cat-concrete">${esc(CAT.concrete)}</span> 具体的事情（遺言・遺産分割・相続分の譲渡等）を踏まえて取得者を確認する場合に追加で必要なもの ${nCat.concrete}件${nCat.ichiran ? `　<span class="kcat-sw cat-ichiran">${esc(CAT.ichiran)}</span> 法定相続情報一覧図の申出にだけ必要なもの ${nCat.ichiran}件` : ''}`
       + (icDecs.length ? `<br><span class="kic-tag">一覧図</span> 法定相続情報一覧図の保管及び写しの交付の申出（不動産登記規則247条）に必要なもの ${nIc}件${icDecs.length > 1 ? '（数次相続では被相続人ごとに一覧図を作るので、どの被相続人の一覧図に必要かを示します）' : ''}<label class="chk noprint kic-only"><input type="checkbox" id="kosekiIc" ${icOnly ? 'checked' : ''}> 法定相続情報一覧図の申出に必要なものだけ表示</label>` : '')
@@ -1466,6 +1507,7 @@
     ['daishu', '法務局の記載例：代襲相続'],
     ['saidaishu', '法務局の記載例：再代襲'],
     ['kadoku', '法務局の記載例：家督相続（明治民法・戸主の死亡）'],
+    ['inkyo', '法務局の記載例：隠居による家督相続と死亡による遺産相続（明治民法）'],
     ['adopt', '法務局の記載例：配偶者・子（養子を含む）'],
   ];
   function sampleOf(key) { return key && key !== 'complex' && SAMPLES.some(x => x[0] === key) ? simpleSample(key) : sample(); }
@@ -1475,7 +1517,7 @@
     const ev = (type, date, o) => s.events.push(Object.assign({ id: uid('e'), type, date }, o));
     const ADDR = n => `大阪府大阪市中央区○○町${n}丁目${n}番${n}号`;
     const birth = (id, date, f, m) => ev('birth', date, Object.assign({ child: id, legit: 'auto' }, f ? { father: f } : {}, m ? { mother: m } : {}));
-    const old = key === 'kadoku';
+    const old = key === 'kadoku' || key === 'inkyo';
     const dec = add('乙野太郎', 'M', { honseki: '大阪府大阪市中央区○○町一丁目1番', address: ADDR(1) });
     let app = '';
     const spouse = (date, born) => { const w = add('乙野花子', 'F', { address: ADDR(1) }); birth(w, born || '1952-05-05'); ev('marriage', date, { a: dec, b: w }); return w; };
@@ -1507,7 +1549,16 @@
       app = kid('乙野一郎', 'M', '1905-06-06', dec, w);
       kid('乙野二郎', 'M', '1908-08-08', dec, w, 3);
       kid('乙野ハル', 'F', '1910-10-10', dec, w, 4);
-      ev('death', '1935-04-01', { person: dec, koshu: true, kadokuHeir: '' });
+      if (key === 'inkyo') {
+        // 長男が子のないまま先に死亡 → 隠居により二男が家督相続人。隠居者の死亡は家族の死亡として遺産相続
+        const ichi = s.persons.find(x => x.name === '乙野一郎').id;
+        s.persons.find(x => x.id === ichi).address = '';
+        ev('death', '1920-08-08', { person: ichi });
+        ev('death', '1928-02-02', { person: w });
+        ev('inkyo', '1932-04-01', { person: dec, kadokuHeir: '' });
+        ev('death', '1941-05-05', { person: dec });
+        app = s.persons.find(x => x.name === '乙野二郎').id;
+      } else ev('death', '1935-04-01', { person: dec, koshu: true, kadokuHeir: '' });
     } else {
       birth(dec, key === 'saidaishu' ? '1930-01-10' : '1950-01-10');
       const w = spouse(key === 'saidaishu' ? '1955-04-01' : '1975-04-01', key === 'saidaishu' ? '1933-05-05' : '1952-05-05');
@@ -1556,8 +1607,8 @@
         ev('death', '2024-03-01', { person: dec });
       }
     }
-    s.rootId = dec;
-    s.ichiran = Object.assign({}, s.ichiran, { dec, applicant: app, selfAuthor: true });
+    s.rootId = key === 'inkyo' ? E.inkyoKey(dec) : dec;
+    s.ichiran = Object.assign({}, s.ichiran, { dec: s.rootId, applicant: app, selfAuthor: true, pair: key === 'inkyo' });
     s.doc = { author: '', created: '' };
     return s;
   }
@@ -1611,8 +1662,8 @@
   $('#dg-print').onclick = doPrint;
   $('#dg-svg').onclick = () => { const svg = $('#diagramBox svg'); if (svg) download(`相続関係説明図_${nm(state.rootId)}.svg`, svg.outerHTML, 'image/svg+xml'); };
   $('#kosekiPrint').onclick = doPrint;
-  ['#ic-dec', '#ic-zoku', '#ic-addr', '#ic-honseki', '#ic-app', '#ic-aaddr', '#ic-self'].forEach(s => $(s).onchange = () => {
-    Object.assign(state.ichiran, { dec: $('#ic-dec').value, zoku: $('#ic-zoku').value, addr: $('#ic-addr').checked, honseki: $('#ic-honseki').checked, applicant: $('#ic-app').value, selfAuthor: $('#ic-self').checked });
+  ['#ic-dec', '#ic-zoku', '#ic-addr', '#ic-honseki', '#ic-app', '#ic-aaddr', '#ic-self', '#ic-pair'].forEach(s => $(s).onchange = () => {
+    Object.assign(state.ichiran, { pair: $('#ic-pair').checked, dec: $('#ic-dec').value, zoku: $('#ic-zoku').value, addr: $('#ic-addr').checked, honseki: $('#ic-honseki').checked, applicant: $('#ic-app').value, selfAuthor: $('#ic-self').checked });
     if (!state.ichiran.selfAuthor && s === '#ic-aaddr') state.ichiran.authorAddr = $('#ic-aaddr').value;
     save(); renderIchiran();
   });
@@ -1648,6 +1699,8 @@
       return { id: nid, name: str(p.name, 100) || '（氏名なし）', sex: pick(p.sex, ['M', 'F'], ''), zokugara: str(p.zokugara, 40), honseki: str(p.honseki, 300), address: str(p.address, 300), toukiAddress: str(p.toukiAddress, 300), honsekiHist: str(p.honsekiHist, 3000), note: str(p.note, 500), third: !!p.third };
     });
     const mid = v => (v == null || v === '') ? '' : (map.get(String(v)) || '');
+    // 相続の識別子（人物ID、又は隠居による家督相続の「人物ID@inkyo」）
+    const dk = v => { const sv = String(v == null ? '' : v); if (!E.isInkyoKey(sv)) return mid(sv); const m = mid(E.baseId(sv)); return m ? E.inkyoKey(m) : ''; };
     const date = v => ISO.test(String(v || '')) ? String(v) : '';
     const events = arr(src.events).filter(e => e && Object.prototype.hasOwnProperty.call(EV_LABEL, e.type)).map(e => {
       const o = { id: ID.test(String(e.id || '')) ? String(e.id) : uid('e'), type: e.type, date: date(e.date) };
@@ -1658,26 +1711,27 @@
       else if (e.type === 'adoption' || e.type === 'rien') Object.assign(o, { child: mid(e.child), parents: arr(e.parents).map(mid).filter(Boolean).slice(0, 2), special: e.type === 'adoption' && !!e.special });
       else if (e.type === 'houki') Object.assign(o, { person: mid(e.person), decedent: mid(e.decedent), via: mid(e.via) });
       else if (e.type === 'shikkaku') Object.assign(o, { person: mid(e.person), decedent: mid(e.decedent), kind: pick(e.kind, ['欠格', '廃除'], '欠格') });
+      else if (e.type === 'inkyo') Object.assign(o, { person: mid(e.person), kadokuHeir: mid(e.kadokuHeir) });
       return o;
     });
     const so = obj(src.opts), byDec = {};
-    Object.entries(obj(so.illegitByDec)).forEach(([k, v]) => { const m = mid(k); if (m) byDec[m] = pick(v, ['equal', 'half'], 'equal'); });
+    Object.entries(obj(so.illegitByDec)).forEach(([k, v]) => { const m = dk(k); if (m) byDec[m] = pick(v, ['equal', 'half'], 'equal'); });
     const koseki = {};
     Object.entries(obj(src.koseki)).slice(0, 2000).forEach(([k, v]) => { const vv = obj(v); const e = { status: pick(vv.status, Object.keys(KS), 'todo'), memo: str(vv.memo, 300) }; const parts = arr(vv.parts).slice(0, 30).map(x => { const o = obj(x); return { kind: pick(o.kind, Object.keys(KK), 'other'), text: str(o.text, 300), status: pick(o.status, Object.keys(KS), 'todo'), memo: str(o.memo, 300) }; }); if (parts.length) e.parts = parts; koseki[str(k, 200)] = e; });
     const adjust = {};
     Object.entries(obj(src.adjust)).forEach(([k, v]) => {
-      const m = mid(k); if (!m) return; const vv = obj(v);
+      const m = dk(k); if (!m) return; const vv = obj(v);
       adjust[m] = { items: arr(vv.items).map(x => ({ person: mid(obj(x).person), share: str(obj(x).share, 40), basis: pick(obj(x).basis === 'sasero' ? 'shitei' : obj(x).basis, BASIS_OPTS.map(b => b[0]), 'heir'), memo: str(obj(x).memo, 200), special: obj(x).special ? '1' : '', daishu: pick(obj(x).daishu, ['', 'no', 'yes', 'other'], ''), succ: mid(obj(x).succ) })), notes: arr(vv.notes).map(x => str(x, 300)) };
     });
     const sv = obj(src.view), sd = obj(src.diagram), si = obj(src.ichiran), doc = obj(src.doc);
     return Object.assign(emptyState(), {
-      persons, events, rootId: mid(src.rootId) || null,
+      persons, events, rootId: dk(src.rootId) || null,
       opts: { baseDate: date(so.baseDate), illegit2001: pick(so.illegit2001, ['equal', 'half'], 'equal'), illegitByDec: byDec },
       koseki, adjust,
-      view: { resultMode: pick(sv.resultMode, ['legal', 'concrete'], 'legal'), adjDec: mid(sv.adjDec), kosekiIc: !!sv.kosekiIc },
+      view: { resultMode: pick(sv.resultMode, ['legal', 'concrete'], 'legal'), adjDec: dk(sv.adjDec), kosekiIc: !!sv.kosekiIc },
       doc: { author: str(doc.author, 100), created: str(doc.created, 40) },
-      ichiran: { dec: mid(si.dec), zoku: pick(si.zoku, ['koseki', 'ko'], 'koseki'), addr: si.addr !== false, honseki: si.honseki !== false, applicant: mid(si.applicant), authorAddr: str(si.authorAddr, 200), selfAuthor: !!si.selfAuthor },
-      diagram: { showShare: sd.showShare !== undefined ? sd.showShare !== false : pick(sd.share, ['none', 'legal', 'concrete', 'final'], 'legal') !== 'none', calc: (() => { const c = {}; if (sd.calc && typeof sd.calc === 'object') Object.entries(sd.calc).slice(0, 500).forEach(([k, v]) => { c[k === '*' ? '*' : mid(k)] = pick(v, ['legal', 'concrete'], 'legal'); }); else if (sd.share === 'concrete') c['*'] = 'concrete'; return c; })(), addr: sd.addr !== false, honseki: !!sd.honseki, frame: sd.frame !== false, paper: pick(sd.paper, ['auto', 'a4l', 'a4p', 'a3l', 'a3p'], 'auto'), printMode: pick(sd.printMode, ['fit', 'split'], 'fit') },
+      ichiran: { pair: !!si.pair, dec: dk(si.dec), zoku: pick(si.zoku, ['koseki', 'ko'], 'koseki'), addr: si.addr !== false, honseki: si.honseki !== false, applicant: mid(si.applicant), authorAddr: str(si.authorAddr, 200), selfAuthor: !!si.selfAuthor },
+      diagram: { showShare: sd.showShare !== undefined ? sd.showShare !== false : pick(sd.share, ['none', 'legal', 'concrete', 'final'], 'legal') !== 'none', calc: (() => { const c = {}; if (sd.calc && typeof sd.calc === 'object') Object.entries(sd.calc).slice(0, 500).forEach(([k, v]) => { c[k === '*' ? '*' : dk(k)] = pick(v, ['legal', 'concrete'], 'legal'); }); else if (sd.share === 'concrete') c['*'] = 'concrete'; return c; })(), addr: sd.addr !== false, honseki: !!sd.honseki, frame: sd.frame !== false, paper: pick(sd.paper, ['auto', 'a4l', 'a4p', 'a3l', 'a3p'], 'auto'), printMode: pick(sd.printMode, ['fit', 'split'], 'fit') },
     });
   }
   function loadText(t) { try { const s2 = JSON.parse(t); if (!s2 || !Array.isArray(s2.persons)) throw new Error('形式が違います'); state = normalizeState(s2); setTab('input'); notify('読み込みました'); } catch (e) { notify('読み込めません：' + e.message); } }

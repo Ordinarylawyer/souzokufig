@@ -259,5 +259,25 @@ function checkFinal(label, res, expect) {
   t = base(); t.ev('shikkaku', '2019-02-01', { person: 'B', decedent: 'A', kind: '廃除' });
   check('一覧図：廃除は反映する（代襲者を記載）', ko(t.st), { W: '1/2', C: '1/4', X: '1/4' });
 }
+// 19 明治民法の隠居による家督相続（964条1号・757条）と、隠居者の死亡による遺産相続（992条）
+{ const base = () => { const t = mk(); const A = t.P('A', '1870-01-01', { sex: 'M' }); const W = t.P('W', '1875-01-01', { sex: 'F' }); t.marry(A, W, '1895-01-01');
+    t.P('B', '1900-01-01', { f: A, m: W, sex: 'F' }); t.P('C', '1903-01-01', { f: A, m: W, sex: 'M' }); t.P('D', '1906-01-01', { f: A, m: W, sex: 'M' });
+    t.ev('inkyo', '1932-04-01', { person: A }); t.die(W, '1930-01-01'); t.die(A, '1941-05-05');
+    t.st.persons.forEach(p => { p.sex = { A: 'M', W: 'F', B: 'F', C: 'M', D: 'M' }[p.id] || 'M'; }); return t; };
+  let t = base();
+  let r = E.computeAll(t.st, 'A@inkyo');
+  check('隠居：隠居の日に家督相続が開始し、男子の年長者が家督相続人', r.estates[0], { C: '1' });
+  n++; if (r.estates[0].T.date !== '1932-04-01' || !r.estates[0].inkyo || r.estates[0].decId !== 'A') { fail++; console.log('  NG   隠居による家督相続の開始日・識別'); } else console.log('  ok   隠居による家督相続の開始日は隠居の日');
+  check('隠居者の死亡：家族の死亡として遺産相続（子が均分）', E.computeEstate(t.st, 'A', {}), { B: '1/3', C: '1/3', D: '1/3' });
+  t = base(); t.ev('inkyo', '1932-04-01', { person: 'A', kadokuHeir: 'D' }); t.st.events = t.st.events.filter((e, i, a) => !(e.type === 'inkyo' && !e.kadokuHeir));
+  check('隠居：家督相続人の手入力', E.computeEstate(t.st, 'A@inkyo', {}), { D: '1' });
+  // 家督相続人Cがその後隠居 → Cの家督相続人Gへ
+  t = base(); t.P('G', '1925-01-01', { f: 'C' }); t.st.persons.find(p => p.id === 'G').sex = 'M'; t.ev('inkyo', '1945-03-01', { person: 'C' });
+  checkFinal('数次：家督相続人がその後に隠居すると、隠居による家督相続で家督相続人に移る', E.computeAll(t.st, 'A@inkyo'), { G: '1' });
+  // 応急措置法施行後の隠居は計算しない
+  t = base(); t.st.events.find(e => e.type === 'inkyo').date = '1948-01-01';
+  r = E.computeEstate(t.st, 'A@inkyo', {});
+  n++; if (r.heirs.length || !r.warnings.some(w => /応急措置法/.test(w))) { fail++; console.log('  NG   応急措置法施行後の隠居'); } else console.log('  ok   応急措置法施行後の隠居は計算しない');
+}
 console.log(`engine: ${n - fail} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
