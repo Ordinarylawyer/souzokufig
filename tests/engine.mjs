@@ -7,7 +7,7 @@ function mk() {
   const st = { persons: [], events: [] }; let id = 0;
   const P = (name, birth, opts = {}) => { const pid = name; st.persons.push({ id: pid, name }); if (birth !== null) st.events.push({ id: 'e' + (++id), type: 'birth', child: pid, date: birth, father: opts.f, mother: opts.m, legit: opts.legit || 'auto', fetal: opts.fetal }); return pid; };
   const ev = (type, date, o) => st.events.push(Object.assign({ id: 'e' + (++id), type, date }, o));
-  return { st, P, ev, die: (p, d, o = {}) => ev('death', d, Object.assign({ person: p }, o)), marry: (a, b, d) => ev('marriage', d, { a, b }), divorce: (a, b, d) => ev('divorce', d, { a, b }), adopt: (c, ps, d, sp) => ev('adoption', d, { child: c, parents: ps, special: !!sp }), rien: (c, ps, d) => ev('rien', d, { child: c, parents: ps }), houki: (p, dec, d) => ev('houki', d, { person: p, decedent: dec }), ninchi: (c, p, d) => ev('ninchi', d, { child: c, parent: p }) };
+  return { st, P, ev, die: (p, d, o = {}) => ev('death', d, Object.assign({ person: p }, o)), marry: (a, b, d) => ev('marriage', d, { a, b }), divorce: (a, b, d) => ev('divorce', d, { a, b }), adopt: (c, ps, d, sp) => ev('adoption', d, { child: c, parents: ps, special: !!sp }), rien: (c, ps, d) => ev('rien', d, { child: c, parents: ps }), houki: (p, dec, d) => ev('houki', d, { person: p, decedent: dec }), inrei: (p, dec, d) => ev('inrei', d, { person: p, decedent: dec }), ninchi: (c, p, d) => ev('ninchi', d, { child: c, parent: p }) };
 }
 function check(label, est, expect) {
   n++;

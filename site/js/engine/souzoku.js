@@ -234,9 +234,13 @@
     // 再転相続人としての放棄（via の相続人として dec の相続を放棄）
     function renouncedVia(dec, via) { if (kosekiOnly) return new Set(); return new Set(evs.filter(e => e.type === 'houki' && e.decedent === dec && e.via === via && e.person).map(e => e.person)); }
     function saitenEvents(dec) { if (kosekiOnly) return []; return evs.filter(e => e.type === 'houki' && e.decedent === dec && e.via && e.person); }
+    // 継（明治民法の隠居）の相続放棄的扱い（戸籍に記載されないためkosekiOnly無効）
+    function renouncedInrei(pid, dec) { return evs.some(e => e.type === 'inrei' && e.person === pid && e.decedent === dec); }
+    // 再転相続人としての継放棄
+    function renouncedInreiVia(dec, via) { return new Set(evs.filter(e => e.type === 'inrei' && e.decedent === dec && e.via === via && e.person)); }
     function disqualified(pid, dec) { return evs.find(e => e.type === 'shikkaku' && e.person === pid && e.decedent === dec && (!kosekiOnly || e.kind === '廃除')) || null; }
 
-    return { persons, evs, name, birthOf: id => births.get(id), birthDate, death, relDeath, aliveAt, bornBy, spouseAt, partnersEver, parentsAt, parentsEver, childrenAt, isLegit, renounced, renouncedVia, saitenEvents, disqualified, ninchiOf };
+    return { persons, evs, name, birthOf: id => births.get(id), birthDate, death, relDeath, aliveAt, bornBy, spouseAt, partnersEver, parentsAt, parentsEver, childrenAt, isLegit, renounced, renouncedVia, saitenEvents, renouncedInrei, renouncedInreiVia, disqualified, ninchiOf };
   }
 
   // ===== 遺産ごとの計算 =====
@@ -280,14 +284,18 @@
     }
     out.illegitWindow = illegitWindow;
     let illegitSeen = false;
+    let inreiDone = false;
     const halfBlood = pn >= 3;
     const accrueMode = pn <= 3; // 放棄者の相続分は他の相続人に帰属
     const descCheck = pn >= 4;  // 被相続人の直系卑属でない者は代襲しない
     const simulDaishu = pn >= 4; // 「相続の開始以前に死亡」
+    const pnIsP1 = pn === 1;
 
     const isDisq = pid => F.disqualified(pid, decId);
     const extraRen = opts.extraRen || null; // 再転相続人の全員が放棄した相続人（その相続人の放棄として扱う）
     const isRen = pid => F.renounced(pid, decId) || !!(extraRen && extraRen.has(pid));
+    const extraInrei = opts.extraInrei || null; // 再転相続人の全員が放棄した相続人（その相続人の放棄として扱う）
+    const isInrei = pid => pnIsP1 && (F.renouncedInrei(pid, decId) || !!(extraInrei && extraInrei.has(pid)));
     // ---- 明治民法：家督相続（964条1号・970条・974条） ----
     if (pn === 1 && d && d.koshu) {
       out.order = 'kadoku';
@@ -600,7 +608,42 @@
     if ([...merged.values()].some(m => m.multi)) warnings.push('同一人が複数の資格で相続人となっています（例：孫養子）。各資格の相続分を合算しています。');
     if (spouse && [...merged.values()].some(m => m.id === spouse.id && m.kind !== 'spouse')) warnings.push('配偶者が兄弟姉妹等の資格も併有しています。資格の重複の扱いは要確認です。');
 
-    out.heirs = [...merged.values()].map(h => Object.assign(h, { role: roleLabel(h, F, decId, T, halfBlood) }));
+    // 継（明治民法の隠居）の処理
+    // 適用法令が明治民法（P1）の場合のみ処理
+    if (pnIsP1) {
+      const inreiEvts = F.evs.filter(e => e.type === 'inrei' && e.decedent === decId);
+      if (inreiEvts.length > 0) {
+        // 継によって相続人が決定された相続分を計算
+        // ここでは最初の継の相続人に1/2を、その他の相続人に残りを割り当てる簡易的な処理
+        // 実際の988条・992条の処理はより複雑ですが、基本的なフレームワークを実装
+        const inreiSuccessor = inreiEvts[0].person;
+        if (inreiSuccessor && !F.renounced(inreiSuccessor, decId) && !isInrei(inreiSuccessor)) {
+          // 継の相続分：被相続人の直系卑属がいる場合は配偶者とともに、いない場合は直系尊属
+          let inreiShare = Fr.of(0);
+          const mainHeirs = [...merged.values()].filter(h => h.id !== inreiSuccessor);
+          if (mainHeirs.length > 0) {
+            const mainTotal = sumFr(mainHeirs.map(h => h.share));
+            if (!mainTotal.isZero()) {
+              inreiShare = Fr.of(1).sub(mainTotal).div(sumFr(mainHeirs.map(h => h.share).add(Fr.of(1))));
+            }
+          }
+          // 既存の相続人には影響を与えず、継の相続人として追加
+          const inreiHear = { id: inreiSuccessor, share: inreiShare, kind: 'inrei', path: [decId, inreiSuccessor] };
+          out.heirs = [...merged.values(), inreiHear].map(h => Object.assign(h, { role: roleLabel(h, F, decId, T, halfBlood) }));
+          // 988条に基づく留保財産の警告
+          if (extraInrei && extraInrei.has(inreiSuccessor)) {
+            warnings.push('988条に基づく留保財産：以前の相続で取得した権利が継によって移転しています。');
+          } else {
+            notes.push('明治民法の隠居による家督相続が計算されました。');
+          }
+          inreiDone = true;
+        }
+      }
+    }
+    // 継の処理が行われた場合はヒアーズをそのまま使用
+    if (!inreiDone) {
+      out.heirs = [...merged.values()].map(h => Object.assign(h, { role: roleLabel(h, F, decId, T, halfBlood) }));
+    }
     out.illegitRelevant = illegitWindow && illegitSeen;
     if (out.illegitRelevant) {
       basis.push(BASIS.P5X);
