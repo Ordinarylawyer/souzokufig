@@ -3210,7 +3210,24 @@
   $('#hkPrint').onclick = () => { document.body.dataset.print = 'houki'; try { window.print(); } catch (e) { notify('印刷できません'); } setTimeout(() => { delete document.body.dataset.print; }, 500); };
   $('#knPrint').onclick = () => { document.body.dataset.print = 'kennin'; try { window.print(); } catch (e) { notify('印刷できません'); } setTimeout(() => { delete document.body.dataset.print; }, 500); };
   $('#ic-mo').onchange = () => { moState().on = $('#ic-mo').checked; save(); renderIchiran(); };
-  $('#ic-moprint').onclick = () => { document.body.dataset.print = 'moushide'; try { window.print(); } catch (e) { notify('印刷できません'); } setTimeout(() => { delete document.body.dataset.print; }, 500); };
+  // 初めての申出の申出書を作るときに、その申出人・申出先を必要書類一覧の一覧図の写しの記録とメモに反映し、「取得済」にするかを問う（再交付の申出書で使う。同じ内容では一度だけ問う）
+  let moRecAsked = '';
+  async function moRecAsk() {
+    const io = state.ichiran, m = moState(); if (!m.on || m.re || !io.dec) return;
+    const resK = ichiranCompute(); if (!resK || resK.error || !resK.estates.some(e => e.key === io.dec && !e.presumptive)) return;
+    const key = `${io.dec}:iccopy`, cur = state.koseki[key] || {}, office = officeOf(m);
+    const memo = `${wa(parseDate(m.date) || today())}${office ? '、' + office : ''}に保管及び交付の申出${m.copies ? `（写し${m.copies}通）` : ''}`;
+    if (cur.status === 'got' && (cur.icApp || '') === (io.applicant || cur.icApp || '') && (cur.icOffice || '') === (office || cur.icOffice || '') && (cur.memo || '').includes(memo)) return;
+    const sig = [io.dec, io.applicant, office, memo].join('|'); if (moRecAsked === sig) return; moRecAsked = sig;
+    const ok = await ask(`この申出書の内容を、必要書類一覧の「${decLabel(io.dec)}の法定相続情報一覧図の写し」に反映し、ステータスを「取得済」にしますか？\n\n・当初の申出人：${io.applicant ? nm(io.applicant) : '（未選択）'}\n・申出先の登記所：${office || '（未入力）'}\n・メモ：${memo}\n\n取得済にすると、この一覧図の写しで代えられる戸籍等は「一覧図で代替」にまとめられ、再交付の申出書ではこの記録を使います。写しの交付を受けたら、写しの作成年月日（認証文の日付）を必要書類一覧で入力してください。\n（OK・キャンセルのどちらでも、続けて印刷の画面を開きます。）`);
+    if (!ok) return;
+    const k = state.koseki[key] = Object.assign(state.koseki[key] || { memo: '' }, { status: 'got' });
+    if (io.applicant) k.icApp = io.applicant;
+    if (office) k.icOffice = office;
+    k.memo = (!k.memo ? memo : k.memo.includes(memo) ? k.memo : `${k.memo}／${memo}`).slice(0, 300);
+    save(); notify('必要書類一覧の一覧図の写しに反映し、取得済にしました');
+  }
+  $('#ic-moprint').onclick = async () => { await moRecAsk(); document.body.dataset.print = 'moushide'; try { window.print(); } catch (e) { notify('印刷できません'); } setTimeout(() => { delete document.body.dataset.print; }, 500); };
   $('#ic-ininprint').onclick = () => { document.body.dataset.print = 'inin'; try { window.print(); } catch (e) { notify('印刷できません'); } setTimeout(() => { delete document.body.dataset.print; }, 500); };
   $('#ic-created').onchange = () => { state.doc.created = $('#ic-created').value; save(); renderIchiran(); };
   $('#ic-print').onclick = doPrint;
