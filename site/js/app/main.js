@@ -71,6 +71,8 @@
   const nm = id => (P(id) || {}).name || '（未選択）';
   const birthEv = id => state.events.find(e => e.type === 'birth' && e.child === id);
   const deathEv = id => state.events.find(e => e.type === 'death' && e.person === id);
+  // 基準日（申立日・作成日。ISO）の時点で死亡している者か（死亡の日が未入力でも死亡の事象があれば死亡とする）。書面の申立人・申出人等には選べない
+  const deadOn = (id, iso) => { const d = deathEv(E.baseId(id)); return !!d && (!d.date || d.date <= iso); };
   const inkyoEv = id => state.events.find(e => e.type === 'inkyo' && e.person === E.baseId(id));
   // 相続の呼び名：死亡による相続は「亡○○」、隠居による家督相続は「○○（隠居）」
   const decLabel = k => E.isInkyoKey(k) ? `${nm(k)}（隠居）` : `亡${nm(k)}`;
@@ -1915,14 +1917,19 @@
     const dd = deathEv(dec);
     const { list, all, res } = knParties(k);
     // 発見者として申し立てられるのは相続人（民法1004条1項後段）
-    const heirIds = all.filter(o => o.kind === '相続人').map(o => o.id);
-    if (k.qual === '2' && k.applicant && !heirIds.includes(k.applicant)) { k.applicant = ''; save(); }
+    // 申立人になれるのは、申立日（空欄なら今日）の時点で生存している者（相続人等目録に載せる者でも、既に死亡している者は申し立てられない）
+    const refDate = parseDate(k.date || '') || today();
+    const heirIds = all.filter(o => o.kind === '相続人' && !deadOn(o.id, refDate)).map(o => o.id);
+    const deadSel = k.applicant && k.applicant !== KN_MANUAL && deadOn(k.applicant, refDate) ? k.applicant : '';
+    if (deadSel || (k.qual === '2' && k.applicant && !heirIds.includes(k.applicant))) { k.applicant = ''; save(); }
+    const liveOpts = state.persons.filter(p => p.id !== dec && !deadOn(p.id, refDate)).sort((a, b) => (birthEv(a.id)?.date || '9') < (birthEv(b.id)?.date || '9') ? -1 : 1)
+      .map(p => `<option value="${esc(p.id)}" ${p.id === k.applicant ? 'selected' : ''}>${esc(p.name)}${birthEv(p.id)?.date ? '（' + esc(wa(birthEv(p.id).date)) + '生）' : ''}</option>`).join('');
     const opts = (sel, arr) => arr.map(([v, l]) => `<option value="${esc(v)}" ${v === sel ? 'selected' : ''}>${esc(l)}</option>`).join('');
     let h = `<div class="grid2 kn-form">
       <label>申立資格<select id="kn-qual">${opts(k.qual, [['1', '1 遺言書の保管者'], ['2', '2 遺言書の発見者']])}</select></label>
       <label>申立人${k.qual === '2' ? '（発見者は相続人に限る）' : ''}<select id="kn-app"><option value="">（選択してください）</option>${k.qual === '2'
         ? heirIds.map(id => `<option value="${esc(id)}" ${id === k.applicant ? 'selected' : ''}>${esc(nm(id))}</option>`).join('')
-        : personOptions(k.applicant === KN_MANUAL ? '' : k.applicant, false, dec) + `<option value="${esc(KN_MANUAL)}" ${k.applicant === KN_MANUAL ? 'selected' : ''}>（人物に登録していない者を直接入力）</option>`}</select></label>
+        : liveOpts + `<option value="${esc(KN_MANUAL)}" ${k.applicant === KN_MANUAL ? 'selected' : ''}>（人物に登録していない者を直接入力）</option>`}</select></label>
       ${k.qual === '1' && k.applicant === KN_MANUAL ? `<fieldset class="span-all kn-man"><legend>申立人（直接入力）</legend><div class="grid2">
         <label>氏名<input id="kn-m-name" value="${esc(k.appManual.name || '')}"></label>
         <label>フリガナ<input id="kn-m-kana" value="${esc(k.appManual.kana || '')}"></label>
@@ -1950,6 +1957,7 @@
     all.forEach(o => { const p = P(o.id) || {}; const on = !k.exclude.includes(o.id); h += `<tr${on ? '' : ' class="muted"'}><td><input type="checkbox" class="kn-inc" data-id="${esc(o.id)}" ${on ? 'checked' : ''}></td><td>${esc(on ? (list.find(x => x.id === o.id) || o).label : o.kind)}${o.auto ? '' : ' <button class="link kn-del" data-id="' + esc(o.id) + '">削除</button>'}</td><td>${esc(p.name || '')}</td><td>${esc(o.zoku)}</td><td>${esc(p.address || '')}${p.address ? '' : ' <span class="warn-t">住所未入力</span>'}</td></tr>`; });
     h += `</tbody></table><div class="row"><label>人物を追加<select id="kn-addp"><option value="">（選択）</option>${personOptions('', false, dec)}</select></label><label>区分<select id="kn-addk">${opts('受遺者', [['受遺者', '受遺者'], ['相続人', '相続人']])}</select></label><button id="kn-add">目録に追加</button></div>`;
     h += `<p class="hint">相続人は、入力されている親族関係から、申立て時点の相続人（被相続人より後に死亡した相続人については、その相続人）を載せています。受遺者は、具体的事情タブで包括受遺者として入力した者等です（特定遺贈の受遺者は「人物を追加」で加えてください）。</p>`;
+    if (deadSel) h += `<div class="warn">⚠ ${esc(`申立人に選ばれていた${nm(deadSel)}は、${k.date ? '申立日' : '今日'}（${wa(refDate)}）の時点で死亡しているので、申立人にできません。選択を外しました。`)}</div>`;
     h += `<div id="kn-warn">${knWarnHtml(k, dp, dd, list, res)}</div>`;
     h += `<p class="hint">遺言書の検認は、遺言書の保管者（保管者がないときは発見した相続人）が、相続の開始を知った後遅滞なく請求します（民法1004条1項）。公正証書遺言と、法務局で保管されている自筆証書遺言は検認が要りません（同条2項、法務局における遺言書の保管等に関する法律11条）。申立書は、裁判所の「遺言書検認申立書」の様式と同じ項目・配置で作っています。提出前に、管轄の家庭裁判所の最新の様式・必要書類・費用（収入印紙は遺言書1通につき800円等）を確認してください。</p>`;
     el.innerHTML = h;
@@ -1972,13 +1980,13 @@
   function bindKennin() {
     const k = knState();
     const up = () => {
-      const before = { qual: k.qual, applicant: k.applicant, seal: k.seal, keep: k.keep };
+      const before = { qual: k.qual, applicant: k.applicant, seal: k.seal, keep: k.keep, date: k.date };
       Object.assign(k, { applicant: $('#kn-app').value, qual: $('#kn-qual').value, count: $('#kn-count').value.trim(), date: $('#kn-date').value.trim(), court: $('#kn-court').value.trim(), seal: $('#kn-seal').value, keep: $('#kn-keep').value, place: $('#kn-place').value, notes: $('#kn-notes').value, att1: $('#kn-att1').value.trim(), att2: $('#kn-att2').value.trim(), signName: $('#kn-sign').checked });
       const sx = $('#kn-sealx').value; if (k.seal === '2') k.sealBy = sx; else if (k.seal === '4') k.sealOther = sx;
       const kx = $('#kn-keepx').value; if (k.keep === '4') k.keepOther = kx; else k.keepDate = kx;
       save();
-      // 申立資格・申立人・封印等・保管の状況の選択はフォームの形が変わるので作り直す
-      if (k.qual !== before.qual || k.applicant !== before.applicant || k.seal !== before.seal || k.keep !== before.keep) renderKennin(); else refreshKennin();
+      // 申立資格・申立人・封印等・保管の状況の選択はフォームの形が変わり、申立日は申立人の候補が変わるので作り直す
+      if (k.qual !== before.qual || k.applicant !== before.applicant || k.seal !== before.seal || k.keep !== before.keep || k.date !== before.date) renderKennin(); else refreshKennin();
     };
     if ($('#kn-m-name')) {
       const upm = () => { k.appManual = { name: $('#kn-m-name').value.trim(), kana: $('#kn-m-kana').value.trim(), birth: $('#kn-m-birth').value.trim(), tel: $('#kn-m-tel').value.trim(), honseki: $('#kn-m-honseki').value.trim(), zip: normZip($('#kn-m-zip').value) ? fmtZip(normZip($('#kn-m-zip').value)) : $('#kn-m-zip').value.trim(), address: $('#kn-m-addr').value.trim() }; $('#kn-m-zip').value = k.appManual.zip; save(); refreshKennin(); };
