@@ -85,6 +85,9 @@ legend{font-size:12px;color:var(--acc);font-weight:700}
 .koseki tr.cat-ichiran>td{background:#eef6ef}
 .koseki tr.kcat-sep.cat-ichiran>td{color:#2f6b3d;border-left-color:#7fbf8f!important}
 .kcat-sw.cat-ichiran,.cat-ichiran .kcat-tag{background:#d8eedd;border-color:#86c296;color:#2f6b3d}
+.koseki tr.cat-touki>td{background:#f2eff8}
+.koseki tr.kcat-sep.cat-touki>td{color:#5a4a86;border-left-color:#a597cf!important}
+.kcat-sw.cat-touki,.cat-touki .kcat-tag{background:#e6e0f3;border-color:#a597cf;color:#5a4a86}
 .kic-tag{display:inline-block;border-radius:10px;padding:0 7px;font-size:11px;font-weight:700;border:1px solid #2f6b3d;color:#2f6b3d;background:#fff;margin-right:6px;vertical-align:1px}
 .kic-note{margin:0 0 8px;line-height:1.6}
 .kic-only{display:inline-flex!important;margin:2px 0 0}
