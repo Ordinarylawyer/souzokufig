@@ -39,8 +39,8 @@
   <p class="privacy noprint">入力した情報はこのブラウザの中だけで扱い、どこにも送信・保存しません（閉じると消えます）。続きをするときは「JSON に保存」で手元に保存し、「JSON を読み込む」で戻します。</p>
   <nav class="tabs">
     <button data-tab="input">入力</button>
-    <button data-tab="result">相続人・相続分</button>
     <button data-tab="adjust">具体的事情</button>
+    <button data-tab="result">相続人・相続分</button>
     <button data-tab="diagram">説明図</button>
     <button data-tab="ichiran">法定相続情報一覧図</button>
     <button data-tab="koseki">戸籍一覧</button>
@@ -67,15 +67,15 @@
     <div id="eventList"></div>
   </div>
 </section>
+<section class="pane" id="pane-adjust" hidden>
+  <div id="adjustBody"></div>
+</section>
 <section class="pane" id="pane-result" hidden>
   <div class="panel noprint"><div class="seg" id="resMode"><button data-mode="legal">すべて法定相続で計算</button><button data-mode="concrete">すべて具体的事情を考慮</button></div>
   <p class="hint">相続ごとに「計算方法」を選べます（説明図と共通）。「具体的事情を考慮して計算」は、具体的事情タブで入力した取得割合（遺言・遺産分割等から導いた結論の入力値）を所与として計算します。具体的事情を入力していない相続は法定相続で計算します。上のボタンは全部の相続の一括切替です。</p></div>
   <div id="resultBody"></div>
   <p class="disclaimer">計算結果は入力された事実を前提とするものです。戸籍による確認、明治民法期・家督相続、資格の重複等は個別に検討してください。</p>
   <p class="noprint"><a id="reportLink" href="https://github.com/Ordinarylawyer/souzokufig/issues/new?template=report.yml" target="_blank" rel="noopener noreferrer">この計算の誤りを報告</a>（GitHub の Issue。個別の事件を特定できる情報は書かないでください）</p>
-</section>
-<section class="pane" id="pane-adjust" hidden>
-  <div id="adjustBody"></div>
 </section>
 <section class="pane" id="pane-diagram" hidden>
   <div class="panel noprint">
