@@ -1473,7 +1473,6 @@
     ['saidaishu', '法務局の記載例：再代襲'],
     ['kadoku', '法務局の記載例：家督相続（明治民法・戸主の死亡）'],
     ['adopt', '法務局の記載例：配偶者・子（養子を含む）'],
-    ['list', '法務局の記載例：列挙形式（配偶者・子）'],
   ];
   function sampleOf(key) { return key && key !== 'complex' && SAMPLES.some(x => x[0] === key) ? simpleSample(key) : sample(); }
   function simpleSample(key) {
@@ -1558,13 +1557,13 @@
         ev('adoption', '2005-04-01', { child: sb, parents: [dec, w], special: false });
         ev('death', '2024-03-01', { person: dec });
       } else {
-        // spouseKids・list
+        // spouseKids
         kid('乙野一郎', 'M', '1977-06-06', dec, w); kid('乙野春子', 'F', '1979-09-09', dec, w, 3);
         ev('death', '2024-03-01', { person: dec });
       }
     }
     s.rootId = dec;
-    s.ichiran = Object.assign({}, s.ichiran, { dec, applicant: app, selfAuthor: true, style: key === 'list' ? 'list' : 'tree' });
+    s.ichiran = Object.assign({}, s.ichiran, { dec, applicant: app, selfAuthor: true, style: 'tree' });
     s.doc = { author: '', created: '' };
     return s;
   }
