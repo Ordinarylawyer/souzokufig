@@ -59,7 +59,7 @@
 
   // ===== 状態 =====
   function emptyState() {
-    return { version: 1, persons: [], events: [], rootId: null, opts: { baseDate: '', illegit2001: 'equal', illegitByDec: {} }, koseki: {}, adjust: {}, view: { resultMode: 'legal', adjDec: '', kosekiIc: false }, doc: { author: '', created: '' }, diagram: { showShare: true, calc: {}, addr: true, honseki: false, frame: true, paper: 'auto', printMode: 'fit' }, ichiran: { dec: '', style: 'tree', zoku: 'koseki', addr: true, honseki: true, applicant: '', authorAddr: '', selfAuthor: false } };
+    return { version: 1, persons: [], events: [], rootId: null, opts: { baseDate: '', illegit2001: 'equal', illegitByDec: {} }, koseki: {}, adjust: {}, view: { resultMode: 'legal', adjDec: '', kosekiIc: false }, doc: { author: '', created: '' }, diagram: { showShare: true, calc: {}, addr: true, honseki: false, frame: true, paper: 'auto', printMode: 'fit' }, ichiran: { dec: '', zoku: 'koseki', addr: true, honseki: true, applicant: '', authorAddr: '', selfAuthor: false } };
   }
   // 入力はメモリ上にだけ置く（ブラウザの保存領域は使わない）。続きは JSON で保存・読込
   let state = emptyState();
@@ -922,14 +922,8 @@
     const nodes = [], lines = [];
     const top = 84;
     let maxY = top;
-    if (opt.style === 'list') {
-      // 列挙形式
-      let y = top;
-      const dl = decLines(); nodes.push({ x: IPAD, y, L: dl, w: IBW + 120 }); y += bh(dl) + 22;
-      nodes.push({ x: IPAD, y, L: [{ t: '相続人', cls: 'head' }], w: 0, plain: true }); y += 24;
-      heirs.forEach(h => { const L = lineOf(h); nodes.push({ x: IPAD + 14, y, L, w: IBW + 120 }); y += bh(L) + 12; });
-      maxY = y;
-    } else {
+    {
+      // 図（家系図形式）。列挙形式は作らない
       const order = est.order;
       const x0 = IPAD, x1 = IPAD + ICOL;
       const stack = (x, y, list) => list.map(h => { const L = lineOf(h, true); const n = { x, y, L, w: IBW, h }; nodes.push(n); y += bh(L) + 16; return n; });
@@ -1095,7 +1089,7 @@
   function renderIchiran() {
     const el = $('#ichiranBox'), notes = $('#ichiranNotes'), pr = $('#ichiranPrint');
     const io = state.ichiran;
-    ['#ic-style', '#ic-zoku'].forEach((s, i) => { $(s).value = [io.style, io.zoku][i]; });
+    $('#ic-zoku').value = io.zoku;
     $('#ic-addr').checked = io.addr; $('#ic-honseki').checked = io.honseki; $('#ic-self').checked = !!io.selfAuthor; $('#ic-created').value = state.doc.created || '';
     const showAuthor = () => { const au = ichiranAuthor(io); $('#ic-author').value = au.name; $('#ic-aaddr').value = au.addr; $('#ic-author').disabled = $('#ic-aaddr').disabled = au.self; };
     showAuthor();
@@ -1563,7 +1557,7 @@
       }
     }
     s.rootId = dec;
-    s.ichiran = Object.assign({}, s.ichiran, { dec, applicant: app, selfAuthor: true, style: 'tree' });
+    s.ichiran = Object.assign({}, s.ichiran, { dec, applicant: app, selfAuthor: true });
     s.doc = { author: '', created: '' };
     return s;
   }
@@ -1617,8 +1611,8 @@
   $('#dg-print').onclick = doPrint;
   $('#dg-svg').onclick = () => { const svg = $('#diagramBox svg'); if (svg) download(`相続関係説明図_${nm(state.rootId)}.svg`, svg.outerHTML, 'image/svg+xml'); };
   $('#kosekiPrint').onclick = doPrint;
-  ['#ic-dec', '#ic-style', '#ic-zoku', '#ic-addr', '#ic-honseki', '#ic-app', '#ic-aaddr', '#ic-self'].forEach(s => $(s).onchange = () => {
-    Object.assign(state.ichiran, { dec: $('#ic-dec').value, style: $('#ic-style').value, zoku: $('#ic-zoku').value, addr: $('#ic-addr').checked, honseki: $('#ic-honseki').checked, applicant: $('#ic-app').value, selfAuthor: $('#ic-self').checked });
+  ['#ic-dec', '#ic-zoku', '#ic-addr', '#ic-honseki', '#ic-app', '#ic-aaddr', '#ic-self'].forEach(s => $(s).onchange = () => {
+    Object.assign(state.ichiran, { dec: $('#ic-dec').value, zoku: $('#ic-zoku').value, addr: $('#ic-addr').checked, honseki: $('#ic-honseki').checked, applicant: $('#ic-app').value, selfAuthor: $('#ic-self').checked });
     if (!state.ichiran.selfAuthor && s === '#ic-aaddr') state.ichiran.authorAddr = $('#ic-aaddr').value;
     save(); renderIchiran();
   });
@@ -1682,7 +1676,7 @@
       koseki, adjust,
       view: { resultMode: pick(sv.resultMode, ['legal', 'concrete'], 'legal'), adjDec: mid(sv.adjDec), kosekiIc: !!sv.kosekiIc },
       doc: { author: str(doc.author, 100), created: str(doc.created, 40) },
-      ichiran: { dec: mid(si.dec), style: pick(si.style, ['tree', 'list'], 'tree'), zoku: pick(si.zoku, ['koseki', 'ko'], 'koseki'), addr: si.addr !== false, honseki: si.honseki !== false, applicant: mid(si.applicant), authorAddr: str(si.authorAddr, 200), selfAuthor: !!si.selfAuthor },
+      ichiran: { dec: mid(si.dec), zoku: pick(si.zoku, ['koseki', 'ko'], 'koseki'), addr: si.addr !== false, honseki: si.honseki !== false, applicant: mid(si.applicant), authorAddr: str(si.authorAddr, 200), selfAuthor: !!si.selfAuthor },
       diagram: { showShare: sd.showShare !== undefined ? sd.showShare !== false : pick(sd.share, ['none', 'legal', 'concrete', 'final'], 'legal') !== 'none', calc: (() => { const c = {}; if (sd.calc && typeof sd.calc === 'object') Object.entries(sd.calc).slice(0, 500).forEach(([k, v]) => { c[k === '*' ? '*' : mid(k)] = pick(v, ['legal', 'concrete'], 'legal'); }); else if (sd.share === 'concrete') c['*'] = 'concrete'; return c; })(), addr: sd.addr !== false, honseki: !!sd.honseki, frame: sd.frame !== false, paper: pick(sd.paper, ['auto', 'a4l', 'a4p', 'a3l', 'a3p'], 'auto'), printMode: pick(sd.printMode, ['fit', 'split'], 'fit') },
     });
   }

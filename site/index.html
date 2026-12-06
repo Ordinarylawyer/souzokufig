@@ -103,7 +103,6 @@
     <p class="hint">法務局の法定相続情報証明制度（不動産登記規則247条）に提出する一覧図の案です。一覧図は戸籍の記載だけに基づくため、相続放棄・欠格・遺言・遺産分割は反映せず、放棄した者も相続人として記載します（廃除は戸籍に記載されるので反映します）。被相続人1人ごとに作ります。</p>
     <div class="row">
       <label>被相続人<select id="ic-dec"></select></label>
-      <label>形式<select id="ic-style"><option value="tree">図（家系図形式）</option><option value="list">列挙形式</option></select></label>
       <label>続柄<select id="ic-zoku"><option value="koseki">戸籍の続柄（長男・妻等）</option><option value="ko">「子」「配偶者」等</option></select></label>
       <label class="chk"><input type="checkbox" id="ic-addr"> 相続人の住所</label>
       <label class="chk"><input type="checkbox" id="ic-honseki"> 被相続人の最後の本籍</label>
@@ -171,6 +170,6 @@
 <dialog id="sdlg" class="cdlg"><form method="dialog"><div class="dlg-h">サンプルを読み込む</div><div class="dlg-b"><select id="sdlg-sel"></select><p class="hint">現在のデータは消えます（必要なら先に「JSON に保存」してください）。「法務局の記載例」は、法務局「主な法定相続情報一覧図の様式及び記載例」の事例に沿ったもので、人名・住所等は架空です。読み込むと法定相続情報一覧図の画面を開きます。</p></div><div class="dlg-f"><button id="sdlg-no">キャンセル</button><button id="sdlg-ok" class="pri">読み込む</button></div></form></dialog>
 <input type="file" id="hdrFile" accept=".json,application/json" hidden>
 <script src="js/engine/souzoku.js?v=207db65bc8"></script>
-<script src="js/app/main.js?v=e33a8e4c2d"></script>
+<script src="js/app/main.js?v=1582a03024"></script>
 </body>
 </html>
