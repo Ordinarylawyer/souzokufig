@@ -2102,6 +2102,22 @@
       { kind: 'joseki', text: '大阪府大阪市北区西天満二丁目1番 筆頭者 甲野太郎', status: 'got', memo: '' },
       { kind: 'kaisei_s', text: '大阪府大阪市北区西天満二丁目1番 筆頭者 甲野太郎', status: 'got', memo: '' },
       { kind: 'old', text: '兵庫県神戸市中央区○○町3番 筆頭者 甲野一', status: 'haiki', memo: '神戸市中央区から廃棄証明書を取得' }] };
+    // 甲野太郎の法定相続情報一覧図の写しは交付を受けており、その申出に必要な戸籍等もすべて取得済みという例
+    // （必要書類一覧では、亡甲野花子等の一覧図にも必要なものを除き「一覧図で代替」の区分にまとまる）
+    const got = (key, memo) => { s.koseki[key] = Object.assign(s.koseki[key] || {}, { status: 'got', memo }); };
+    got(`${taro}:iccopy`, '大阪法務局北出張所で交付を受けた（3通）');
+    got(`${taro}:jumin`, '大阪市北区役所で住民票の除票を取得');
+    got(`${ichi}:b2d`, '大阪市北区役所・豊中市役所で取得');
+    got(`${hana}:b2d`, '大阪市北区役所で取得');
+    got(`${sabu}:b2d`, '大阪市北区役所で取得');
+    got(`${susu}:current`, '豊中市役所で取得');
+    got(`${natsu}:current`, '豊中市役所で取得');
+    got(`${haru}:current`, '京都市左京区役所で取得');
+    got(`${jiro}:current`, '奈良市役所で取得');
+    got(`${susu}:jumin`, '豊中市役所で取得');
+    got(`${natsu}:jumin`, '千代田区役所で取得');
+    got(`${haru}:jumin`, '京都市左京区役所で取得');
+    got(`${jiro}:jumin`, '奈良市役所で取得');
     s.doc = { author: '', created: '' };
     return s;
   }
