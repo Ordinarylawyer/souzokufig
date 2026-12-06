@@ -3081,7 +3081,7 @@
       <div class="kn-note">（注）太枠の中だけ記入してください。※の部分は、当てはまる番号を◯で囲み、４を選んだ場合には、（　　）内に具体的に記入してください。</div>
       <div class="kn-box kn-cert"><div class="kn-title2">検 認 済 証 明 申 請 書</div><div class="kn-inshi2"><div>（この欄に遺言書１通につき収入印紙150円を貼ってください。）</div><div class="kn-r">（貼った印紙に押印しないでください。）</div></div>
         <div>　　本件遺言書が検認済みであることを証明してください。</div><div class="kn-ind">令和　　年　　月　　日</div><div class="kn-ind2">申　立　人　${certName ? v(certName) : ''}</div></div>
-      <table class="kn-t kn-rcv"><tr><td>上記検認済証明書　　通を受領しました。<br>　　令和　　年　　月　　日<br>　　申立人　${k.certRecv === 'kofu' && certName ? v(certName) : ''}</td><td>上記検認済証明書　　通を郵送した。<br>　　令和　　年　　月　　日</td></tr><tr><td></td><td>裁判所書記官　　　　　　印</td></tr></table>
+      <table class="kn-t kn-rcv"><tr><td>上記検認済証明書　　通を受領しました。<div class="kn-rc-d">令和　　年　　月　　日</div><div class="kn-rc-n">申立人　${k.certRecv === 'kofu' && certName ? v(certName) : ''}</div></td><td>上記検認済証明書　　通を郵送した。<div class="kn-rc-d">令和　　年　　月　　日</div><div class="kn-rc-n kn-rc-sk"><span>裁判所書記官</span><span>印</span></div></td></tr></table>
       ${foot(2)}</div>`;
     const entry = x => {
       const p = x ? (P(x.id) || {}) : {};
