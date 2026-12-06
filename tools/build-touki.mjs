@@ -24,7 +24,9 @@ const norm = s => String(s).replace(/ヶ/g, 'ケ').replace(/曾/g, '曽').replac
 const zipCity = (pref, name) => zip[pref].c.find(c => norm(c) === norm(name));
 const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" };
 const unesc = s => s.replace(/&(amp|lt|gt|quot|#39);/g, (m, k) => ENT[k]);
-const sentences = xml => [...xml.matchAll(/<Sentence\b[^>]*>([\s\S]*?)<\/Sentence>/g)].map(m => unesc(m[1].replace(/<[^<>]*>/g, '')));
+// タグは変化がなくなるまで取り除き、残った < > も取り除く（入れ子の形でタグの断片が残らないように）。法令の本文に < > は出てこない
+const stripTags = h => { let s = h, prev; do { prev = s; s = s.replace(/<[^<>]*>/g, ''); } while (s !== prev); return s.replace(/[<>]/g, ''); };
+const sentences = xml => [...xml.matchAll(/<Sentence\b[^>]*>([\s\S]*?)<\/Sentence>/g)].map(m => unesc(stripTags(m[1])).replace(/[<>]/g, ''));
 const tag = (xml, k) => (xml.match(new RegExp(`<${k}>([^<]*)</${k}>`)) || [])[1] || '';
 // 反映した改正：改正法令の番号と施行日（e-Gov 法令 API の revision_info）
 const revId = xml => ({ id: tag(xml, 'law_revision_id'), by: tag(xml, 'amendment_law_num'), date: tag(xml, 'amendment_enforcement_date') });
