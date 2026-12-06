@@ -2423,6 +2423,7 @@
     const cands = hkCands(dec, refDate);
     const deadSel = h.applicant && deadOn(h.applicant, refDate) ? h.applicant : '';
     if (h.applicant && !cands.some(c => hkSame(c, h))) { h.applicant = ''; h.via = ''; h.izou = false; save(); }
+    if (h.izou && h.applicant && !h.will) { const it = (((state.adjust || {})[dec] || {}).items || []).find(y => y.person === h.applicant && y.basis === 'hokatsu'); if (it && it.memo) { h.will = it.memo; save(); } }
     const ra = hkRelAuto(dec, h.applicant, h.via, h.izou);
     const r = h.applicant ? repInfo(h.applicant, h.rep, refDate) : { reps: [], need: false, minor: false, consent: '', cands: [] };
     // 相続の開始を知った日：既定は被相続人の死亡日（経緯は「1 被相続人死亡の当日」）。
@@ -2435,6 +2436,7 @@
     let x = `<div class="grid2 kn-form">
       <label class="span-all">申述人（相続を放棄する者）<select id="hk-app"><option value="">（選択してください）</option>${cands.map(c => { const q = hkRelAuto(dec, c.id, c.via, c.izou); return `<option value="${esc(hkKey(c))}" ${hkSame(c, h) ? 'selected' : ''}>${esc(nm(c.id))}${q.n ? `（${c.via || c.izou ? esc(c.izou ? '包括受遺者。包括遺贈の放棄' : q.other) : `被相続人の${esc(q.n === '7' ? (q.other || 'その他') : HK_REL[+q.n - 1])}`}）` : ''}${state.events.some(e => e.type === 'houki' && e.decedent === dec && e.person === c.id && (e.via || '') === c.via) ? (c.izou ? '［包括遺贈の放棄を入力済み］' : '［相続放棄を入力済み］') : ''}</option>`; }).join('')}</select></label>
       ${repUI('hk', h.rep, r, h.applicant ? nm(h.applicant) : '申述人')}
+      ${h.izou ? `<label class="span-all">原因となる遺言（申述の趣旨に「○○による包括遺贈を放棄する。」と記載）<input id="hk-will" value="${esc(h.will || '')}" placeholder="例：平成9年1月10日付け公正証書遺言"></label>` : ''}
       <label>申述日（空欄なら「令和　年　月　日」）<input id="hk-date" value="${esc(h.date)}" placeholder="例：令和8年12月10日"></label>
       <label>申述人の職業<input id="hk-job" value="${esc(h.job)}"></label>
       <label class="span-all">家庭裁判所（支部を含む）<span class="row"><input id="hk-court" value="${esc(h.court)}" size="24" placeholder="例：大阪家庭裁判所堺支部"><select id="hk-courtsel"></select></span></label>
@@ -2472,7 +2474,7 @@
       const ap = P(h.applicant) || {};
       if (!ap.address) w.push('申述人の住所が入力されていません。');
       if (!birthEv(h.applicant)?.date && !ap.third) w.push('申述人の生年月日が入力されていません（未成年者かどうかの判定にも使います）。');
-      if (h.izou) w.push(`${nm(h.applicant)}は被相続人の包括受遺者です。包括受遺者は相続人と同一の権利義務を有するので（民法990条）、包括遺贈の放棄は、相続の放棄と同じく家庭裁判所に申述してするものと解されています（938条・915条1項）。この申述書は、相続放棄申述書の様式を用い、申述の趣旨を「包括遺贈の放棄をする。」としています。様式・添付書類は、申述先の家庭裁判所に確認してください。放棄すると、受遺者が受けるべきであったものは相続人に帰属します（995条本文）。${P(h.applicant)?.corp ? '法人のときは、代表者が申述します（記名押印欄に代表者を記載します）。' : ''}`);
+      if (h.izou) w.push(`${nm(h.applicant)}は遺言者（被相続人）の包括受遺者です。包括受遺者は相続人と同一の権利義務を有するので（民法990条）、包括遺贈の放棄は、相続の放棄と同じく家庭裁判所に申述してするものと解されています（938条・915条1項）。この申述書は、相続放棄申述書の様式を基に、表題を「包括遺贈放棄申述書」、「被相続人」を「遺言者」とし、申述の趣旨を「（原因となる遺言）による包括遺贈を放棄する。」としています。様式・添付書類は、申述先の家庭裁判所に確認してください。放棄すると、受遺者が受けるべきであったものは相続人に帰属します（995条本文）。${P(h.applicant)?.corp ? '法人のときは、代表者が申述します（記名押印欄に代表者を記載します）。' : ''}`);
       repWarn(r, nm(h.applicant), true, h.applicant, refDate, h.via).filter(t => h.know || !t.includes('民法917条・915条1項')).forEach(t => w.push(t));
       r.reps.forEach(y => { if (!y.address) w.push(`法定代理人（${y.name}）の住所が入力されていません。`); });
       if (h.via && !h.know) w.push(`相続の開始を知った日として、亡${nm(viaLast(h.via))}からの相続により被相続人の相続人としての地位を承継した事実を知った日を入力してください（民法916条）。`);
@@ -2497,28 +2499,31 @@
       + (att.used.length ? `<div>同じ被相続人について先行する相続放棄の申述事件（${esc(att.used.join('、'))}）で提出済みのはずの戸籍等（被相続人の住民票除票等を含む）を除き、「その余の添付書類は、${esc(att.used.join('、'))}で提出済み」と記載します（戸籍一覧の相続放棄申述受理証明書の行に入力した事件番号）。</div>` : '')
       + `<p class="hint">裁判所ウェブサイト「相続の放棄の申述」の標準的な添付書類（共通：被相続人の住民票除票又は戸籍附票、申述人の戸籍謄本。申述人の順位に応じて、配偶者・子等は被相続人の死亡の記載のある戸籍〔代襲者は被代襲者の死亡の記載のある戸籍も〕、直系尊属・兄弟姉妹等は被相続人の出生から死亡までの戸籍、死亡している子の戸籍等）によります。同じ書類は1通で足り、同じ被相続人について先行する事件で提出済みのものは不要です。</p>`;
     $('#hkPages').innerHTML = buildHouki(h, dec, r, att);
-    paginate($('#hkPages'), '相続放棄');
+    paginate($('#hkPages'), h.izou ? '包括遺贈放棄' : '相続放棄');
   }
   function bindHouki() {
     const h = hkState();
     const up = () => {
       const before = { applicant: h.applicant, izou: !!h.izou, via: h.via || '', date: h.date, knowSel: h.knowSel, know: h.know, knowOther: h.knowOther };
       const [apId, apVia] = $('#hk-app').value.split('|');
+      if ($('#hk-will')) h.will = $('#hk-will').value.trim();
       Object.assign(h, { applicant: apId || '', via: apVia && apVia !== '#izou' ? apVia : '', izou: apVia === '#izou', date: $('#hk-date').value.trim(), job: $('#hk-job').value.trim(), court: $('#hk-court').value.trim(), rel: $('#hk-rel').value, relOther: $('#hk-relx').value.trim(), know: $('#hk-know').value.trim(), knowSel: $('#hk-knowsel').value, knowOther: $('#hk-knowx').value.trim(), reasons: $$('.hk-rs').filter(c => c.checked).map(c => c.value), reasonOther: $('#hk-rsx').value, signName: $('#hk-sign').checked });
-      if (h.applicant !== before.applicant || h.via !== before.via || !!h.izou !== before.izou) { h.rep = repBlank(); h.knowAuto = true; h.knowSelAuto = true; h.knowOtherAuto = true; h.know = ''; }
+      if (h.applicant !== before.applicant || h.via !== before.via || !!h.izou !== before.izou) { h.will = ''; h.rep = repBlank(); h.knowAuto = true; h.knowSelAuto = true; h.knowOtherAuto = true; h.know = ''; }
       if (h.know !== before.know) h.knowAuto = false;
       if (h.knowSel !== before.knowSel) h.knowSelAuto = false;
       if (h.knowOther !== before.knowOther) h.knowOtherAuto = false;
       save();
       if (h.applicant !== before.applicant || h.via !== before.via || !!h.izou !== before.izou || h.date !== before.date || h.knowSel !== before.knowSel) renderHouki(); else refreshHouki();
     };
-    ['#hk-app', '#hk-date', '#hk-job', '#hk-court', '#hk-rel', '#hk-relx', '#hk-know', '#hk-knowsel', '#hk-knowx', '#hk-rsx', '#hk-sign'].forEach(q => { if ($(q)) $(q).onchange = up; });
+    ['#hk-will', '#hk-app', '#hk-date', '#hk-job', '#hk-court', '#hk-rel', '#hk-relx', '#hk-know', '#hk-knowsel', '#hk-knowx', '#hk-rsx', '#hk-sign'].forEach(q => { if ($(q)) $(q).onchange = up; });
     $$('.hk-rs').forEach(c => c.onchange = up);
     if ($('#hk-courtsel')) $('#hk-courtsel').onchange = () => { if ($('#hk-courtsel').value) { h.court = $('#hk-courtsel').value; $('#hk-court').value = h.court; save(); refreshHouki(); } };
     bindRep('hk', h.rep, renderHouki, refreshHouki);
   }
   function buildHouki(h, dec, r, att) {
     const { o, v, eraBlock, honsekiCell, addrCell, nameCell, zen } = formKit();
+    // 包括遺贈の放棄では、被相続人を「遺言者」とし、表題を「包括遺贈放棄申述書」とする
+    const DL = h.izou ? '遺言者' : '被相続人';
     const dp = P(dec) || {}, dd = deathEv(dec), ap = h.applicant ? (P(h.applicant) || {}) : {};
     const refDate = parseDate(h.date || '') || today();
     const ra = hkRelAuto(dec, h.applicant, h.via, h.izou);
@@ -2532,14 +2537,14 @@
     const qn = !r.reps.length ? '' : r1.qual === '親権者' ? '1' : r1.qual === '成年後見人' ? '2' : '3';
     const q3 = qn === '3' ? qShort(r1.qual) + (r1.qual === '保佐人' || r1.qual === '補助人' ? '（代理権付与）' : '') : '';
     const chk = on => `<span class="hk-cb">${on ? '☑' : '□'}</span>`;
-    const rows = h.applicant ? [`${chk(true)}戸籍（除籍・改製原戸籍）謄本（全部事項証明書）　合計${v(att.total === '' ? '' : String(att.total))}通`, `${chk(att.jumin)}被相続人の住民票除票又は戸籍附票`]
+    const rows = h.applicant ? [`${chk(true)}戸籍（除籍・改製原戸籍）謄本（全部事項証明書）　合計${v(att.total === '' ? '' : String(att.total))}通`, `${chk(att.jumin)}${DL}の住民票除票又は戸籍附票`]
       .concat(att.extras.map(t => `${chk(true)}${esc(t)}`)).concat(att.used.length ? [`${chk(true)}その余の添付書類は、${v(att.used.join('、'))}で提出済み`] : []).concat(att.extras.length || att.used.length ? [] : [chk(false)])
       : [`${chk(false)}戸籍（除籍・改製原戸籍）謄本（全部事項証明書）　合計　　通`, `${chk(false)}被相続人の住民票除票又は戸籍附票`, chk(false)];
     const oo = (n, arr) => `<span class="kn-n${arr.includes(String(n)) ? ' kn-o' : ''}">${n}</span>`;
     const kd = parseDate(h.know || ''), ke = kd ? eraOf(kd) : null;
     const page1 = `<div class="kn-page hk-page">
       <div class="kn-top"><div class="kn-uke"><div class="kn-uke-l">受付印</div><div class="kn-uke-b"><div>収入印紙　　　　円</div><div>予納郵便切手　　　　円</div></div></div>
-        <div class="kn-topr"><div class="kn-title">相 続 放 棄 申 述 書</div><div class="kn-inshi"><div>（この欄に収入印紙８００円分を貼ってください。）</div><div class="kn-r">（貼った印紙に押印しないでください。）</div></div></div></div>
+        <div class="kn-topr"><div class="kn-title">${h.izou ? '包 括 遺 贈 放 棄 申 述 書' : '相 続 放 棄 申 述 書'}</div><div class="kn-inshi"><div>（この欄に収入印紙８００円分を貼ってください。）</div><div class="kn-r">（貼った印紙に押印しないでください。）</div></div></div></div>
       <table class="kn-t kn-jun"><tr><td class="w1">準口頭</td><td class="w2"></td><td>関連事件番号　平成・令和　　　年（家　　）第　　　　　　　号</td></tr></table>
       <table class="kn-t kn-thick kn-sig"><tr><td class="kn-court"><div class="kn-ct">${h.court ? v(h.court) : '<span class="kn-sp"></span>家 庭 裁 判 所'}</div><div class="kn-r">御 中</div><div>${esc(h.date || '令和　　年　　月　　日')}</div></td><td class="kn-sigl">申　述　人<br><span class="kn-brk">未成年者などの場<br>合は法定代理人</span><br>の 記 名 押 印</td><td class="kn-sign${sign.length > 22 ? ' kn-sign-sm' : ''}">${v(sign)}<span class="kn-in">印</span></td></tr></table>
       <table class="kn-t kn-att hk-att"><tr><td class="w1">添付書類</td><td><div class="hk-attn">（同じ書類は１通で足ります。審理のために必要な場合は追加書類の提出をお願いすることがあります。）</div>${rows.join('<br>')}</td></tr></table>
@@ -2547,23 +2552,23 @@
         <tr><th rowspan="4" class="kn-vert">申<br>述<br>人</th><th>本　　籍<br><small>（国　籍）</small></th><td colspan="3">${honsekiCell(ap.honseki)}</td></tr>
         <tr><th>住　　所</th><td colspan="3">${addrCell(ap, true)}</td></tr>
         <tr><th>フリガナ<br>氏　　名</th><td>${nameCell(ap)}</td><td class="kn-bd">${eraBlock(h.applicant ? birthEv(h.applicant)?.date : '', ['昭和', '平成', '令和'], '生')}<div class="hk-age">（${v(age === null ? '' : String(age))}歳）</div></td><td class="hk-job"><div>職業</div>${v(h.job)}</td></tr>
-        <tr><th>被相続人<br>との関係</th><td colspan="3"><div class="hk-rel"><span class="kn-k">※</span> <span>被相続人の・・・</span>　${o(1, relN)} 子　${o(2, relN)} 孫　${o(3, relN)} 配偶者　${o(4, relN)} 直系尊属（父母・祖父母）<br><span class="hk-ind"></span>${o(5, relN)} 兄弟姉妹　${o(6, relN)} おいめい　${o(7, relN)} その他（${relN === '7' && relO ? v(relO) : '　　　　　　　　'}）</div></td></tr></table>
+        <tr><th>${DL}<br>との関係</th><td colspan="3"><div class="hk-rel"><span class="kn-k">※</span> <span>${DL}の・・・</span>　${o(1, relN)} 子　${o(2, relN)} 孫　${o(3, relN)} 配偶者　${o(4, relN)} 直系尊属（父母・祖父母）<br><span class="hk-ind"></span>${o(5, relN)} 兄弟姉妹　${o(6, relN)} おいめい　${o(7, relN)} その他（${relN === '7' && relO ? v(relO) : '　　　　　　　　'}）</div></td></tr></table>
       <table class="kn-t kn-thick kn-main hk-main kn-blk">
         <tr><th rowspan="2" class="kn-vert">法<br>定<br>代<br>理<br>人<br>等</th><th rowspan="2" class="hk-rq"><span class="kn-k">※</span><br>${o(1, qn)} 親権者<br>${o(2, qn)} 後見人<br>${o(3, qn)} ${v(q3)}</th><td colspan="3"><div class="hk-lbl">住　所</div>${addrCell(r1, true)}${r2.name && r2.address && r2.address !== r1.address ? `<div class="hk-addr2">（${esc(r2.name)}）〒${v(r2.zip || '')}　${v(r2.address)}${r2.tel ? `　電話 ${v(r2.tel)}` : ''}</div>` : ''}</td></tr>
         <tr><td colspan="3"><div class="hk-two"><div><div class="hk-lbl">フリガナ<br>氏　名</div>${nameCell(r1)}</div><div><div class="hk-lbl">フリガナ<br>氏　名</div>${nameCell(r2)}</div></div></td></tr></table>
       <table class="kn-t kn-thick kn-main hk-main kn-blk">
-        <tr><th rowspan="3" class="kn-vert">被<br>相<br>続<br>人</th><th>本　　籍<br><small>（国　籍）</small></th><td colspan="3">${honsekiCell(dp.honseki)}</td></tr>
+        <tr><th rowspan="3" class="kn-vert">${h.izou ? '遺<br>言<br>者' : '被<br>相<br>続<br>人'}</th><th>本　　籍<br><small>（国　籍）</small></th><td colspan="3">${honsekiCell(dp.honseki)}</td></tr>
         <tr><th>最後の<br>住　所</th><td colspan="3">${addrCell(dp, false)}</td></tr>
         <tr><th>フリガナ<br>氏　　名</th><td colspan="2">${nameCell(dp)}</td><td class="kn-bd">${eraBlock(dd?.date, ['平成', '令和'], '死亡')}</td></tr>
       </table>
-      <div class="kn-note">（注）太枠の中だけ記入してください。　※の部分は、当てはまる番号を〇で囲み、被相続人との関係欄の７、法定代理人欄の３を選んだ場合には、具体的に記載してください。</div>
+      <div class="kn-note">（注）太枠の中だけ記入してください。　※の部分は、当てはまる番号を〇で囲み、${DL}との関係欄の７、法定代理人欄の３を選んだ場合には、具体的に記載してください。</div>
       ${foot(1)}</div>`;
-    const reasons = ['被相続人から生前に贈与を受けている。', '生活が安定している。', '遺産が少ない。', '遺産を分散させたくない。', '債務超過のため。', 'その他'];
+    const reasons = [`${DL}から生前に贈与を受けている。`, '生活が安定している。', '遺産が少ない。', '遺産を分散させたくない。', '債務超過のため。', 'その他'];
     const page2 = `<div class="kn-page hk-page">
-      <table class="kn-t kn-thick"><tr><th class="kn-h">申　　述　　の　　趣　　旨</th></tr><tr><td class="kn-pad hk-shushi">${h.izou ? '包 括 遺 贈 の 放 棄 を す る 。' : '相 続 の 放 棄 を す る 。'}</td></tr></table>
+      <table class="kn-t kn-thick"><tr><th class="kn-h">申　　述　　の　　趣　　旨</th></tr><tr><td class="kn-pad hk-shushi${h.izou ? ' hk-shushi-izou' : ''}">${h.izou ? esc(`${h.will || '（遺言）'}による包括遺贈を放棄する。`) : '相 続 の 放 棄 を す る 。'}</td></tr></table>
       <table class="kn-t kn-thick hk-riyu"><tr><th class="kn-h">申　　述　　の　　理　　由</th></tr>
         <tr><td><span class="kn-k">※</span><div class="hk-know">相続の開始を知った日・・・・${ke && ke.era !== '令和' ? v(ke.era) : '令和'}　${v(ke ? ke.y : '')}年${v(ke ? ke.m : '')}月${v(ke ? ke.d : '')}日</div>
-          <div class="hk-kgrid"><span>${o(1, h.knowSel)}　被相続人死亡の当日</span><span>${o(3, h.knowSel)}　先順位者の相続放棄を知った日</span><span>${o(2, h.knowSel)}　死亡の通知をうけた日</span><span>${o(4, h.knowSel)}　その他（${h.knowSel === '4' && h.knowOther ? v(h.knowOther) : '　　　　　　　　'}）</span></div></td></tr>
+          <div class="hk-kgrid"><span>${o(1, h.knowSel)}　${DL}死亡の当日</span><span>${o(3, h.knowSel)}　先順位者の相続放棄を知った日</span><span>${o(2, h.knowSel)}　死亡の通知をうけた日</span><span>${o(4, h.knowSel)}　その他（${h.knowSel === '4' && h.knowOther ? v(h.knowOther) : '　　　　　　　　'}）</span></div></td></tr>
         <tr><th class="kn-h">放　　棄　　の　　理　　由</th></tr>
         <tr><td><span class="kn-k">※</span><div class="hk-rlist">${reasons.map((t, i) => `<div>${oo(i + 1, h.reasons)}　${esc(t)}</div>`).join('')}<div class="hk-other">${esc(h.reasons.includes('6') ? h.reasonOther : '').replace(/\n/g, '<br>')}</div></div></td></tr></table>
       <div class="kn-note">（注）太枠の中だけ記入してください。　※の部分は、当てはまる番号を〇で囲み、申述の理由欄の４、放棄の理由欄の６を選んだ場合には、（　　）内に具体的に記入してください。</div>
@@ -2808,7 +2813,7 @@
       view: { resultMode: pick(sv.resultMode, ['legal', 'concrete'], 'legal'), adjDec: dk(sv.adjDec), kosekiIc: !!sv.kosekiIc },
       doc: { author: str(doc.author, 100), created: str(doc.created, 40) },
       kennin: (() => { const sk = obj(src.kennin); return { court: str(sk.court, 100), date: str(sk.date, 40), applicant: sk.applicant === '__manual' ? '__manual' : mid(sk.applicant), qual: pick(sk.qual, ['1', '2'], '1'), count: str(sk.count, 5), seal: pick(sk.seal, ['', '1', '2', '3', '4'], ''), sealBy: str(sk.sealBy, 100), sealOther: str(sk.sealOther, 200), keep: pick(sk.keep, ['', '1', '2', '3', '4'], ''), keepDate: str(sk.keepDate, 40), keepOther: str(sk.keepOther, 200), place: str(sk.place, 200), notes: str(sk.notes, 1000), att1: str(sk.att1, 5), att2: str(sk.att2, 5), signName: sk.signName !== false, appManual: (() => { const m = obj(sk.appManual); return { name: str(m.name, 100), kana: str(m.kana, 100), birth: str(m.birth, 40), tel: str(m.tel, 30), honseki: str(m.honseki, 300), zip: str(m.zip, 10), address: str(m.address, 300) }; })(), extra: (Array.isArray(sk.extra) ? sk.extra : []).map(x => ({ person: mid(obj(x).person), kind: pick(obj(x).kind, ['受遺者', '相続人'], '受遺者') })).filter(x => x.person), exclude: (Array.isArray(sk.exclude) ? sk.exclude : []).map(mid).filter(Boolean), rep: repNorm(sk.rep, obj, str, mid, pick) }; })(),
-      houki: (() => { const sh = obj(src.houki); return { applicant: mid(sh.applicant), izou: !!sh.izou, via: String(sh.via || '').split(',').map(mid).filter(Boolean).slice(0, 6).join(','), date: str(sh.date, 40), court: str(sh.court, 100), job: str(sh.job, 100), rel: pick(sh.rel, ['', '1', '2', '3', '4', '5', '6', '7'], ''), relOther: str(sh.relOther, 100), know: str(sh.know, 40), knowAuto: !!sh.knowAuto, knowSelAuto: !!sh.knowSelAuto, knowOtherAuto: !!sh.knowOtherAuto, knowSel: pick(sh.knowSel, ['', '1', '2', '3', '4'], ''), knowOther: str(sh.knowOther, 200), reasons: (Array.isArray(sh.reasons) ? sh.reasons : []).map(String).filter(x => /^[1-6]$/.test(x)), reasonOther: str(sh.reasonOther, 1000), signName: sh.signName !== false, rep: repNorm(sh.rep, obj, str, mid, pick) }; })(),
+      houki: (() => { const sh = obj(src.houki); return { applicant: mid(sh.applicant), izou: !!sh.izou, will: str(sh.will, 200), via: String(sh.via || '').split(',').map(mid).filter(Boolean).slice(0, 6).join(','), date: str(sh.date, 40), court: str(sh.court, 100), job: str(sh.job, 100), rel: pick(sh.rel, ['', '1', '2', '3', '4', '5', '6', '7'], ''), relOther: str(sh.relOther, 100), know: str(sh.know, 40), knowAuto: !!sh.knowAuto, knowSelAuto: !!sh.knowSelAuto, knowOtherAuto: !!sh.knowOtherAuto, knowSel: pick(sh.knowSel, ['', '1', '2', '3', '4'], ''), knowOther: str(sh.knowOther, 200), reasons: (Array.isArray(sh.reasons) ? sh.reasons : []).map(String).filter(x => /^[1-6]$/.test(x)), reasonOther: str(sh.reasonOther, 1000), signName: sh.signName !== false, rep: repNorm(sh.rep, obj, str, mid, pick) }; })(),
       ichiran: { pair: !!si.pair, dec: dk(si.dec), zoku: pick(si.zoku, ['koseki', 'ko'], 'koseki'), addr: si.addr !== false, honseki: si.honseki !== false, applicant: mid(si.applicant), authorAddr: str(si.authorAddr, 200), selfAuthor: !!si.selfAuthor, authorType: pick(si.authorType, ['self', 'kin', 'pro'], si.selfAuthor ? 'self' : 'pro'), authorKin: mid(si.authorKin), authorQual: pick(si.authorQual, QUALS, ''), inin: !!si.inin, ininAgent: si.ininAgent !== false, ininName: !!si.ininName, ininCopies: str(si.ininCopies, 10) },
       diagram: { showShare: sd.showShare !== undefined ? sd.showShare !== false : pick(sd.share, ['none', 'legal', 'concrete', 'final'], 'legal') !== 'none', calc: (() => { const c = {}; if (sd.calc && typeof sd.calc === 'object') Object.entries(sd.calc).slice(0, 500).forEach(([k, v]) => { c[k === '*' ? '*' : dk(k)] = pick(v, ['legal', 'concrete'], 'legal'); }); else if (sd.share === 'concrete') c['*'] = 'concrete'; return c; })(), addr: sd.addr !== false, honseki: !!sd.honseki, frame: sd.frame !== false, paper: pick(sd.paper, ['auto', 'a4l', 'a4p', 'a3l', 'a3p'], 'auto'), printMode: pick(sd.printMode, ['fit', 'split'], 'fit') },
     });
