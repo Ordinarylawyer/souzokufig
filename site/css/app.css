@@ -150,6 +150,7 @@ legend{font-size:12px;color:var(--acc);font-weight:700}
   body:not([data-print])[data-tab=koseki] main,body:not([data-print])[data-tab=result] main{padding:10mm}
   main,.mo-page,.kn-page,.inin-page,.ic-page,.pgslice{-webkit-box-decoration-break:clone;box-decoration-break:clone}
   .pgslice{padding:10mm}
+  body>*:not(main){display:none!important} /* 埋め込み表示などで body の末尾に足された要素が、空白のページとして印刷されないように */
   .kn-page .kn-foot{bottom:13mm} /* 余白を padding で取るので、ページ番号の位置（用紙の下端から18mm）を従来どおりにする */
 }
 #diagramPrint{display:none}

@@ -1636,6 +1636,8 @@
   function renderMoushide(est, res) {
     const io = state.ichiran, m = moState(), box = $('#moBox'), pr = $('#moPrint'), form = $('#ic-moform'), warn = [];
     $('#ic-mo').checked = !!m.on; form.hidden = !m.on; $('#ic-moprint').hidden = !m.on;
+    // 再交付の申出では一覧図を提出しない（不動産登記規則247条7項は同条3項1号を準用しない）ので、一覧図の印刷・SVG保存は出さない
+    $('#ic-print').hidden = $('#ic-svg').hidden = !!(m.on && m.re); $('#ic-moprint').textContent = m.on && m.re ? '再交付の申出書を印刷・PDF' : '申出書を印刷・PDF';
     if (!m.on) { box.innerHTML = ''; pr.innerHTML = ''; form.innerHTML = ''; return warn; }
     const ag = moAgent(io, m), auT = ichiranAuthor(io).type;
     const cbs = (cls, list, sel) => list.map(([v, l]) => `<label class="chk"><input type="checkbox" class="${esc(cls)}" value="${esc(v)}" ${sel.includes(v) ? 'checked' : ''}> ${esc(l)}</label>`).join('');
@@ -1650,7 +1652,7 @@
       : cbs('mo-kd', MO_KIND, m.kinds);
     form.innerHTML = `<div class="grid2">
       <label class="span-all">申出書の種類<select id="mo-re"><option value="" ${m.re ? '' : 'selected'}>法定相続情報一覧図の保管及び交付の申出書（初めての申出）</option><option value="1" ${m.re ? 'selected' : ''}>法定相続情報一覧図の再交付の申出書</option></select></label>
-      ${m.re ? `<p class="hint span-all">再交付の申出は、当初の申出をした者が、その申出をした登記所（法定相続情報一覧図が保管されている登記所）にしかできません（不動産登記規則247条7項）。${ro ? '申出人には当初の申出人を選んでください。申出先は、必要書類一覧に記録した保管登記所によります。' : `申出人には当初の申出人を選び、下の「申出先登記所の種別」で当初の申出のときの種別を<b>一つだけ</b>選んで、管轄の登記所の候補の中から、<b>法定相続情報一覧図が保管されている登記所</b>（一覧図の写しの認証文に記載された登記所）を選んでください。${rec ? '' : '必要書類一覧で一覧図の写しを取得済みにして当初の申出人・申出先の登記所を記録しておくと、申出先が自動で入り、申出人が当初の申出人かを確認できます。'}`}</p>
+      ${m.re ? `<p class="hint span-all">再交付の申出は、当初の申出をした者が、その申出をした登記所（法定相続情報一覧図が保管されている登記所）にしかできません（不動産登記規則247条7項）。再交付の申出では、一覧図や戸籍等を提出しません（同項は同条3項1号から5号まで・4項を準用しない）ので、一覧図の印刷・SVG保存のボタンは表示しません。${ro ? '申出人には当初の申出人を選んでください。申出先は、必要書類一覧に記録した保管登記所によります。' : `申出人には当初の申出人を選び、下の「申出先登記所の種別」で当初の申出のときの種別を<b>一つだけ</b>選んで、管轄の登記所の候補の中から、<b>法定相続情報一覧図が保管されている登記所</b>（一覧図の写しの認証文に記載された登記所）を選んでください。${rec ? '' : '必要書類一覧で一覧図の写しを取得済みにして当初の申出人・申出先の登記所を記録しておくと、申出先が自動で入り、申出人が当初の申出人かを確認できます。'}`}</p>
 ` : ''}
       ${rec ? `<div class="span-all mo-rec"><b>必要書類一覧の記録</b>（${esc(decLabel(est.key))}の法定相続情報一覧図の写し）　当初の申出人：${esc(recApp ? nm(recApp) : '（未入力）')}　保管登記所：${esc(rec.icOffice || '（未入力）')}${rec.icDate ? '　写しの作成：' + esc(wa(rec.icDate)) : ''}${recAlive && recApp !== io.applicant ? ' <button type="button" id="mo-recapp">申出人を当初の申出人にする</button>' : ''}<br><small class="muted">記録は必要書類一覧の「法定相続情報一覧図の写し」の行で変更できます。</small></div>` : ''}
       <label>${m.re ? '再交付申出年月日' : '申出年月日'}（空欄なら今日）<input id="mo-date" value="${esc(m.date)}" placeholder="例：令和8年12月10日"></label>
@@ -3194,7 +3196,21 @@
   });
   $('#dg-author').onchange = () => { state.doc.author = $('#dg-author').value; save(); renderDiagram(); };
   $('#dg-created').onchange = () => { state.doc.created = $('#dg-created').value; save(); renderDiagram(); };
-  function doPrint() { try { window.print(); } catch (e) { notify('印刷できません'); } }
+  // 印刷：印刷する書類を body の data-print で選ぶ。印刷の画面を閉じるまで（afterprint）そのままにする
+  // （window.print() が印刷の画面を待たずに戻る環境（埋め込み表示など）では、時間で戻すと書類が切り替わってしまうため）
+  function printAs(kind) {
+    if (kind) document.body.dataset.print = kind; else delete document.body.dataset.print;
+    const clear = () => { delete document.body.dataset.print; };
+    window.addEventListener('afterprint', clear, { once: true });
+    try { window.print(); } catch (e) { notify('印刷できません'); window.removeEventListener('afterprint', clear); clear(); }
+  }
+  // 再交付の申出では一覧図を提出しない（不動産登記規則247条7項は同条3項1号を準用しない）ので、一覧図タブで再交付の申出書を作っているときは、ブラウザの印刷でも申出書を印刷する
+  const reissueOn = () => { const m = state.ichiran && state.ichiran.mo; return !!(m && m.on && m.re); };
+  window.addEventListener('beforeprint', () => {
+    if (document.body.dataset.print || document.body.dataset.tab !== 'ichiran' || !reissueOn()) return;
+    document.body.dataset.print = 'moushide'; window.addEventListener('afterprint', () => { delete document.body.dataset.print; }, { once: true });
+  });
+  function doPrint() { printAs(document.body.dataset.tab === 'ichiran' && reissueOn() ? 'moushide' : ''); }
   $('#dg-print').onclick = doPrint;
   $('#dg-svg').onclick = () => { const svg = $('#diagramBox svg'); if (svg) download(`相続関係説明図_${nm(state.rootId)}.svg`, svg.outerHTML, 'image/svg+xml'); };
   $('#kosekiPrint').onclick = doPrint;
@@ -3207,8 +3223,8 @@
   });
   $('#ic-author').onchange = () => { if (authorType(state.ichiran) === 'pro') state.doc.author = $('#ic-author').value; save(); renderIchiran(); };
   // 委任状の印刷：一覧図ではなく委任状だけを印刷する
-  $('#hkPrint').onclick = () => { document.body.dataset.print = 'houki'; try { window.print(); } catch (e) { notify('印刷できません'); } setTimeout(() => { delete document.body.dataset.print; }, 500); };
-  $('#knPrint').onclick = () => { document.body.dataset.print = 'kennin'; try { window.print(); } catch (e) { notify('印刷できません'); } setTimeout(() => { delete document.body.dataset.print; }, 500); };
+  $('#hkPrint').onclick = () => printAs('houki');
+  $('#knPrint').onclick = () => printAs('kennin');
   $('#ic-mo').onchange = () => { moState().on = $('#ic-mo').checked; save(); renderIchiran(); };
   // 初めての申出の申出書を作るときに、その申出人・申出先を必要書類一覧の一覧図の写しの記録とメモに反映し、「取得済」にするかを問う（再交付の申出書で使う。同じ内容では一度だけ問う）
   let moRecAsked = '';
@@ -3227,8 +3243,8 @@
     k.memo = (!k.memo ? memo : k.memo.includes(memo) ? k.memo : `${k.memo}／${memo}`).slice(0, 300);
     save(); notify('必要書類一覧の一覧図の写しに反映し、取得済にしました');
   }
-  $('#ic-moprint').onclick = async () => { await moRecAsk(); document.body.dataset.print = 'moushide'; try { window.print(); } catch (e) { notify('印刷できません'); } setTimeout(() => { delete document.body.dataset.print; }, 500); };
-  $('#ic-ininprint').onclick = () => { document.body.dataset.print = 'inin'; try { window.print(); } catch (e) { notify('印刷できません'); } setTimeout(() => { delete document.body.dataset.print; }, 500); };
+  $('#ic-moprint').onclick = async () => { await moRecAsk(); printAs('moushide'); };
+  $('#ic-ininprint').onclick = () => printAs('inin');
   $('#ic-created').onchange = () => { state.doc.created = $('#ic-created').value; save(); renderIchiran(); };
   $('#ic-print').onclick = doPrint;
   $('#ic-svg').onclick = () => { if (ichiranInfo) download(`法定相続情報一覧図_${nm(state.ichiran.dec)}.svg`, ichiranInfo.svg, 'image/svg+xml'); };
