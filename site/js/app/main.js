@@ -190,7 +190,7 @@
   // ===== タブ =====
   let tab = 'input';
   function setTab(t) {
-    tab = t; document.body.dataset.tab = t;
+    tab = t; document.body.dataset.tab = t; setPageSize();
     $$('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
     $$('.pane').forEach(p => p.hidden = p.id !== 'pane-' + t);
     renderPane();
@@ -1025,7 +1025,7 @@
       html = slices.map(([a, b]) => `<div class="pgslice">${svgSlice(a, b - a, wmm * sc, (b - a) * MM * sc)}</div>`).join('');
       msg = `印刷：${PAPERS[key].label}・${slices.length}ページ（${Math.round(sc * 100)}%）`;
     }
-    pr.className = 'pg-' + key;
+    pr.className = 'pg-' + key; setPageSize();
     pr.innerHTML = html;
     info.textContent = msg;
   }
@@ -3198,9 +3198,25 @@
   $('#dg-created').onchange = () => { state.doc.created = $('#dg-created').value; save(); renderDiagram(); };
   // 印刷：印刷する書類を body の data-print で選ぶ。印刷の画面を閉じるまで（afterprint）そのままにする
   // （window.print() が印刷の画面を待たずに戻る環境（埋め込み表示など）では、時間で戻すと書類が切り替わってしまうため）
+  // 用紙の大きさ・向きは、印刷する書類に応じて既定の @page で指定する。書類ごとの名前付きページ（page プロパティ）を使うと、
+  // Chrome の印刷で、最後のページの後に既定の用紙（A4横）の空白のページが付くことがあるため、名前付きページは使わない
+  function setPageSize() {
+    const k = document.body.dataset.print || '', t = document.body.dataset.tab || '';
+    const d = ($('#diagramPrint') || {}).className || '';
+    const size = k || t === 'ichiran' ? 'A4 portrait' : t === 'diagram' ? ({ 'pg-a4l': 'A4 landscape', 'pg-a4p': 'A4 portrait', 'pg-a3l': 'A3 landscape', 'pg-a3p': 'A3 portrait' })[d] || 'A4 landscape' : 'A4 landscape';
+    // CSP（style-src 'self'）でインラインの style 要素は使えないので、CSSOM のスタイルシートで指定する
+    const css = `@media print{@page{size:${size};margin:0}}`;
+    if (setPageSize.css === css) return;
+    try {
+      if (!setPageSize.sheet) { setPageSize.sheet = new CSSStyleSheet(); document.adoptedStyleSheets = [...document.adoptedStyleSheets, setPageSize.sheet]; }
+      setPageSize.sheet.replaceSync(css); setPageSize.css = css;
+    } catch (e) { /* 古いブラウザでは既定（A4横）のまま */ }
+  }
+  window.addEventListener('beforeprint', () => setPageSize());
   function printAs(kind) {
     if (kind) document.body.dataset.print = kind; else delete document.body.dataset.print;
-    const clear = () => { delete document.body.dataset.print; };
+    setPageSize();
+    const clear = () => { delete document.body.dataset.print; setPageSize(); };
     window.addEventListener('afterprint', clear, { once: true });
     try { window.print(); } catch (e) { notify('印刷できません'); window.removeEventListener('afterprint', clear); clear(); }
   }
@@ -3208,7 +3224,7 @@
   const reissueOn = () => { const m = state.ichiran && state.ichiran.mo; return !!(m && m.on && m.re); };
   window.addEventListener('beforeprint', () => {
     if (document.body.dataset.print || document.body.dataset.tab !== 'ichiran' || !reissueOn()) return;
-    document.body.dataset.print = 'moushide'; window.addEventListener('afterprint', () => { delete document.body.dataset.print; }, { once: true });
+    document.body.dataset.print = 'moushide'; setPageSize(); window.addEventListener('afterprint', () => { delete document.body.dataset.print; setPageSize(); }, { once: true });
   });
   function doPrint() { printAs(document.body.dataset.tab === 'ichiran' && reissueOn() ? 'moushide' : ''); }
   $('#dg-print').onclick = doPrint;
