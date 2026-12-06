@@ -72,9 +72,11 @@
   const birthEv = id => state.events.find(e => e.type === 'birth' && e.child === id);
   const deathEv = id => state.events.find(e => e.type === 'death' && e.person === id);
   // 後見・保佐・補助（人物の ward）
-  const WARD_T = ['kouken', 'hosa', 'hojo', 'nini'];
-  const WARD_L = { kouken: '成年被後見人', hosa: '被保佐人', hojo: '被補助人', nini: '任意後見契約の本人' };
-  const WARD_R = { kouken: '成年後見人', hosa: '保佐人', hojo: '補助人', nini: '任意後見人' };
+  const WARD_T = ['kouken', 'hosa', 'hojo', 'nini', 'mikou'];
+  const WARD_L = { kouken: '成年被後見人', hosa: '被保佐人', hojo: '被補助人', nini: '任意後見契約の本人', mikou: '未成年被後見人' };
+  const WARD_R = { kouken: '成年後見人', hosa: '保佐人', hojo: '補助人', nini: '任意後見人', mikou: '未成年後見人' };
+  // 後見登記等の登記事項証明書が出るのは成年後見・保佐・補助・任意後見（未成年後見は未成年者の戸籍に記載される）
+  const wardReg = w => !!w && w.type !== 'mikou';
   // 法人：名称に代表者を添える（「○○株式会社（代表者 代表取締役 甲野一郎）」）
   const corpRep = q => q && q.corp ? [q.repTitle, q.repName].filter(Boolean).join('　') : '';
   const corpDocTitle = (name, role) => `${name}${role ? `（${role}）` : ''}の代表者事項証明書（又は登記事項証明書）`;
@@ -338,7 +340,7 @@
         <label>メモ<input id="f-note" value="${esc(p.note)}"></label>
       </fieldset>
       <fieldset id="fs-ward"><legend>後見・保佐・補助・任意後見（任意）</legend>
-        <label>後見等<select id="f-ward">${[['', 'なし'], ['kouken', '成年後見（成年被後見人）'], ['hosa', '保佐（被保佐人）'], ['hojo', '補助（被補助人）'], ['nini', '任意後見（任意後見監督人が選任されたもの）']].map(([v, l]) => `<option value="${esc(v)}" ${v === (w.type || '') ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+        <label>後見等<select id="f-ward">${[['', 'なし'], ['kouken', '成年後見（成年被後見人）'], ['hosa', '保佐（被保佐人）'], ['hojo', '補助（被補助人）'], ['nini', '任意後見（任意後見監督人が選任されたもの）'], ['mikou', '未成年後見（未成年被後見人）']].map(([v, l]) => `<option value="${esc(v)}" ${v === (w.type || '') ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
         <div id="f-wardWrap" class="grid2">
           <label class="span-all"><span id="f-wrepLabel">成年後見人等</span><select id="f-wrep">${personOptions(w.rep || '', true, id).replace('（なし）', '（人物に登録していない者は下に入力）')}</select></label>
           <label>氏名（人物に登録していないとき）<input id="f-wname" value="${esc(w.name || '')}" placeholder="例：弁護士 丁野一郎"></label>
@@ -388,7 +390,7 @@
     };
     ['#f-dcause', '#f-dbase', '#f-ddecree'].forEach(q => $(q).addEventListener(q === '#f-dcause' ? 'change' : 'input', sc));
     $('#f-ddate').addEventListener('input', kt); sc(); if ($('#f-mdate')) live('#f-mdate', '#h-mdate');
-    const wt = () => { const t = $('#f-ward').value; $('#f-wardWrap').hidden = !t; $('#f-wrepLabel').textContent = WARD_R[t] || '成年後見人'; $('#f-wdairiWrap').hidden = t === 'kouken'; $('#f-wdairiLabel').textContent = t === 'nini' ? '任意後見契約の代理権目録に相続の承認・放棄等（家庭裁判所への申述・申立てを含む）が含まれる' : '相続の承認・放棄等について代理権を付与する旨の審判がある（民法876条の4第1項・876条の9第1項）'; };
+    const wt = () => { const t = $('#f-ward').value; $('#f-wardWrap').hidden = !t; $('#f-wrepLabel').textContent = WARD_R[t] || '成年後見人'; $('#f-wdairiWrap').hidden = t === 'kouken' || t === 'mikou'; $('#f-wdairiLabel').textContent = t === 'nini' ? '任意後見契約の代理権目録に相続の承認・放棄等（家庭裁判所への申述・申立てを含む）が含まれる' : '相続の承認・放棄等について代理権を付与する旨の審判がある（民法876条の4第1項・876条の9第1項）'; };
     $('#f-ward').onchange = wt; wt();
     // 親族関係のない第三者：出生・死亡・本籍は関係しないので隠す。法人なら代表者の資格・氏名を入力する
     const tt = () => { const th = $('#f-third').checked, co = th && $('#f-corp').checked; ['#fs-birth', '#fs-death', '#f-honsekiWrap', '#f-histWrap'].forEach(q => { const e = $(q); if (e) e.hidden = th; }); $('#f-corpWrap').hidden = !th; $('#f-corpFields').hidden = !co; $('#fs-ward').hidden = co; $('#f-nameLabel').textContent = co ? '名称' : '氏名'; $('#f-addrLabel').textContent = co ? '主たる事務所（本店）の所在地' : '住所（死亡者は最後の住所）'; };
@@ -406,7 +408,7 @@
     if (!id) { id = uid('p'); p = { id }; state.persons.push(p); } else p = P(id);
     Object.assign(p, { name, kana: $('#f-kana').value.trim(), zip: normZip($('#f-zip').value) ? fmtZip(normZip($('#f-zip').value)) : $('#f-zip').value.trim(), tel: $('#f-tel').value.trim(), third: $('#f-third').checked, corp: $('#f-third').checked && $('#f-corp').checked, repTitle: $('#f-third').checked && $('#f-corp').checked ? $('#f-rtitle').value.trim() : '', repName: $('#f-third').checked && $('#f-corp').checked ? $('#f-rname').value.trim() : '', sex: $('#f-sex').value, zokugara: $('#f-zoku').value.trim(), honseki: $('#f-honseki').value.trim(), address: $('#f-addr').value.trim(), toukiAddress: $('#f-touki').value.trim(), honsekiHist: $('#f-hist').value, note: $('#f-note').value.trim() });
     const wty = p.corp ? '' : $('#f-ward').value;
-    if (wty) p.ward = { type: wty, rep: $('#f-wrep').value || '', name: $('#f-wname').value.trim(), kana: $('#f-wkana').value.trim(), zip: normZip($('#f-wzip').value) ? fmtZip(normZip($('#f-wzip').value)) : $('#f-wzip').value.trim(), tel: $('#f-wtel').value.trim(), address: $('#f-waddr').value.trim(), corp: $('#f-wcorp').checked, repTitle: $('#f-wcorp').checked ? $('#f-wrtitle').value.trim() : '', repName: $('#f-wcorp').checked ? $('#f-wrname').value.trim() : '', dairi: wty !== 'kouken' && $('#f-wdairi').checked };
+    if (wty) p.ward = { type: wty, rep: $('#f-wrep').value || '', name: $('#f-wname').value.trim(), kana: $('#f-wkana').value.trim(), zip: normZip($('#f-wzip').value) ? fmtZip(normZip($('#f-wzip').value)) : $('#f-wzip').value.trim(), tel: $('#f-wtel').value.trim(), address: $('#f-waddr').value.trim(), corp: $('#f-wcorp').checked, repTitle: $('#f-wcorp').checked ? $('#f-wrtitle').value.trim() : '', repName: $('#f-wcorp').checked ? $('#f-wrname').value.trim() : '', dairi: wty !== 'kouken' && wty !== 'mikou' && $('#f-wdairi').checked };
     else delete p.ward;
     // 出生
     let b = birthEv(id);
@@ -1414,7 +1416,7 @@
       add(`${f.id}:current`, f.id, `${nm(f.id)}の現在の戸籍謄本（又は抄本）`, '相続人であること・相続開始時に生存していたことの確認');
       add(`${f.id}:jumin`, f.id, `${nm(f.id)}の住民票の写し（又は戸籍の附票）`, '不動産を取得する相続人の住所の証明');
       const w = (P(f.id) || {}).ward;
-      if (w) add(`${f.id}:ward`, f.id, wardDocTitle(f.id), `${nm(f.id)}は${WARD_L[w.type]}なので、${WARD_R[w.type]}の権限（代理・同意）の確認（遺産分割・登記の申請等）`, { doc: true });
+      if (wardReg(w)) add(`${f.id}:ward`, f.id, wardDocTitle(f.id), `${nm(f.id)}は${WARD_L[w.type]}なので、${WARD_R[w.type]}の権限（代理・同意）の確認（遺産分割・登記の申請等）`, { doc: true });
       const wr = wardRepOf(w);
       if (wr && wr.corp && wr.name) add(`${f.id}:wardrep`, f.id, corpDocTitle(wr.name, `${nm(f.id)}の${WARD_R[w.type]}`), `${WARD_R[w.type]}が法人なので、その代表者の確認`, { doc: true });
     });
@@ -1667,6 +1669,17 @@
     ev('marriage', '1995-05-05', { a: sabu, b: fuyu });
     ev('birth', '1998-09-09', { child: santa, father: sabu, mother: fuyu, legit: 'auto' });
     ev('death', '2024-06-01', { person: sabu });
+    // 甲野三太の家族：三太と妻桜は同じ事故で死亡（同時死亡の推定）し、長女五月（未成年）には祖母甲野冬子が未成年後見人に選任された（数次相続の4人目）
+    const sakura = add('甲野桜', 'F', { address: '大阪府大阪市北区西天満二丁目1番10号' });
+    const satsuki = add('甲野五月', 'F', { zokugara: '長女', address: '大阪府大阪市北区西天満二丁目1番10号', honseki: '大阪府大阪市北区西天満二丁目1番' });
+    ev('birth', '1999-04-04', { child: sakura, legit: 'auto' });
+    ev('marriage', '2015-06-06', { a: santa, b: sakura });
+    ev('birth', '2016-05-05', { child: satsuki, father: santa, mother: sakura, legit: 'auto' });
+    ev('death', '2025-08-10', { person: santa, seq: 1 });
+    ev('death', '2025-08-10', { person: sakura, seq: 1 });
+    s.persons.find(p => p.id === satsuki).ward = { type: 'mikou', rep: fuyu, name: '', kana: '', zip: '', tel: '', address: '', corp: false, repTitle: '', repName: '', dairi: false };
+    // 丙川次郎は成年被後見人（成年後見人は弁護士）
+    s.persons.find(p => p.id === jiro).ward = { type: 'kouken', rep: '', name: '弁護士 丁野一郎', kana: 'チョウノイチロウ', zip: '530-0047', tel: '06-0000-0000', address: '大阪府大阪市北区西天満三丁目1番1号', corp: false, repTitle: '', repName: '', dairi: false };
     const hikari = add('社会福祉法人ひかり会', '', { third: true, corp: true, repTitle: '理事長', repName: '庚山五郎', address: '大阪府大阪市中央区○○一丁目1番1号' });
     s.rootId = taro;
     // 甲野太郎の公正証書遺言（平成9年1月10日付け）：ひかり会に10分の1を包括遺贈し、長男一郎に遺産の5分の1を相続させる（相続分の指定。一郎が先に死亡したときはその子に相続させる旨の条項あり）。残りは遺産分割協議
@@ -1683,10 +1696,14 @@
       { person: sabu, share: '1/3', basis: 'joto', memo: '令和3年5月1日、乙山春子から相続分の譲渡' },
       { person: susu, share: '1/6', basis: 'heir', memo: '' },
       { person: natsu, share: '1/6', basis: 'heir', memo: '' }], notes: [] };
-    // 甲野三郎の相続：自筆証書遺言で相続分を指定（妻冬子3分の2、子三太3分の1）
+    // 甲野三郎の相続：自筆証書遺言で相続分を指定（妻冬子5分の3、子三太10分の3）し、孫五月に10分の1を包括遺贈
     s.adjust[sabu] = { items: [
-      { person: fuyu, share: '2/3', basis: 'shitei', memo: '令和5年1月10日付け自筆証書遺言' },
-      { person: santa, share: '1/3', basis: 'shitei', memo: '同遺言' }], notes: [] };
+      { person: fuyu, share: '3/5', basis: 'shitei', memo: '令和5年1月10日付け自筆証書遺言' },
+      { person: santa, share: '3/10', basis: 'shitei', memo: '同遺言' },
+      { person: satsuki, share: '1/10', basis: 'hokatsu', memo: '同遺言（孫五月に10分の1を包括遺贈）' }], notes: [] };
+    // 甲野三太の相続：自筆証書遺言で長女五月に2分の1を包括遺贈（五月は唯一の相続人でもある。五月が相続を放棄すると、残りは次順位の相続人である祖母冬子〔未成年後見人〕に帰属する）
+    s.adjust[santa] = { items: [
+      { person: satsuki, share: '1/2', basis: 'hokatsu', memo: '令和7年3月3日付け自筆証書遺言' }], notes: [] };
     // 説明図の計算方法の例：甲野太郎・甲野花子の相続は具体的事情を考慮、甲野三郎の相続は法定相続で計算
     s.diagram = Object.assign({}, s.diagram, { showShare: true, calc: { [taro]: 'concrete', [hana]: 'concrete', [sabu]: 'legal' } });
     // 甲野太郎の出生から死亡までの戸籍：父甲野一の除籍だけが廃棄済みという例
@@ -1699,7 +1716,7 @@
   }
   // サンプルの一覧。complex は既定の複雑な事例、それ以外は法務局「主な法定相続情報一覧図の様式及び記載例」の事例に沿ったもの（人名・住所等は架空）
   const SAMPLES = [
-    ['complex', '複雑な事例（数次相続・代襲・相続放棄・嫡出でない子・養子・遺言等）'],
+    ['complex', '複雑な事例（数次相続・代襲・相続放棄・嫡出でない子・養子・同時死亡・遺言・成年後見・未成年後見等）'],
     ['spouseKids', '法務局の記載例：配偶者・子'],
     ['illegit', '法務局の記載例：配偶者・子（嫡出でない子を含む。平成13年6月30日以前の開始）'],
     ['manyKids', '法務局の記載例：配偶者・子（子が多い場合）'],
@@ -1944,7 +1961,7 @@
   // 戸籍以外の添付書類：申立人の後見登記等の登記事項証明書、法定代理人・法人の当事者の代表者事項証明書等
   function knExtra(k, list) {
     const out = [], r = knRep(k);
-    if (k.applicant && k.applicant !== KN_MANUAL && r.ward && r.need) out.push({ label: '申立人の後見登記等の登記事項証明書', n: 1 });
+    if (k.applicant && k.applicant !== KN_MANUAL && r.ward && r.ward !== 'mikou' && r.need) out.push({ label: '申立人の後見登記等の登記事項証明書', n: 1 });
     repDocs(r).forEach(t => out.push({ label: t, n: 1 }));
     const ap = k.applicant && k.applicant !== KN_MANUAL ? P(k.applicant) : null;
     if (ap && ap.corp && !list.some(o => o.id === ap.id)) out.push({ label: corpDocTitle(ap.name, '申立人'), n: 1 });
@@ -2106,7 +2123,9 @@
       r.need = true;
       if (pid) r.cands = parentCands(pid, iso);
       rep.ids.filter(id => r.cands.some(c => c.id === id)).forEach(id => r.reps.push(fromP(P(id) || {}, '親権者', id)));
-    } else if (r.w) {
+      // 未成年後見人（人物の編集画面で「未成年後見」を入力したとき）
+      if (r.w && r.w.type === 'mikou' && !rep.man) { const q = r.w.rep ? P(r.w.rep) : null; const x = q ? fromP(q, '未成年後見人', r.w.rep) : fromP(r.w, '未成年後見人'); if (x.name) r.reps.push(x); }
+    } else if (r.w && r.w.type !== 'mikou') {
       if (r.ward === 'kouken' || r.w.dairi) {
         r.need = true;
         if (!rep.man) { const q = r.w.rep ? P(r.w.rep) : null; const x = q ? fromP(q, WARD_R[r.ward], r.w.rep) : fromP(r.w, WARD_R[r.ward]); if (x.name) r.reps.push(x); }
@@ -2130,7 +2149,8 @@
     const hk = pfx === 'hk';
     let h = `<fieldset class="span-all kn-rep"><legend>法定代理人</legend>`;
     if (r.minor) h += `<p>${esc(who)}は、${r.age}歳の未成年者です（民法4条）。${esc(hk ? '相続の放棄は法定代理人（親権者・未成年後見人）が代理して申述します（民法824条・859条1項、家事事件手続法17条1項・民事訴訟法31条）。' : '申立ては法定代理人（親権者・未成年後見人）がします（家事事件手続法17条1項・民事訴訟法31条）。')}</p>`
-      + (r.cands.length ? `<div class="row">${r.cands.map(c => `<label class="chk"><input type="checkbox" class="${esc(pfx)}-rp" data-id="${esc(c.id)}" ${rep.ids.includes(c.id) ? 'checked' : ''}> ${esc(nm(c.id))}（${esc(c.kind === 'adopt' ? '養親' : P(c.id)?.sex === 'F' ? '母' : P(c.id)?.sex === 'M' ? '父' : '親')}）を親権者とする</label>`).join('')}</div>` : '<p class="hint">生存している父母（養親）が入力されていません。法定代理人を直接入力してください。</p>');
+      + (r.w && r.w.type === 'mikou' && r.reps.some(x => x.qual === '未成年後見人') && !rep.man ? `<p>人物の編集画面で入力した未成年後見人（${esc(r.reps.find(x => x.qual === '未成年後見人').name)}）を記載します。未成年後見人の選任は未成年者の戸籍に記載されます。</p>` : '')
+      + (r.cands.length ? `<div class="row">${r.cands.map(c => `<label class="chk"><input type="checkbox" class="${esc(pfx)}-rp" data-id="${esc(c.id)}" ${rep.ids.includes(c.id) ? 'checked' : ''}> ${esc(nm(c.id))}（${esc(c.kind === 'adopt' ? '養親' : P(c.id)?.sex === 'F' ? '母' : P(c.id)?.sex === 'M' ? '父' : '親')}）を親権者とする</label>`).join('')}</div>` : r.reps.length ? '' : '<p class="hint">生存している父母（養親）が入力されていません。法定代理人を直接入力してください。</p>');
     else if (r.need) h += `<p>${esc(who)}は${esc(WARD_L[r.ward])}です。${esc(r.ward === 'kouken' ? '成年後見人が代理します（民法859条1項、家事事件手続法17条1項・民事訴訟法31条）。' : r.ward === 'nini' ? '任意後見契約で付与された代理権に基づき、任意後見人が代理します（任意後見契約に関する法律2条1号・4号）。' : `${WARD_R[r.ward]}に代理権を付与する旨の審判があるので、${WARD_R[r.ward]}が代理します（民法${r.ward === 'hosa' ? '876条の4第1項' : '876条の9第1項'}）。`)}${esc(r.reps.length && !rep.man ? `人物の編集画面で入力した${WARD_R[r.ward]}（${r.reps[0].name}）を記載します。` : '')}</p>`;
     else if (r.consent) h += `<p>${esc(who)}は${esc(WARD_L[r.ward])}です。本人が${esc(hk ? '申述' : '申し立て')}ます。${esc(hk ? (r.consent === 'hosa' ? '相続の放棄には保佐人の同意が必要なので（民法13条1項6号）、保佐人の同意書を添付します。' : r.consent === 'hojo' ? '補助人の同意を要する旨の審判（民法17条1項）で相続の承認・放棄が同意を要する行為とされているときは、補助人の同意書を添付します。' : '') : '')}${esc(r.consent === 'nini' ? '任意後見契約の代理権目録に含まれるときは、' : '代理権を付与する旨の審判があるときは、')}人物の編集画面でその旨を入力してください。</p>`;
     if (r.need) {
@@ -2157,6 +2177,16 @@
     ['rq', 'rpid', 'rn', 'rk', 'rt', 'rz', 'ra', 'rc', 'rrt', 'rrn'].forEach(x => { const e = g(x); if (e) e.onchange = up; });
   }
   // 法定代理人についての警告（renounce：相続放棄のときは利益相反も確かめる）
+  // 申述人 pid が被相続人 dec の相続を放棄したとき、最終的な取得割合が増える者（法定相続分・具体的事情のどちらかで。新たに相続人となる者を含む）
+  function renounceGain(pid, dec) {
+    const gain = new Set(); if (!pid || !dec || !deathEv(dec)) return gain;
+    const base = JSON.parse(JSON.stringify(state));
+    base.events = base.events.filter(e => !(e.type === 'houki' && e.person === pid && e.decedent === dec && !e.via));
+    const ren = JSON.parse(JSON.stringify(base)); ren.events.push({ id: 'tmp-houki', type: 'houki', date: deathEv(dec).date, person: pid, decedent: dec });
+    const run = (st, concrete) => { try { return E.computeAll(st, st.rootId, { baseDate: st.opts.baseDate || today(), illegit2001: st.opts.illegit2001, illegit2001ByDec: st.opts.illegitByDec || {}, concrete, today: today() }); } catch (e) { return null; } };
+    [false, true].forEach(c => { const a = run(base, c), b = run(ren, c); if (!a || !b || a.error || b.error) return; const m = new Map(a.final.filter(f => !f.noHeir).map(f => [f.id, f.share])); b.final.forEach(f => { if (f.noHeir || f.id === pid || f.share.isZero()) return; const prev = m.get(f.id); if (!prev || f.share.sub(prev).n > 0n) gain.add(f.id); }); });
+    return gain;
+  }
   function repWarn(r, who, renounce, pid, iso) {
     const w = [];
     if (r.need && !r.reps.length) w.push(r.minor ? `${who}は${r.age}歳の未成年者なので、法定代理人による${renounce ? '申述' : '申立て'}が必要です。法定代理人（親権者等）を選ぶか、直接入力してください。` : `${who}は${WARD_L[r.ward]}なので、${WARD_R[r.ward]}による${renounce ? '申述' : '申立て'}が必要です。${WARD_R[r.ward]}を人物の編集画面で入力するか、直接入力してください。`);
@@ -2169,8 +2199,14 @@
     if (renounce && r.reps.length) {
       let res; try { res = compute('legal'); } catch (e) { res = null; }
       const heirs = res && !res.error ? res.estates[0].heirs.map(h => h.id) : [];
+      const dec = E.baseId(state.rootId), gain = renounceGain(pid, dec);
+      // 利益相反は行為の外形で判断する（最判昭和42年4月18日民集21巻3号671頁）。申述人の放棄で取得割合が増える（又は相続人となる）者が代理するとき
+      r.reps.filter(x => x.id && gain.has(x.id) && !heirs.includes(x.id)).forEach(x => w.push(`${who}が相続を放棄すると、法定代理人の${x.name}の取得割合が増え、又は${x.name}が（次順位の）相続人となります。このような相続の放棄の代理は、行為の外形からみて${x.name}と${who}との利益が相反するので（民法826条1項・860条。利益相反に当たるかどうかは行為の外形で客観的に判断する：最判昭和42年4月18日民集21巻3号671頁）、特別代理人の選任が必要です。`));
+      r.reps.filter(x => x.id && gain.has(x.id)).forEach(x => { const others = [...gain].filter(h => h !== pid && h !== x.id && ((parentCands(h, iso).some(c => c.id === x.id) && (ageOn(birthEv(h)?.date || '', iso) ?? 99) < 18) || ((P(h) || {}).ward && P(h).ward.rep === x.id))); if (others.length) w.push(`${x.name}が法定代理人として代理する他の者（${others.map(nm).join('・')}）の取得割合も、${who}の放棄によって増えます。一方のための特別代理人の選任が必要となります（民法826条2項・860条）。`); });
+      const ju = ((state.adjust || {})[dec] || { items: [] }).items.filter(y => y.person === pid && (y.basis === 'hokatsu' || (P(pid) || {}).third));
+      if (ju.length) w.push(`${who}は受遺者（${ju.map(y => (y.basis === 'hokatsu' ? '包括遺贈' : '遺贈') + (y.share ? ' ' + y.share : '')).join('・')}）でもあります。相続の放棄と遺贈の放棄は別の問題で（遺贈の放棄は民法986条。包括受遺者は相続人と同一の権利義務を有する：990条）、遺贈が放棄等によって効力を失ったときは受遺者が受けるべきであったものは原則として相続人に帰属します（995条）。法定代理人が相続人であり、又は${who}の放棄によって相続人となるときは、${who}を代理して遺贈を放棄すること（その分は相続人に帰属する）や、特定遺贈であれば相続人が遺贈義務者となることとの関係でも利益が相反し得るので、注意してください。`);
       r.reps.filter(x => x.id && heirs.includes(x.id)).forEach(x => w.push(`法定代理人の${x.name}も相続人で、相続の放棄が入力されていません。共同相続人である親権者・後見人が自らは放棄せずに子・被後見人を代理して放棄するのは利益相反行為に当たり、特別代理人の選任が必要です（民法826条1項・860条）。法定代理人が先に又は同時に自らも放棄するときは、利益相反行為に当たりません（最判昭和53年2月24日民集32巻1号98頁）。`));
-      r.reps.filter(x => x.id).forEach(x => { const others = heirs.filter(h => h !== pid && h !== x.id && (parentCands(h, iso).some(c => c.id === x.id)) && (ageOn(birthEv(h)?.date || '', iso) ?? 99) < 18); if (others.length) w.push(`${x.name}が親権を行う他の未成年の子（${others.map(nm).join('・')}）も相続人です。一部の子だけを代理して放棄するときは、利益相反行為として特別代理人の選任が必要となることがあります（民法826条2項）。`); });
+      r.reps.filter(x => x.id && !gain.has(x.id)).forEach(x => { const others = heirs.filter(h => h !== pid && h !== x.id && (parentCands(h, iso).some(c => c.id === x.id)) && (ageOn(birthEv(h)?.date || '', iso) ?? 99) < 18); if (others.length) w.push(`${x.name}が親権を行う他の未成年の子（${others.map(nm).join('・')}）も相続人です。一部の子だけを代理して放棄するときは、利益相反行為として特別代理人の選任が必要となることがあります（民法826条2項）。`); });
     }
     if (r.minor || r.ward === 'kouken') if (renounce) w.push(`熟慮期間（3か月）は、法定代理人が${who}のために相続の開始があったことを知った時から起算します（民法917条・915条1項）。`);
     return w;
@@ -2238,7 +2274,7 @@
     });
     out.rows = out.rows.filter(l => !(l.key && /:death$/.test(l.key) && out.rows.some(m => m.key === l.key.replace(/:death$/, ':b2d'))));
     out.total = out.rows.some(l => l.n === '') ? '' : out.rows.reduce((a, l) => a + l.n, 0);
-    if (r.ward && (r.need || r.consent)) out.extras.push(`${nm(x)}の後見登記等の登記事項証明書`);
+    if (r.ward && r.ward !== 'mikou' && (r.need || r.consent)) out.extras.push(`${nm(x)}の後見登記等の登記事項証明書`);
     if (r.consent === 'hosa') out.extras.push('保佐人の同意書');
     if (r.consent === 'hojo') out.extras.push('補助人の同意書（同意を要する旨の審判があるとき）');
     repDocs(r).forEach(t => out.extras.push(t));
@@ -2252,7 +2288,7 @@
     const dd = deathEv(dec);
     if (!dd) { el.innerHTML = '<p class="warn">被相続人が死亡していません（相続の放棄は相続の開始後にします）。</p>'; $('#hkPages').innerHTML = ''; return; }
     // 相続の開始を知った日：既定は被相続人の死亡日（経緯は「1 被相続人死亡の当日」）
-    if (!h.know && dd.date) { h.know = wa(dd.date); if (!h.knowSel) h.knowSel = '1'; save(); }
+    if ((!h.know || h.knowAuto) && dd.date && h.know !== wa(dd.date)) { h.know = wa(dd.date); h.knowAuto = true; if (!h.knowSel) h.knowSel = '1'; save(); }
     const refDate = parseDate(h.date || '') || today();
     const cands = hkCands(dec, refDate);
     const deadSel = h.applicant && deadOn(h.applicant, refDate) ? h.applicant : '';
@@ -2325,9 +2361,10 @@
   function bindHouki() {
     const h = hkState();
     const up = () => {
-      const before = { applicant: h.applicant, date: h.date, knowSel: h.knowSel };
+      const before = { applicant: h.applicant, date: h.date, knowSel: h.knowSel, know: h.know };
       Object.assign(h, { applicant: $('#hk-app').value, date: $('#hk-date').value.trim(), job: $('#hk-job').value.trim(), court: $('#hk-court').value.trim(), rel: $('#hk-rel').value, relOther: $('#hk-relx').value.trim(), know: $('#hk-know').value.trim(), knowSel: $('#hk-knowsel').value, knowOther: $('#hk-knowx').value.trim(), reasons: $$('.hk-rs').filter(c => c.checked).map(c => c.value), reasonOther: $('#hk-rsx').value, signName: $('#hk-sign').checked });
       if (h.applicant !== before.applicant) h.rep = repBlank();
+      if (h.know !== before.know) h.knowAuto = false;
       save();
       if (h.applicant !== before.applicant || h.date !== before.date || h.knowSel !== before.knowSel) renderHouki(); else refreshHouki();
     };
@@ -2590,7 +2627,7 @@
       let id = String(p.id == null ? '' : p.id);
       const nid = (ID.test(id) && !used.has(id)) ? id : uid('p');
       used.add(nid); if (!map.has(id)) map.set(id, nid);
-      return { id: nid, name: str(p.name, 100) || '（氏名なし）', sex: pick(p.sex, ['M', 'F'], ''), zokugara: str(p.zokugara, 40), honseki: str(p.honseki, 300), address: str(p.address, 300), toukiAddress: str(p.toukiAddress, 300), honsekiHist: str(p.honsekiHist, 3000), note: str(p.note, 500), third: !!p.third, kana: str(p.kana, 100), zip: str(p.zip, 10), tel: str(p.tel, 30), ...(p.third && p.corp ? { corp: true, repTitle: str(p.repTitle, 50), repName: str(p.repName, 100) } : {}), ...(p.ward && WARD_T.includes(obj(p.ward).type) ? { ward: (() => { const w = obj(p.ward); return { type: w.type, rep: String(w.rep == null ? '' : w.rep), name: str(w.name, 100), kana: str(w.kana, 100), zip: str(w.zip, 10), tel: str(w.tel, 30), address: str(w.address, 300), corp: !!w.corp, repTitle: w.corp ? str(w.repTitle, 50) : '', repName: w.corp ? str(w.repName, 100) : '', dairi: w.type !== 'kouken' && !!w.dairi }; })() } : {}) };
+      return { id: nid, name: str(p.name, 100) || '（氏名なし）', sex: pick(p.sex, ['M', 'F'], ''), zokugara: str(p.zokugara, 40), honseki: str(p.honseki, 300), address: str(p.address, 300), toukiAddress: str(p.toukiAddress, 300), honsekiHist: str(p.honsekiHist, 3000), note: str(p.note, 500), third: !!p.third, kana: str(p.kana, 100), zip: str(p.zip, 10), tel: str(p.tel, 30), ...(p.third && p.corp ? { corp: true, repTitle: str(p.repTitle, 50), repName: str(p.repName, 100) } : {}), ...(p.ward && WARD_T.includes(obj(p.ward).type) ? { ward: (() => { const w = obj(p.ward); return { type: w.type, rep: String(w.rep == null ? '' : w.rep), name: str(w.name, 100), kana: str(w.kana, 100), zip: str(w.zip, 10), tel: str(w.tel, 30), address: str(w.address, 300), corp: !!w.corp, repTitle: w.corp ? str(w.repTitle, 50) : '', repName: w.corp ? str(w.repName, 100) : '', dairi: w.type !== 'kouken' && w.type !== 'mikou' && !!w.dairi }; })() } : {}) };
     });
     const mid = v => (v == null || v === '') ? '' : (map.get(String(v)) || '');
     persons.forEach(q => { if (q.ward) { q.ward.rep = mid(q.ward.rep); if (q.ward.rep === q.id) q.ward.rep = ''; } });
@@ -2626,7 +2663,7 @@
       view: { resultMode: pick(sv.resultMode, ['legal', 'concrete'], 'legal'), adjDec: dk(sv.adjDec), kosekiIc: !!sv.kosekiIc },
       doc: { author: str(doc.author, 100), created: str(doc.created, 40) },
       kennin: (() => { const sk = obj(src.kennin); return { court: str(sk.court, 100), date: str(sk.date, 40), applicant: sk.applicant === '__manual' ? '__manual' : mid(sk.applicant), qual: pick(sk.qual, ['1', '2'], '1'), count: str(sk.count, 5), seal: pick(sk.seal, ['', '1', '2', '3', '4'], ''), sealBy: str(sk.sealBy, 100), sealOther: str(sk.sealOther, 200), keep: pick(sk.keep, ['', '1', '2', '3', '4'], ''), keepDate: str(sk.keepDate, 40), keepOther: str(sk.keepOther, 200), place: str(sk.place, 200), notes: str(sk.notes, 1000), att1: str(sk.att1, 5), att2: str(sk.att2, 5), signName: sk.signName !== false, appManual: (() => { const m = obj(sk.appManual); return { name: str(m.name, 100), kana: str(m.kana, 100), birth: str(m.birth, 40), tel: str(m.tel, 30), honseki: str(m.honseki, 300), zip: str(m.zip, 10), address: str(m.address, 300) }; })(), extra: (Array.isArray(sk.extra) ? sk.extra : []).map(x => ({ person: mid(obj(x).person), kind: pick(obj(x).kind, ['受遺者', '相続人'], '受遺者') })).filter(x => x.person), exclude: (Array.isArray(sk.exclude) ? sk.exclude : []).map(mid).filter(Boolean), rep: repNorm(sk.rep, obj, str, mid, pick) }; })(),
-      houki: (() => { const sh = obj(src.houki); return { applicant: mid(sh.applicant), date: str(sh.date, 40), court: str(sh.court, 100), job: str(sh.job, 100), rel: pick(sh.rel, ['', '1', '2', '3', '4', '5', '6', '7'], ''), relOther: str(sh.relOther, 100), know: str(sh.know, 40), knowSel: pick(sh.knowSel, ['', '1', '2', '3', '4'], ''), knowOther: str(sh.knowOther, 200), reasons: (Array.isArray(sh.reasons) ? sh.reasons : []).map(String).filter(x => /^[1-6]$/.test(x)), reasonOther: str(sh.reasonOther, 1000), signName: sh.signName !== false, rep: repNorm(sh.rep, obj, str, mid, pick) }; })(),
+      houki: (() => { const sh = obj(src.houki); return { applicant: mid(sh.applicant), date: str(sh.date, 40), court: str(sh.court, 100), job: str(sh.job, 100), rel: pick(sh.rel, ['', '1', '2', '3', '4', '5', '6', '7'], ''), relOther: str(sh.relOther, 100), know: str(sh.know, 40), knowAuto: !!sh.knowAuto, knowSel: pick(sh.knowSel, ['', '1', '2', '3', '4'], ''), knowOther: str(sh.knowOther, 200), reasons: (Array.isArray(sh.reasons) ? sh.reasons : []).map(String).filter(x => /^[1-6]$/.test(x)), reasonOther: str(sh.reasonOther, 1000), signName: sh.signName !== false, rep: repNorm(sh.rep, obj, str, mid, pick) }; })(),
       ichiran: { pair: !!si.pair, dec: dk(si.dec), zoku: pick(si.zoku, ['koseki', 'ko'], 'koseki'), addr: si.addr !== false, honseki: si.honseki !== false, applicant: mid(si.applicant), authorAddr: str(si.authorAddr, 200), selfAuthor: !!si.selfAuthor, authorType: pick(si.authorType, ['self', 'kin', 'pro'], si.selfAuthor ? 'self' : 'pro'), authorKin: mid(si.authorKin), authorQual: pick(si.authorQual, QUALS, ''), inin: !!si.inin, ininAgent: si.ininAgent !== false, ininName: !!si.ininName, ininCopies: str(si.ininCopies, 10) },
       diagram: { showShare: sd.showShare !== undefined ? sd.showShare !== false : pick(sd.share, ['none', 'legal', 'concrete', 'final'], 'legal') !== 'none', calc: (() => { const c = {}; if (sd.calc && typeof sd.calc === 'object') Object.entries(sd.calc).slice(0, 500).forEach(([k, v]) => { c[k === '*' ? '*' : dk(k)] = pick(v, ['legal', 'concrete'], 'legal'); }); else if (sd.share === 'concrete') c['*'] = 'concrete'; return c; })(), addr: sd.addr !== false, honseki: !!sd.honseki, frame: sd.frame !== false, paper: pick(sd.paper, ['auto', 'a4l', 'a4p', 'a3l', 'a3p'], 'auto'), printMode: pick(sd.printMode, ['fit', 'split'], 'fit') },
     });
