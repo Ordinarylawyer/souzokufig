@@ -156,7 +156,7 @@ legend{font-size:12px;color:var(--acc);font-weight:700}
 .ic-sep{border:0;border-top:2px dashed var(--line);margin:14px 0}
 .ic-prev{display:inline-block;margin:0 12px 12px 0;border:1px solid var(--line);box-shadow:0 1px 3px rgba(0,0,0,.12);vertical-align:top}
 .ic-prev svg{display:block;max-width:100%;height:auto}
-select.need{outline:2px solid var(--warn);outline-offset:1px}
+select.need,input.need{outline:2px solid var(--warn);outline-offset:1px}
 #ichiranNotes .notes{font-size:12.5px;margin:6px 0 0 1.2em;padding:0}
 @page a4l{size:A4 landscape;margin:10mm}
 @page a4p{size:A4 portrait;margin:10mm}
@@ -359,3 +359,8 @@ select.need{outline:2px solid var(--warn);outline-offset:1px}
 #ic-moform .mo-pick.on{background:var(--acc);color:#fff}
 #ic-moform .grid2{margin:6px 0}
 @media print{ #moBox{display:none!important} }
+.koseki .kicrec{margin-top:4px;padding:4px 6px;border:1px dashed #c8c8c8;border-radius:4px;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:flex-end}
+.koseki .kicrec>small{flex-basis:100%}
+.koseki .kicrec label{display:flex;flex-direction:column}
+.koseki .kicrec .kicoff{width:16em}
+.mo-rec{background:#f3f7fb;padding:6px 8px;border-radius:4px;line-height:1.7}
