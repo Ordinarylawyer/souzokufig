@@ -22,7 +22,7 @@
 <meta property="og:image:height" content="640">
 <meta property="og:image:alt" content="相続関係説明図等メーカー（souzokufig）：アイコンとアプリ名・機能の説明">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="stylesheet" href="css/app.css?v=5962374f27">
+<link rel="stylesheet" href="css/app.css?v=c2e2f484b8">
 </head>
 <body>
 <header>
@@ -46,6 +46,7 @@
     <button data-tab="ichiran">法定相続情報一覧図</button>
     <button data-tab="koseki">戸籍一覧</button>
     <button data-tab="kennin">遺言書検認申立書</button>
+    <button data-tab="houki">相続放棄申述書</button>
     <button data-tab="rules">時期別ルール</button>
     <button data-tab="data">データ</button>
   </nav>
@@ -159,6 +160,15 @@
   </div>
   <div id="knPages"></div>
 </section>
+<section class="pane" id="pane-houki" hidden>
+  <div class="panel noprint">
+    <h2>相続放棄申述書</h2>
+    <p class="hint">入力した情報を使って、家庭裁判所に提出する相続放棄申述書（裁判所の様式と同じ項目・配置）を作ります。被相続人は、入力タブで選んだ被相続人です。申述人ごとに1通作ります（申述人を選び替えて印刷してください）。</p>
+    <div id="hkBody"></div>
+    <div class="row"><button id="hkPrint" class="pri">申述書を印刷・PDF</button><small class="hint">A4縦（2枚）。</small></div>
+  </div>
+  <div id="hkPages"></div>
+</section>
 <section class="pane" id="pane-rules" hidden>
   <div class="panel"><h2>相続開始時期と適用される規定</h2><div id="rulesBody"></div></div>
 </section>
@@ -201,6 +211,6 @@
   <div class="dlg-f"><button id="edlg-del" class="danger">削除</button><button id="edlg-cancel">キャンセル</button><button id="edlg-ok" class="pri">保存</button></div></form></dialog>
 <input type="file" id="hdrFile" accept=".json,application/json" hidden>
 <script src="js/engine/souzoku.js?v=446b58d1b0"></script>
-<script src="js/app/main.js?v=c5b3d629f7"></script>
+<script src="js/app/main.js?v=c22bcbf6c8"></script>
 </body>
 </html>
