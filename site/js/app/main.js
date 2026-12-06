@@ -93,10 +93,11 @@
   // 郵便番号データ：日本郵便株式会社「郵便番号データ」を加工（tools/build-zip.mjs）
   // 管轄：裁判所ウェブサイト「裁判所の管轄区域」の管轄区域表をもとに作成（tools/build-courts.mjs）
   const DATA_V = '2026-12-06';
-  const ZD = { idx: null, pref: {}, courts: null };
+  const ZD = { idx: null, pref: {}, courts: null, touki: null };
   window.__souzokuZipIndex = d => { ZD.idx = d; };
   window.__souzokuZip = (pc, d) => { ZD.pref[pc] = d; };
   window.__souzokuCourts = d => { ZD.courts = d; };
+  window.__souzokuTouki = d => { ZD.touki = d; };
   const loadScript = src => new Promise((res, rej) => { const el = document.createElement('script'); el.src = src + '?v=' + DATA_V; el.onload = () => res(); el.onerror = () => rej(new Error('load ' + src)); document.head.appendChild(el); });
   const zen2han = t => String(t || '').replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/[－‐―ー−]/g, '-');
   const normZip = v => { const d = zen2han(v).replace(/[^0-9]/g, ''); return d.length === 7 ? d : ''; };
@@ -142,6 +143,41 @@
       if (!ZD.courts) await loadScript('data/court/courts.js');
       return { pref, city, list: ((ZD.courts.p[pref] || {})[city]) || [], got: ZD.courts.got, asof: ZD.courts.asof[pref] || '' };
     } catch (e) { notify('管轄のデータを読み込めません'); return { list: [] }; }
+  }
+
+  // 管轄の登記所の候補（法務局及び地方法務局の支局及び出張所設置規則4条・別表第一、登記事務委任規則）
+  // 返り値：{ pref, city, list: [{ name, b, sub, kind, note, sure }] }。町域で登記所が分かれる市町村は、住所の町域（郵便番号データの町域名）で判定する
+  const KAN_N = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
+  const kanNum = t => { if (/^[0-9]+$/.test(t)) return +t; let n = 0, c = 0; for (const ch of t) { if (ch === '十') { n += (c || 1) * 10; c = 0; } else c = KAN_N[ch] || 0; } return n + c; };
+  async function toukiFor(addr, zip) {
+    try {
+      let r = addr ? await parseAddr(addr) : null;
+      if ((!r || !r.city) && normZip(zip)) { const c = await zipToAddr(normZip(zip)); r = c.length ? await parseAddr(c[0]) : null; }
+      if (!r || !r.city) return { pref: r ? r.pref : '', city: '', list: [] };
+      if (!ZD.touki) await loadScript('data/touki/touki.js');
+      const D = ZD.touki, ents = ((D.p[r.pref] || {})[r.city]) || [];
+      const off = (e, note, sure) => { const [name, b, sub, kind] = D.o[e.o]; return { name, b, sub, kind, sure, note: [note, e.v !== undefined ? `登記事務委任規則により、${D.o[e.v][0]}の管轄区域のうちこの区域の登記事務を取り扱う` : ''].filter(Boolean).join('。') }; };
+      const base = { pref: r.pref, city: r.city, src: D.src, got: D.got };
+      if (ents.length <= 1) return Object.assign(base, { list: ents.map(e => off(e, '', true)) });
+      // 町域で分かれる市町村
+      const t = zen2han(addr || '').replace(/\s+/g, ''), i = t.indexOf(r.city), rest = (i >= 0 ? t.slice(i + r.city.length) : '').replace(/^(大字|字)/, '');
+      let hit = null;
+      for (const e of ents.filter(x => x.t)) {
+        const names = Object.keys(e.t).sort((a, b) => b.length - a.length);
+        let n = r.town ? names.find(x => r.town === x || /[町村]$/.test(x) && r.town.startsWith(x)) : null, sure = !!n;
+        if (!n) { n = names.find(x => rest.startsWith(x)); sure = false; }
+        if (!n) continue;
+        const ch = e.t[n];
+        if (ch) { const m = rest.slice(n.length).match(/^([0-9]+|[一二三四五六七八九十]+)(丁目|-|－|番)/); if (m && m[2] === '丁目' || m && /^[0-9]+$/.test(m[1])) { if (!ch.includes(kanNum(m[1]))) continue; } else sure = false; }
+        hit = { e, n, sure }; break;
+      }
+      if (hit && hit.sure) return Object.assign(base, { list: [off(hit.e, `${r.city}の内 ${hit.n}${hit.e.t[hit.n] ? hit.e.t[hit.n].join('・') + '丁目' : ''}`, true)] });
+      const ex = ents.filter(x => !x.t);
+      if (!hit && r.town) return Object.assign(base, { list: ex.map(e => off(e, '', true)) });
+      // 判定できない：候補を全部出す（当たりそうなものを先に）
+      const all = (hit ? [hit.e, ...ents.filter(x => x !== hit.e)] : ents).map(e => off(e, e.t ? `${r.city}の内 ${Object.keys(e.t).slice(0, 6).join('、')}${Object.keys(e.t).length > 6 ? '等' : ''}の区域` : (e.x || ''), false));
+      return Object.assign(base, { list: all });
+    } catch (e) { notify('登記所のデータを読み込めません'); return { list: [] }; }
   }
 
   // ===== タブ =====
@@ -1443,7 +1479,7 @@
     const io = state.ichiran;
     if (!io.mo || typeof io.mo !== 'object') io.mo = {};
     const m = io.mo;
-    for (const [k, v] of Object.entries({ on: false, date: '', purposes: [], purposeOther: '', copies: '', delivery: '', fudosan: '', fudosanText: '', kinds: [], kyoku: '', shikyoku: '', agentRel: '', agentTel: '', lgName: '', lgAddr: '', lgTel: '' })) if (!(k in m)) m[k] = Array.isArray(v) ? [] : v;
+    for (const [k, v] of Object.entries({ on: false, date: '', purposes: [], purposeOther: '', copies: '', delivery: '', fudosan: '', fudosanText: '', kinds: [], kyoku: '', shikyoku: '', kk: '', sk: '', auto: true, agentRel: '', agentTel: '', lgName: '', lgAddr: '', lgTel: '' })) if (!(k in m)) m[k] = Array.isArray(v) ? [] : v;
     if (!m.copies && io.ininCopies) m.copies = io.ininCopies;
     if (!Array.isArray(m.purposes)) m.purposes = []; if (!Array.isArray(m.kinds)) m.kinds = [];
     return m;
@@ -1462,6 +1498,26 @@
     if (au.type === 'self') return null;
     return { rel: 'inin', name: au.type === 'pro' ? au.label : au.name, addr: au.addr, tel: m.agentTel };
   }
+  // 申出先の候補：被相続人の本籍地・最後の住所地、申出人の住所地を管轄する登記所（不動産登記規則247条1項）。
+  // 被相続人名義の不動産の所在地は、このアプリでは入力しないので、法務局・支局等を手で入力する
+  let moSeq = 0;
+  async function moCands(est, m) {
+    const seq = ++moSeq, box = $('#mo-cands'); if (!box) return;
+    const dp = P(est.decId) || {}, app = P(state.ichiran.applicant) || {};
+    const src = [['honseki', '被相続人の本籍地', est.inkyo ? (dp.honseki || '') : (dp.honseki || ''), ''], ['jusho', '被相続人の最後の住所地', est.inkyo ? '' : (dp.address || ''), est.inkyo ? '' : (dp.zip || '')], ['app', '申出人の住所地', app.address || '', app.zip || '']];
+    const res = [];
+    for (const [k, label, a, z] of src) res.push({ k, label, a, r: (a || z) ? await toukiFor(a, z) : null });
+    if (seq !== moSeq || !document.body.contains(box)) return;
+    const pick = (k, o) => { Object.assign(m, { kinds: [k], kyoku: o.b.replace(/(地方)?法務局$/, ''), kk: o.b.match(/(地方)?法務局$/)[0], shikyoku: o.sub, sk: o.kind, auto: true }); save(); renderIchiran(); };
+    const cur = o => m.kk && m.kyoku + m.kk === o.b && m.shikyoku === o.sub;
+    box.innerHTML = `<b>管轄の登記所</b>（法務局及び地方法務局の支局及び出張所設置規則・登記事務委任規則による。選ぶと申出先と種別に入ります）` + res.map(({ k, label, a, r }, i) => `<div class="mo-cand">${esc(label)}：${!a && !(r && r.city) ? '<span class="muted">住所が入力されていません</span>' : !r || !r.city ? `${esc(a)} <span class="muted">（市区町村が分かりません）</span>` : `${esc(r.pref + r.city)} ` + (r.list.length ? r.list.map((o, j) => `<button type="button" class="mo-pick${cur(o) && m.kinds.includes(k) ? ' on' : ''}" data-i="${esc(i)}" data-j="${esc(j)}">${esc(o.name)}</button>${o.note ? `<span class="muted">（${esc(o.note)}${o.sure ? '' : '。住所から判定できないので確認してください'}）</span>` : ''}`).join(' ') : '<span class="muted">（登記所が見つかりません）</span>')}</div>`).join('') + `<div class="mo-cand muted">被相続人名義の不動産の所在地：不動産の所在地を管轄する登記所を下の欄に入力してください。</div>${ZD.touki ? `<p class="hint">登記所の対応表は、e-Gov 法令 API で${esc(ZD.touki.got)}に取得した法務局及び地方法務局の支局及び出張所設置規則（${esc(ZD.touki.src.settei.by)}による改正（${esc(wa(ZD.touki.src.settei.date))}施行）まで）・登記事務委任規則（${esc(ZD.touki.src.inin.by)}による改正（${esc(wa(ZD.touki.src.inin.date))}施行）まで）から作っています。その後の改正（登記所の統廃合等）は反映していないので、法務局ホームページの「管轄のご案内」でも確認してください。</p>` : ''}`;
+    box.querySelectorAll('.mo-pick').forEach(btn => { btn.onclick = () => { const x = res[+btn.dataset.i]; pick(x.k, x.r.list[+btn.dataset.j]); }; });
+    // 自動の選択：種別が本籍地・最後の住所地・申出人の住所地の一つだけで、その登記所が一つに決まるときは、法務局・支局等を入れる
+    if (m.auto && m.kinds.length === 1) {
+      const x = res.find(y => y.k === m.kinds[0]), o = x && x.r && x.r.list.length && x.r.list[0].sure && x.r.list.length === 1 ? x.r.list[0] : null;
+      if (o && !cur(o)) pick(x.k, o);
+    }
+  }
   function renderMoushide(est, res) {
     const io = state.ichiran, m = moState(), box = $('#moBox'), pr = $('#moPrint'), form = $('#ic-moform'), warn = [];
     $('#ic-mo').checked = !!m.on; form.hidden = !m.on; $('#ic-moprint').hidden = !m.on;
@@ -1479,17 +1535,22 @@
       <label>被相続人名義の不動産<select id="mo-fd"><option value="">（選択）</option><option value="yes" ${m.fudosan === 'yes' ? 'selected' : ''}>有</option><option value="no" ${m.fudosan === 'no' ? 'selected' : ''}>無</option></select></label>
       <label class="span-all">不動産所在事項又は不動産番号（有の場合）<textarea id="mo-fdt" rows="2" ${m.fudosan === 'yes' ? '' : 'disabled'}>${esc(m.fudosanText)}</textarea></label>
       <div class="span-all"><b>申出先登記所の種別</b> ${cbs('mo-kd', MO_KIND, m.kinds)}</div>
+      <div class="span-all" id="mo-cands"><span class="muted">管轄の登記所を調べています…</span></div>
       <label>申出先：（地方）法務局<input id="mo-kyoku" value="${esc(m.kyoku)}" placeholder="例：大阪" size="10"></label>
       <label>支局・出張所<input id="mo-shi" value="${esc(m.shikyoku)}" placeholder="例：北大阪（空欄なら本局）" size="12"></label>
     </div><p class="hint">申出先は、被相続人の本籍地・最後の住所地、申出人の住所地、又は被相続人を表題部所有者・所有権の登記名義人とする不動産の所在地を管轄する登記所です（不動産登記規則247条1項）。代理人によって申出をするときは、申出人の法定代理人か、その委任による代理人（親族又は戸籍法10条の2第3項に掲げる者）に限られます（同条2項2号）。郵送の場合、送付先は申出人（又は代理人）の表示欄の住所（事務所）となります（様式の注記。同項7号）。代理人によって申出をするときは、代理人の権限を証する書面（委任状、法定代理人なら親権者であることが分かる戸籍謄本・後見登記等の登記事項証明書など）を添付します（同条3項7号）。申出書の写しは、規則上の様式ではなく法務局が公開している様式（別記第1号様式）の項目と配置によります。</p>`;
     const up = () => {
-      const g = q => $(q); const pv = { agentRel: m.agentRel, fudosan: m.fudosan };
+      const g = q => $(q); const pv = { agentRel: m.agentRel, fudosan: m.fudosan, kyoku: m.kyoku, shikyoku: m.shikyoku, kinds: m.kinds.join() };
       Object.assign(m, { date: g('#mo-date').value.trim(), agentRel: g('#mo-arel').value, purposes: $$('.mo-pu').filter(c => c.checked).map(c => c.value), purposeOther: g('#mo-puo').value.trim(), copies: g('#mo-copies').value.trim(), delivery: g('#mo-deliv').value, fudosan: g('#mo-fd').value, fudosanText: g('#mo-fdt').value, kinds: $$('.mo-kd').filter(c => c.checked).map(c => c.value), kyoku: g('#mo-kyoku').value.trim(), shikyoku: g('#mo-shi').value.trim() });
+      // 法務局・支局等の名を手で変えたときは、自動の選択をやめ、様式の「（地方）法務局」「支局・出張所」のまま書く
+      if (m.kyoku !== pv.kyoku || m.shikyoku !== pv.shikyoku) Object.assign(m, { kk: '', sk: '', auto: false });
+      else if (m.kinds.join() !== pv.kinds) m.auto = true;
       if (g('#mo-atel')) m.agentTel = g('#mo-atel').value.trim();
       if (g('#mo-lgname')) Object.assign(m, { lgName: g('#mo-lgname').value.trim(), lgAddr: g('#mo-lgaddr').value.trim(), lgTel: g('#mo-lgtel').value.trim() });
       save(); renderIchiran();
     };
     form.querySelectorAll('input:not([disabled]),select,textarea').forEach(e => { e.onchange = up; });
+    moCands(est, m);
     // 様式
     const dp = P(est.decId) || {}, app = P(io.applicant) || {}, F = res.F;
     const dd = F.death(est.decId), bd = birthEv(est.decId)?.date || '';
@@ -1512,7 +1573,7 @@
         <tr><th>申出先登記所の種別</th><td colspan="2">${cb(m.kinds.includes('honseki'))}被相続人の本籍地　　${cb(m.kinds.includes('jusho'))}被相続人の最後の住所地<br>${cb(m.kinds.includes('app'))}申出人の住所地　　　${cb(m.kinds.includes('fudosan'))}被相続人名義の不動産の所在地</td></tr>
       </table>
       <div class="mo-decl">　上記被相続人の法定相続情報一覧図を別添のとおり提出し、上記通数の一覧図の写しの交付を申出します。交付を受けた一覧図の写しについては、被相続人の死亡に起因する相続手続及び年金等手続においてのみ使用し、その他の用途には使用しません。<br>　申出の日から３か月以内に一覧図の写し及び返却書類を受け取らない場合は、廃棄して差し支えありません。
-        <div class="mo-to">${m.kyoku ? v(m.kyoku) : '　　　　　　'}（地方）法務局　${m.shikyoku ? v(m.shikyoku) : '　　　　　　'}支局・出張所　　　　宛</div></div>
+        <div class="mo-to">${m.kk ? v(m.kyoku + m.kk) + (m.shikyoku ? v(m.shikyoku + m.sk) : '') : `${m.kyoku ? v(m.kyoku) : '　　　　　　'}（地方）法務局　${m.shikyoku ? v(m.shikyoku) : '　　　　　　'}支局・出張所`}　　　　宛</div></div>
       <div class="mo-rcv">※受領確認書類<span class="mo-small">（不動産登記規則第２４７条第６項の規定により返却する書類に限る。）</span><br>戸籍（個人）全部事項証明書（　　通）、除籍事項証明書（　　通）　戸籍謄本（　　通）<br>除籍謄本（　　通）、改製原戸籍謄本（　　通）　戸籍の附票の写し（　　通）<br>戸籍の附票の除票の写し（　　通）　住民票の写し（　　通）、住民票の除票の写し（　　通）</div>
       <div class="mo-office"><table><tr><td>受領</td><td>確認１</td><td>確認２</td><td>スキャナ・入力</td><td>交付</td></tr><tr><td></td><td></td><td></td><td></td><td></td></tr></table><table><tr><td>受取</td></tr><tr><td></td></tr></table></div></div>`;
     box.innerHTML = html; pr.innerHTML = html;
@@ -2871,7 +2932,7 @@
     const s2 = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
     const arr = (v, ok) => Array.isArray(v) ? [...new Set(v.filter(x => ok.includes(x)))] : [];
     const one = (v, ok) => ok.includes(v) ? v : '';
-    return { on: !!m.on, date: s2(m.date, 40), purposes: arr(m.purposes, MO_PURPOSE.map(x => x[0])), purposeOther: s2(m.purposeOther, 100), copies: s2(m.copies, 10), delivery: one(m.delivery, ['madoguchi', 'yuso']), fudosan: one(m.fudosan, ['yes', 'no']), fudosanText: s2(m.fudosanText, 2000), kinds: arr(m.kinds, MO_KIND.map(x => x[0])), kyoku: s2(m.kyoku, 40), shikyoku: s2(m.shikyoku, 40), agentRel: one(m.agentRel, ['houtei', 'none']), agentTel: s2(m.agentTel, 40), lgName: s2(m.lgName, 100), lgAddr: s2(m.lgAddr, 200), lgTel: s2(m.lgTel, 40) };
+    return { on: !!m.on, date: s2(m.date, 40), purposes: arr(m.purposes, MO_PURPOSE.map(x => x[0])), purposeOther: s2(m.purposeOther, 100), copies: s2(m.copies, 10), delivery: one(m.delivery, ['madoguchi', 'yuso']), fudosan: one(m.fudosan, ['yes', 'no']), fudosanText: s2(m.fudosanText, 2000), kinds: arr(m.kinds, MO_KIND.map(x => x[0])), kyoku: s2(m.kyoku, 40), shikyoku: s2(m.shikyoku, 40), kk: one(m.kk, ['法務局', '地方法務局']), sk: one(m.sk, ['支局', '出張所']), auto: m.auto !== false, agentRel: one(m.agentRel, ['houtei', 'none']), agentTel: s2(m.agentTel, 40), lgName: s2(m.lgName, 100), lgAddr: s2(m.lgAddr, 200), lgTel: s2(m.lgTel, 40) };
   }
   function normalizeState(src) {
     const ID = /^[A-Za-z0-9_-]{1,64}$/, ISO = /^\d{4}-\d{2}-\d{2}$/, TIME = /^\d{2}:\d{2}$/;

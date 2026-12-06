@@ -329,5 +329,8 @@ select.need{outline:2px solid var(--warn);outline-offset:1px}
 .mo-office table{border-collapse:collapse}
 .mo-office td{border:.3mm solid #000;width:22mm;height:5mm;text-align:center;font-size:7.5pt;white-space:nowrap}
 .mo-office tr+tr td{height:12mm}
+#ic-moform .mo-cand{margin:3px 0 3px 1em;font-size:.92em}
+#ic-moform .mo-pick{padding:1px 8px;margin:1px 2px}
+#ic-moform .mo-pick.on{background:var(--acc);color:#fff}
 #ic-moform .grid2{margin:6px 0}
 @media print{ #moBox{display:none!important} }
