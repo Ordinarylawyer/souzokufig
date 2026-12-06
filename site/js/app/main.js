@@ -471,7 +471,7 @@
   // 普通隠居は満60年以上（明治民法752条1号）。特別隠居（疾病等・裁判所の許可：753条、婚姻による他家入籍：754条）と女戸主の隠居（755条）は年齢を問わない
   const INKYO_FROM = '1898-07-16', INKYO_TO = '1947-05-02';
   const inkyoCand = id => { const q = P(id); if (!q || q.third) return false; const b = birthEv(id)?.date, d = deathEv(id)?.date; return !(b && b > INKYO_TO) && !(d && d < INKYO_FROM); };
-  const inkyoKind = (id, iso) => { const b = birthEv(id)?.date; const at = iso || INKYO_TO; const age = b ? ageOn(b, at) : null; return age !== null && age >= 60 ? `普通隠居（満60年以上：明治民法752条）も可能です（${wa(at)}の時点で満${age}歳）。` : `${age !== null ? `${wa(at)}の時点で満${age}歳なので普通隠居（満60年以上：明治民法752条1号）はできず、` : ''}特別隠居（疾病・本家の相続又は再興その他やむを得ない事由による裁判所の許可：753条、婚姻による他家入籍：754条）${P(id)?.sex === 'F' ? 'か、女戸主の隠居（年齢を問わない：755条）' : ''}に限られます。`; };
+  const inkyoKind = (id, iso) => { const b = birthEv(id)?.date; const at = iso || INKYO_TO; const age = b ? ageOn(b, at) : null; return age !== null && age >= 60 ? `普通隠居（満60年以上：明治民法752条）も可能です（${wa(at)}の時点で満${age}歳）。` : `${age !== null ? `${wa(at)}の時点で満${age}歳なので普通隠居（満60年以上：明治民法752条1号）はできず、` : ''}特別隠居（疾病・本家の相続又は再興その他やむを得ない事由による裁判所の許可：753条、婚姻による他家入籍：754条）${P(id)?.sex === 'F' ? 'か、女戸主の隠居（年齢を問わない：755条）' : ''}に限られます。特別隠居の裁判所の許可の裁判書等は保存期間を経過しているのが通常なので、隠居の事実は戸籍（除籍）の隠居の記載で確認することになります（戸籍一覧の「出生から隠居までの戸籍」）。`; };
   function openEvent(id, presetPerson, presetType, presetDec) {
     const e = id ? state.events.find(x => x.id === id) : { type: presetType || 'marriage', date: '', decedent: presetDec };
     edlg = { id };
@@ -1436,7 +1436,7 @@
       const X = est.decId, xn = nm(X);
       const tag = i === 0 ? '' : `（第${i + 1}次相続）`;
       if (est.presumptive) add(`${X}:b2now`, X, `${xn}の出生から現在までの戸籍（除籍・改製原戸籍）謄本`, '推定相続人（子・配偶者等）の確定');
-      else if (est.inkyo) add(`${X}:b2i`, X, `${xn}の出生から隠居までの戸籍（除籍・改製原戸籍）謄本（隠居及び家督相続の記載のあるもの）`, `隠居による家督相続${tag}の家督相続人の確定`, { b2d: true });
+      else if (est.inkyo) { const ie = inkyoEv(X), ia = ie && birthEv(X)?.date ? ageOn(birthEv(X).date, ie.date) : null; add(`${X}:b2i`, X, `${xn}の出生から隠居までの戸籍（除籍・改製原戸籍）謄本（隠居及び家督相続の記載のあるもの）`, `隠居による家督相続${tag}の家督相続人の確定` + (ia !== null && ia < 60 ? `（隠居の時に満${ia}歳なので特別隠居〔明治民法753条〕等と考えられます。裁判所の許可の裁判書等は保存期間を経過しているのが通常なので、隠居の事実は戸籍の隠居の記載で確認します）` : ''), { b2d: true }); }
       else {
         const dc = deathEv(X)?.cause;
         add(`${X}:b2d`, X, `${xn}の出生から死亡までの連続した戸籍（除籍・改製原戸籍）謄本` + (dc === 'shisso' || dc === 'kinan' ? '（失踪宣告の記載のあるもの）' : dc === 'nintei' ? '（認定死亡による死亡の記載のあるもの）' : ''), `被相続人${tag}の相続人（子・配偶者）の確定`, { b2d: true });
