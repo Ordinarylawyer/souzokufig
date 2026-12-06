@@ -1648,7 +1648,7 @@
       <label class="span-all">申出書の種類<select id="mo-re"><option value="" ${m.re ? '' : 'selected'}>法定相続情報一覧図の保管及び交付の申出書（初めての申出）</option><option value="1" ${m.re ? 'selected' : ''}>法定相続情報一覧図の再交付の申出書</option></select></label>
       ${m.re ? `<p class="hint span-all">再交付の申出は、当初の申出をした者が、その申出をした登記所（法定相続情報一覧図が保管されている登記所）にしかできません（不動産登記規則247条7項）。申出人には当初の申出人を選び、下の「申出先登記所の種別」で当初の申出のときの種別を<b>一つだけ</b>選んで、管轄の登記所の候補の中から、<b>法定相続情報一覧図が保管されている登記所</b>（一覧図の写しの認証文に記載された登記所）を選んでください。</p>
 ` : ''}
-      <label>${m.re ? '再交付申出年月日' : '申出年月日'}（空欄なら「令和　年　月　日」）<input id="mo-date" value="${esc(m.date)}" placeholder="例：令和8年12月10日"></label>
+      <label>${m.re ? '再交付申出年月日' : '申出年月日'}（空欄なら今日）<input id="mo-date" value="${esc(m.date)}" placeholder="例：令和8年12月10日"></label>
       <label>申出人の連絡先（人物の電話番号）<input value="${esc((P(io.applicant) || {}).tel || '')}" disabled></label>
       <label>代理人<select id="mo-arel"><option value="" ${!m.agentRel ? 'selected' : ''}>${esc(auT === 'self' ? 'なし（申出人本人）' : '一覧図の作成者（委任による代理人）')}</option>${auT !== 'self' ? `<option value="none" ${m.agentRel === 'none' ? 'selected' : ''}>なし（申出人本人が申出をする）</option>` : ''}<option value="houtei" ${m.agentRel === 'houtei' ? 'selected' : ''}>法定代理人（親権者・成年後見人等）</option></select></label>
       ${m.agentRel === 'houtei' ? `<label>法定代理人の氏名（法人のときは代表者も）<input id="mo-lgname" value="${esc(m.lgName)}" placeholder="空欄なら入力済みの後見人"></label><label class="span-all">法定代理人の住所<input id="mo-lgaddr" value="${esc(m.lgAddr)}"></label><label>法定代理人の連絡先<input id="mo-lgtel" value="${esc(m.lgTel)}" inputmode="tel"></label>` : auT !== 'self' && m.agentRel !== 'none' ? `<label>代理人の連絡先<input id="mo-atel" value="${esc(m.agentTel)}" inputmode="tel"></label>` : ''}
@@ -1688,7 +1688,7 @@
       <div class="mo-title">${m.re ? '法定相続情報一覧図の再交付の申出書' : '法定相続情報一覧図の保管及び交付の申出書'}</div>
       ${m.re ? '' : '<div class="mo-ho">（補完年月日　令和　　年　　月　　日）</div>'}
       <table class="mo-t">
-        <tr><th>${m.re ? '再交付申出年月日' : '申出年月日'}</th><td>${m.date ? v(m.date) : '令和　　年　　月　　日'}</td><td class="mo-nol">法定相続情報番号</td><td class="mo-nov">${noCell}</td></tr>
+        <tr><th>${m.re ? '再交付申出年月日' : '申出年月日'}</th><td>${v(m.date || wa(today()))}</td><td class="mo-nol">法定相続情報番号</td><td class="mo-nov">${noCell}</td></tr>
         <tr><th>被相続人の表示</th><td colspan="3">氏　　名　${v(dp.name)}<br>最後の住所　${v(decAddr)}<br>生年月日　${v(bd ? wa(bd) : '　　　　年　　月　　日')}<br>死亡年月日　${v(dd ? wa(dd.date) : '　　　　年　　月　　日')}${est.inkyo ? `<span class="mo-small">（隠居年月日 ${esc(wa(est.T.date))}）</span>` : ''}</td></tr>
         <tr><th>申出人の表示</th><td colspan="3">住所　${v(app.address)}<br>氏名　${v(app.name)}<br>連絡先　${v(app.tel || '　　　－　　　－　　　')}<br>被相続人との続柄　（${v(zoku || '　　　　　　　　')}）</td></tr>
         <tr><th>代理人の表示</th><td colspan="3">住所（事務所）　${v(ag ? ag.addr : '')}<br>氏名　${v(ag ? ag.name : '')}<br>連絡先　${v(ag && ag.tel ? ag.tel : '　　　－　　　－　　　')}<br>申出人との関係　　${cb(ag && ag.rel === 'houtei')}法定代理人　　${cb(ag && ag.rel === 'inin')}委任による代理人</td></tr>
@@ -2496,7 +2496,7 @@
         <label class="span-all">住所<input id="kn-m-addr" value="${esc(k.appManual.address || '')}"></label></div></fieldset>` : ''}
       ${repUI('kn', k.rep, knRep(k), k.applicant ? (knApp(k).name || '申立人') : '申立人')}
       <label>遺言書の通数<input id="kn-count" value="${esc(k.count)}" size="3" inputmode="numeric"></label>
-      <label>申立日（空欄なら「令和　年　月　日」）<input id="kn-date" value="${esc(k.date)}" placeholder="例：令和8年12月10日"></label>
+      <label>申立日（空欄なら今日）<input id="kn-date" value="${esc(k.date)}" placeholder="例：令和8年12月10日"></label>
       <label class="span-all">家庭裁判所（支部を含む）<span class="row"><input id="kn-court" value="${esc(k.court)}" size="24" placeholder="例：大阪家庭裁判所堺支部"><select id="kn-courtsel"></select></span></label>
       <div id="kn-courtinfo" class="span-all hint"></div>
       <label>封印等の状況<select id="kn-seal">${opts(k.seal, [['', '（選択）'], ['1', '1 封印されている'], ['2', '2 封印されていたが相続人が開封した'], ['3', '3 開封されている'], ['4', '4 その他']])}</select></label>
@@ -2841,7 +2841,7 @@
       <label class="span-all">申述人（相続を放棄する者）<select id="hk-app"><option value="">（選択してください）</option>${cands.map(c => { const q = hkRelAuto(dec, c.id, c.via, c.izou); return `<option value="${esc(hkKey(c))}" ${hkSame(c, h) ? 'selected' : ''}>${esc(nm(c.id))}${q.n ? `（${c.via || c.izou ? esc(c.izou ? '包括受遺者。包括遺贈の放棄' : q.other) : `被相続人の${esc(q.n === '7' ? (q.other || 'その他') : HK_REL[+q.n - 1])}`}）` : ''}${state.events.some(e => e.type === 'houki' && e.decedent === dec && e.person === c.id && (e.via || '') === c.via) ? (c.izou ? '［包括遺贈の放棄を入力済み］' : '［相続放棄を入力済み］') : ''}</option>`; }).join('')}</select></label>
       ${repUI('hk', h.rep, r, h.applicant ? nm(h.applicant) : '申述人')}
       ${h.izou ? `<label class="span-all">原因となる遺言（申述の趣旨に「○○による包括遺贈を放棄する。」と記載）<input id="hk-will" value="${esc(h.will || '')}" placeholder="例：平成9年1月10日付け公正証書遺言"></label>` : ''}
-      <label>申述日（空欄なら「令和　年　月　日」）<input id="hk-date" value="${esc(h.date)}" placeholder="例：令和8年12月10日"></label>
+      <label>申述日（空欄なら今日）<input id="hk-date" value="${esc(h.date)}" placeholder="例：令和8年12月10日"></label>
       <label>申述人の職業<input id="hk-job" value="${esc(h.job)}"></label>
       <label class="span-all">家庭裁判所（支部を含む）<span class="row"><input id="hk-court" value="${esc(h.court)}" size="24" placeholder="例：大阪家庭裁判所堺支部"><select id="hk-courtsel"></select></span></label>
       <div id="hk-courtinfo" class="span-all hint"></div>
@@ -2953,7 +2953,7 @@
       <div class="kn-top"><div class="kn-uke"><div class="kn-uke-l">受付印</div><div class="kn-uke-b"><div>収入印紙　　　　円</div><div>予納郵便切手　　　　円</div></div></div>
         <div class="kn-topr"><div class="kn-title">${h.izou ? '包 括 遺 贈 放 棄 申 述 書' : '相 続 放 棄 申 述 書'}</div><div class="kn-inshi"><div>（この欄に収入印紙８００円分を貼ってください。）</div><div class="kn-r">（貼った印紙に押印しないでください。）</div></div></div></div>
       <table class="kn-t kn-jun"><tr><td class="w1">準口頭</td><td class="w2"></td><td>関連事件番号　平成・令和　　　年（家　　）第　　　　　　　号</td></tr></table>
-      <table class="kn-t kn-thick kn-sig"><tr><td class="kn-court"><div class="kn-ct">${h.court ? v(h.court) : '<span class="kn-sp"></span>家 庭 裁 判 所'}</div><div class="kn-r">御 中</div><div>${esc(h.date || '令和　　年　　月　　日')}</div></td><td class="kn-sigl">申　述　人<br><span class="kn-brk">未成年者などの場<br>合は法定代理人</span><br>の 記 名 押 印</td><td class="kn-sign${sign.length > 22 ? ' kn-sign-sm' : ''}">${v(sign)}<span class="kn-in">印</span></td></tr></table>
+      <table class="kn-t kn-thick kn-sig"><tr><td class="kn-court"><div class="kn-ct">${h.court ? v(h.court) : '<span class="kn-sp"></span>家 庭 裁 判 所'}</div><div class="kn-r">御 中</div><div>${esc(h.date || wa(today()))}</div></td><td class="kn-sigl">申　述　人<br><span class="kn-brk">未成年者などの場<br>合は法定代理人</span><br>の 記 名 押 印</td><td class="kn-sign${sign.length > 22 ? ' kn-sign-sm' : ''}">${v(sign)}<span class="kn-in">印</span></td></tr></table>
       <table class="kn-t kn-att hk-att"><tr><td class="w1">添付書類</td><td><div class="hk-attn">（同じ書類は１通で足ります。審理のために必要な場合は追加書類の提出をお願いすることがあります。）</div>${rows.join('<br>')}</td></tr></table>
       <table class="kn-t kn-thick kn-main hk-main kn-blk">
         <tr><th rowspan="4" class="kn-vert">申<br>述<br>人</th><th>本　　籍<br><small>（国　籍）</small></th><td colspan="3">${honsekiCell(ap.honseki)}</td></tr>
@@ -3028,7 +3028,7 @@
   function buildKennin(k, list, dec) {
     const dp = P(dec) || {}, ap = knApp(k), dd = deathEv(dec);
     const { o, v, eraBlock, honsekiCell, addrCell, nameCell, zen } = formKit();
-    const dateTxt = k.date || '令和　　年　　月　　日';
+    const dateTxt = k.date || wa(today()); // 空欄なら今日
     const ct = k.court ? k.court : '';
     // ページ数：申立書2枚＋相続人等目録（6人ごとに1枚）。フッターは「遺言書検認（k／全体）」
     const nList = Math.max(1, Math.ceil(list.length / 6)), total = 2 + nList;
