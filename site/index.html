@@ -22,7 +22,7 @@
 <meta property="og:image:height" content="640">
 <meta property="og:image:alt" content="相続関係説明図等メーカー（souzokufig）：アイコンとアプリ名・機能の説明">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="stylesheet" href="css/app.css?v=747fc6cb95">
+<link rel="stylesheet" href="css/app.css?v=4c6bbc788a">
 </head>
 <body>
 <header>
@@ -118,17 +118,31 @@
     </div>
     <div class="row">
       <label>作成日<input id="ic-created" placeholder="空欄なら今日" size="12"></label>
-      <label class="chk"><input type="checkbox" id="ic-self"> 作成者は申出人（氏名・住所を転記）</label>
-      <label>作成者<input id="ic-author" size="16" placeholder="例：弁護士 甲野太郎"></label>
+      <label>作成者<select id="ic-atype"><option value="self">申出人本人</option><option value="kin">相続人（親族）</option><option value="pro">資格者代理人</option></select></label>
+      <label id="ic-akinw" hidden>作成者（相続人）<select id="ic-akin"></select></label>
+      <label id="ic-aqualw" hidden>資格<select id="ic-aqual"></select></label>
+      <label>作成者の氏名<input id="ic-author" size="14" placeholder="例：甲野太郎"></label>
       <label>作成者の住所<input id="ic-aaddr" size="24" placeholder="作成者の住所（資格者代理人は事務所）"></label>
       <button id="ic-print" class="pri">印刷・PDF</button>
       <button id="ic-svg">SVG保存</button>
       <span id="ic-printinfo" class="hint"></span>
     </div>
+    <div class="row">
+      <label class="chk"><input type="checkbox" id="ic-inin"> 委任状を作る</label>
+      <span id="ic-ininopts" hidden>
+        <label class="chk" id="ic-ininagw"><input type="checkbox" id="ic-ininag"> 受任者（代理人）を作成者にする</label>
+        <label class="chk"><input type="checkbox" id="ic-ininname"> 委任者（申出人）の氏名を記入する</label>
+        <label class="chk">交付通数<input id="ic-inincopies" size="3" placeholder="空欄可"></label>
+        <button id="ic-ininprint">委任状を印刷・PDF</button>
+      </span>
+    </div>
+    <p class="hint" id="ic-ininhint">委任状は、法務局「主な法定相続情報一覧図の様式及び記載例」（https://houmukyoku.moj.go.jp/homu/page7_000015.html）掲載の委任状の様式を加工して作成します（公共データ利用規約（第1.0版））。委任者（申出人）の住所は入力値から記載し、氏名は既定では空欄にします（自署する場合など）。</p>
     <div id="ichiranNotes"></div>
   </div>
   <div id="ichiranBox"></div>
   <div id="ichiranPrint"></div>
+  <div id="ininBox" class="noprint"></div>
+  <div id="ininPrint"></div>
 </section>
 <section class="pane" id="pane-koseki" hidden>
   <div class="panel noprint"><div class="row between"><h2>必要な戸籍等の一覧（確認用）</h2><button id="kosekiPrint">印刷</button></div>
@@ -177,6 +191,6 @@
   <div class="dlg-f"><button id="edlg-del" class="danger">削除</button><button id="edlg-cancel">キャンセル</button><button id="edlg-ok" class="pri">保存</button></div></form></dialog>
 <input type="file" id="hdrFile" accept=".json,application/json" hidden>
 <script src="js/engine/souzoku.js?v=446b58d1b0"></script>
-<script src="js/app/main.js?v=5724db68dc"></script>
+<script src="js/app/main.js?v=f607dfcc1a"></script>
 </body>
 </html>
