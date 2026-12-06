@@ -152,3 +152,7 @@ select.need{outline:2px solid var(--warn);outline-offset:1px}
 .site-about ul { padding-left: 1.4em; }
 .site-about .site-about-more { margin-top: 10px; font-weight: bold; }
 @media print { .site-about { display: none !important; } }
+
+.sample-bar{background:#f6f8fb}
+.sample-bar .row{margin-bottom:2px}
+.sample-bar select{max-width:min(560px,80vw)}

@@ -22,7 +22,7 @@
 <meta property="og:image:height" content="640">
 <meta property="og:image:alt" content="相続関係説明図等メーカー（souzokufig）：アイコンとアプリ名・機能の説明">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="stylesheet" href="css/app.css?v=c75b2fdffd">
+<link rel="stylesheet" href="css/app.css?v=747fc6cb95">
 </head>
 <body>
 <header>
@@ -51,6 +51,13 @@
 </header>
 <main>
 <section class="pane" id="pane-input">
+  <div class="panel noprint sample-bar">
+    <div class="row">
+      <label class="chk"><b>サンプル</b> <select id="sampleTop"></select></label>
+      <button id="sampleTopLoad">読み込む</button>
+    </div>
+    <p class="hint">複雑な事例（数次相続・代襲・相続放棄・遺言等）のほか、法務局「主な法定相続情報一覧図の様式及び記載例」の事例に沿ったシンプルな事例（配偶者・子、代襲相続、兄弟姉妹、家督相続など）を選べます（人名・住所等は架空）。読み込むと現在のデータは消えます。</p>
+  </div>
   <div class="panel">
     <h2>起点</h2>
     <div class="row">
@@ -168,9 +175,8 @@
   <div class="dlg-f"><button id="pdlg-del" class="danger">削除</button><button id="pdlg-cancel">キャンセル</button><button id="pdlg-ok" class="pri">保存</button></div></form></dialog>
 <dialog id="edlg"><form method="dialog"><div class="dlg-h" id="edlg-title"></div><div class="dlg-b" id="edlg-body"></div>
   <div class="dlg-f"><button id="edlg-del" class="danger">削除</button><button id="edlg-cancel">キャンセル</button><button id="edlg-ok" class="pri">保存</button></div></form></dialog>
-<dialog id="sdlg" class="cdlg"><form method="dialog"><div class="dlg-h">サンプルを読み込む</div><div class="dlg-b"><select id="sdlg-sel"></select><p class="hint">現在のデータは消えます（必要なら先に「JSON に保存」してください）。「法務局の記載例」は、法務局「主な法定相続情報一覧図の様式及び記載例」の事例に沿ったもので、人名・住所等は架空です。読み込むと法定相続情報一覧図の画面を開きます。</p></div><div class="dlg-f"><button id="sdlg-no">キャンセル</button><button id="sdlg-ok" class="pri">読み込む</button></div></form></dialog>
 <input type="file" id="hdrFile" accept=".json,application/json" hidden>
 <script src="js/engine/souzoku.js?v=446b58d1b0"></script>
-<script src="js/app/main.js?v=024661fe15"></script>
+<script src="js/app/main.js?v=5724db68dc"></script>
 </body>
 </html>

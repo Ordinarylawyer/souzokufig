@@ -1739,15 +1739,13 @@
   $('#hdrLoad').onclick = () => $('#hdrFile').click();
   $('#hdrFile').onchange = ev => { const f = ev.target.files[0]; if (f) f.text().then(loadText); ev.target.value = ''; };
   // サンプルを選んで読み込む（ヘッダー：選択用のダイアログ／データタブ：選択欄）
-  const sampleOpts = sel => SAMPLES.map(([k, l]) => `<option value="${esc(k)}" ${k === sel ? 'selected' : ''}>${esc(l)}</option>`).join('');
+  const sampleOpts = sel => { const o = ([k, l]) => `<option value="${esc(k)}" ${k === sel ? 'selected' : ''}>${esc(l.replace(/^法務局の記載例：/, ''))}</option>`; return SAMPLES.filter(x => !x[1].startsWith('法務局')).map(o).join('') + `<optgroup label="法務局の記載例に沿ったシンプルな事例">${SAMPLES.filter(x => x[1].startsWith('法務局')).map(o).join('')}</optgroup>`; };
   function loadSampleKey(key) { state = sampleOf(key); save(); setTab(key && key !== 'complex' ? 'ichiran' : 'input'); notify('サンプルを読み込みました'); }
   $('#sampleSel').innerHTML = sampleOpts('complex');
-  $('#hdrSample').onclick = () => {
-    const d = $('#sdlg'); $('#sdlg-sel').innerHTML = sampleOpts($('#sampleSel').value || 'complex');
-    $('#sdlg-ok').onclick = e => { e.preventDefault(); const k = $('#sdlg-sel').value; $('#sampleSel').value = k; d.close(); loadSampleKey(k); };
-    $('#sdlg-no').onclick = e => { e.preventDefault(); d.close(); };
-    d.showModal();
-  };
+  $('#sampleTop').innerHTML = sampleOpts('complex');
+  // 入力の画面の最上部のプルダウンで選んで読み込む（ヘッダーの「サンプル」はそこへ移動する）
+  $('#sampleTopLoad').onclick = async () => { if (state.persons.length && !(await ask('現在のデータを消去してサンプルを読み込みますか？'))) return; const k = $('#sampleTop').value; $('#sampleSel').value = k; loadSampleKey(k); };
+  $('#hdrSample').onclick = () => { setTab('input'); const sl = $('#sampleTop'); sl.scrollIntoView({ block: 'center' }); sl.focus(); };
   $('#hdrClear').onclick = () => $('#clearAll').click();
   // 誤りの報告：Issue のフォームの「対象」欄に、時期・順位・人数を入れて開く（氏名等は入れない）
   function updateReportLink() {
@@ -1760,7 +1758,7 @@
   }
   $('#exportJson').onclick = saveJson;
   $('#importJson').onchange = ev => { const f = ev.target.files[0]; if (f) f.text().then(loadText); ev.target.value = ''; };
-  $('#loadSample').onclick = async () => { if (state.persons.length && !(await ask('現在のデータを消去してサンプルを読み込みますか？'))) return; loadSampleKey($('#sampleSel').value); };
+  $('#loadSample').onclick = async () => { if (state.persons.length && !(await ask('現在のデータを消去してサンプルを読み込みますか？'))) return; $('#sampleTop').value = $('#sampleSel').value; loadSampleKey($('#sampleSel').value); };
   $('#clearAll').onclick = async () => { if (!(await ask('すべてのデータを消去しますか？'))) return; state = emptyState(); save(); setTab('input'); };
   $('#copyJson').onclick = () => { navigator.clipboard.writeText(JSON.stringify(state, null, 2)).then(() => notify('JSONをコピーしました'), () => notify('コピーできませんでした')); };
   $('#pasteJsonBtn').onclick = () => loadText($('#pasteJson').value);
