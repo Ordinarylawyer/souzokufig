@@ -1507,6 +1507,7 @@
     ['daishu', '法務局の記載例：代襲相続'],
     ['saidaishu', '法務局の記載例：再代襲'],
     ['kadoku', '法務局の記載例：家督相続（明治民法・戸主の死亡）'],
+    ['inkyo', '法務局の記載例：隠居による家督相続と死亡による遺産相続（明治民法）'],
     ['adopt', '法務局の記載例：配偶者・子（養子を含む）'],
   ];
   function sampleOf(key) { return key && key !== 'complex' && SAMPLES.some(x => x[0] === key) ? simpleSample(key) : sample(); }
@@ -1516,7 +1517,7 @@
     const ev = (type, date, o) => s.events.push(Object.assign({ id: uid('e'), type, date }, o));
     const ADDR = n => `大阪府大阪市中央区○○町${n}丁目${n}番${n}号`;
     const birth = (id, date, f, m) => ev('birth', date, Object.assign({ child: id, legit: 'auto' }, f ? { father: f } : {}, m ? { mother: m } : {}));
-    const old = key === 'kadoku';
+    const old = key === 'kadoku' || key === 'inkyo';
     const dec = add('乙野太郎', 'M', { honseki: '大阪府大阪市中央区○○町一丁目1番', address: ADDR(1) });
     let app = '';
     const spouse = (date, born) => { const w = add('乙野花子', 'F', { address: ADDR(1) }); birth(w, born || '1952-05-05'); ev('marriage', date, { a: dec, b: w }); return w; };
@@ -1548,7 +1549,16 @@
       app = kid('乙野一郎', 'M', '1905-06-06', dec, w);
       kid('乙野二郎', 'M', '1908-08-08', dec, w, 3);
       kid('乙野ハル', 'F', '1910-10-10', dec, w, 4);
-      ev('death', '1935-04-01', { person: dec, koshu: true, kadokuHeir: '' });
+      if (key === 'inkyo') {
+        // 長男が子のないまま先に死亡 → 隠居により二男が家督相続人。隠居者の死亡は家族の死亡として遺産相続
+        const ichi = s.persons.find(x => x.name === '乙野一郎').id;
+        s.persons.find(x => x.id === ichi).address = '';
+        ev('death', '1920-08-08', { person: ichi });
+        ev('death', '1928-02-02', { person: w });
+        ev('inkyo', '1932-04-01', { person: dec, kadokuHeir: '' });
+        ev('death', '1941-05-05', { person: dec });
+        app = s.persons.find(x => x.name === '乙野二郎').id;
+      } else ev('death', '1935-04-01', { person: dec, koshu: true, kadokuHeir: '' });
     } else {
       birth(dec, key === 'saidaishu' ? '1930-01-10' : '1950-01-10');
       const w = spouse(key === 'saidaishu' ? '1955-04-01' : '1975-04-01', key === 'saidaishu' ? '1933-05-05' : '1952-05-05');
@@ -1597,8 +1607,8 @@
         ev('death', '2024-03-01', { person: dec });
       }
     }
-    s.rootId = dec;
-    s.ichiran = Object.assign({}, s.ichiran, { dec, applicant: app, selfAuthor: true });
+    s.rootId = key === 'inkyo' ? E.inkyoKey(dec) : dec;
+    s.ichiran = Object.assign({}, s.ichiran, { dec: s.rootId, applicant: app, selfAuthor: true, pair: key === 'inkyo' });
     s.doc = { author: '', created: '' };
     return s;
   }
