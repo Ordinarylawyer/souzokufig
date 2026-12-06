@@ -36,5 +36,14 @@ ok(cf('青森県', '青森市').length === 2, '管轄：青森市は区域によ
   Object.values(D.courts.p).forEach(m => Object.values(m).forEach(l => l.forEach(x => { if (/支部$/.test(x.c) ? !branches.has(x.c) : !/^\S+家庭裁判所$/.test(x.c)) bad.add(x.c); })));
   ok(bad.size === 0, '管轄：支部は設置規則の別表にあるもの' + (bad.size ? '（' + [...bad].join('、') + '）' : ''));
 }
+// 家裁出張所は、家庭裁判所出張所設置規則の別表にあるものだけ
+{ const nz = t => t.replace(/ヶ/g, 'ケ').replace(/曾/g, '曽');
+  const sho = JSON.parse(fs.readFileSync(path.join(site, '../tools/shutchosho-kisoku.json'), 'utf8'));
+  const outposts = new Set(Object.keys(sho.outposts).map(nz));
+  ok(outposts.size === 77, '出張所設置規則の別表：家庭裁判所の出張所は77');
+  const bad = new Set();
+  Object.values(D.courts.p).forEach(m => Object.values(m).forEach(l => l.forEach(x => { if (x.o && !outposts.has(nz(x.o))) bad.add(x.o); })));
+  ok(bad.size === 0, '管轄：家裁出張所は出張所設置規則の別表にあるもの' + (bad.size ? '（' + [...bad].join('、') + '）' : ''));
+}
 console.log(`data: PASS ${pass} / FAIL ${fail}`);
 process.exit(fail ? 1 : 0);

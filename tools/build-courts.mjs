@@ -21,6 +21,9 @@ const unesc = s => s.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/
 const norm = s => s.replace(/ヶ/g, 'ケ').replace(/曾/g, '曽').replace(/球麿/g, '球磨').replace(/瀦/g, '潴').replace(/（/g, '(').replace(/）/g, ')').replace(/[ \t\u3000]+/g, ' ');
 // 地方裁判所及び家庭裁判所支部設置規則の別表（支部→管轄区域を構成する簡易裁判所）。簡易裁判所→家庭裁判所支部の対応で、管轄区域表の支部欄を検算する
 const kisoku = JSON.parse(fs.readFileSync(path.join(root, 'tools/shibu-kisoku.json'), 'utf8'));
+// 家庭裁判所出張所設置規則の別表（出張所→管轄区域を構成する簡易裁判所）。家裁出張所欄の検算に使う
+const kisokuSho = JSON.parse(fs.readFileSync(path.join(root, 'tools/shutchosho-kisoku.json'), 'utf8'));
+const kanToSho = {}; Object.entries(kisokuSho.outposts).forEach(([o, ks]) => ks.forEach(k => { kanToSho[norm(k)] = o; }));
 const kanToShibu = {}; Object.entries(kisoku.branches).forEach(([b, ks]) => ks.forEach(k => { kanToShibu[norm(k)] = b; }));
 const text = h => norm(unesc(h.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, ''))).split('\n').map(s => s.trim()).filter(Boolean);
 const famName = s => { const t = (s || '').split(/\s/)[0]; return t.replace('地方・家庭裁判所', '家庭裁判所'); };
@@ -97,6 +100,8 @@ for (const f of files) {
       const court = shibu && /家庭裁判所/.test(shibu) ? shibu : honcho;
       // 規則による検算：簡易裁判所が支部の管轄区域に含まれていればその支部、含まれていなければ本庁
       const byRule = kanToShibu[norm(kan)] || honcho;
+      const shoByRule = kanToSho[norm(kan)] || '';
+      if (norm(shoByRule) !== norm(sho)) report.ruleMismatch.push(`${pref}：${cur.join(' ').slice(0, 40)}（${kan}）家裁出張所 管轄区域表=${sho || 'なし'}／規則=${shoByRule || 'なし'}`);
       if (byRule !== court) report.ruleMismatch.push(`${pref}：${cur.join(' ').slice(0, 40)}（${kan}）管轄区域表=${court}／規則=${byRule}`);
       areas.push({ court, outpost: sho, units: units(cur), src: cur.join(' ') });
       cur = [];
