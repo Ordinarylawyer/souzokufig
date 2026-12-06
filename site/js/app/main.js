@@ -1859,7 +1859,7 @@
     // 交付を受けた法定相続情報一覧図の写し（被相続人ごと。数次相続はそれぞれ）。取得済みにすると、遺言書検認申立書・相続放棄申述書の添付書類で、
     // その一覧図に記載された事項の確認のための戸籍を一覧図の写しに代えられる（裁判所ウェブサイトの各手続の案内。申立先の家庭裁判所に確認）
     cat = 'iccopy';
-    if (resK && !resK.error) resK.estates.filter(e => !e.presumptive).forEach(est => add(`${est.key}:iccopy`, est.decId, `${decLabel(est.key)}の法定相続情報一覧図の写し（法務局で交付を受けたもの）`, '取得済みにすると、遺言書の検認・相続放棄の申述の添付書類で、この一覧図に記載された事項（被相続人の出生から死亡まで・相続開始時の相続人）の確認のための戸籍を、一覧図の写しに代えることができます。相続放棄では、被相続人の一覧図の写しに最後の住所が必ず記載される（不動産登記規則247条1項1号）ので、被相続人の住民票除票も省略します（家庭裁判所の案内では「戸籍に代えて法定相続情報一覧図の写しを提出できる場合がある」とされているにとどまるので、申立先の家庭裁判所の運用を確認してください）'));
+    if (resK && !resK.error) resK.estates.filter(e => !e.presumptive).forEach(est => add(`${est.key}:iccopy`, est.decId, `${decLabel(est.key)}の法定相続情報一覧図の写し（法務局で交付を受けたもの）`, '取得済みにすると、遺言書の検認・相続放棄の申述の添付書類で、この一覧図に記載された事項（被相続人の出生から死亡まで・相続開始時の相続人）の確認のための戸籍を、一覧図の写しに代えることができます。相続放棄では、被相続人の一覧図の写しに最後の住所が必ず記載される（不動産登記規則247条1項1号）ので、被相続人の住民票除票も省略します（家庭裁判所の案内では「戸籍に代えて法定相続情報一覧図の写しを提出できる場合がある」とされているにとどまるので、申立先の家庭裁判所の運用を確認してください）。相続登記では、一覧図の写し又は法定相続情報番号（11桁）の提供で、相続を証する情報（一覧図に相続人の住所が記載されていれば、その住所を証する情報も）に代えられます（不動産登記規則37条の3）'));
     items.forEach(it => { const c = icCover.get(it.key); if (c) it.icCover = [...c]; });
     // 相続人の住民票の写し：法定相続情報一覧図に住所を記載する相続人は、一覧図の申出に必要な書類（不動産登記規則247条4項）として上で挙げている。
     // 相続登記・遺産分割調停をする場合に必要なものとして別枠にまとめる（一覧図に必要なものは「一覧図」の印のまま）。
@@ -1969,6 +1969,7 @@
         <td><small>${it.purposes.map(esc).join('<br>')}</small></td>
         <td><small>${it.doc ? '' : (p.honseki ? '本籍 ' + esc(p.honseki) : '') + (p.honsekiHist && !parts.length ? '<br>' + esc(p.honsekiHist).replace(/\n/g, '<br>') : '')}</small></td>
         <td>${stat}
+          ${/:iccopy$/.test(it.key) ? `<label class="kicno-w"><small>法定相続情報番号（メモ）</small><input class="kicno" data-k="${esc(it.key)}" value="${esc(k.icNo || '')}" placeholder="11桁の番号" size="16"></label>` : ''}
           <input class="km" data-k="${esc(it.key)}" value="${esc(k.memo || '')}" placeholder="${esc(parts.length ? 'この書類全体のメモ' : 'メモ（請求先・取得日等）')}">
           ${st === 'haiki' ? `<div class="haiki">${parts.length ? '廃棄・滅失により交付を受けられない除籍・改製原戸籍について、' : ''}市区町村長の「除籍等の謄本を交付することができない」旨の証明書（いわゆる廃棄証明書・告知書）を取得してください。相続登記では、戸籍・残存する除籍等の謄本に加えこの証明書があれば足り、「他に相続人はない」旨の相続人全員の証明書は不要です（平成28年3月11日法務省民二第219号通達。明治5年式戸籍（壬申戸籍）を除く）。</div>` : ''}${st === 'lost' ? `<div class="haiki">遺言書を紛失したときは、遺言の内容を他の資料で確認することになります。公正証書遺言は公証役場で謄本の交付を受けられ、法務局に保管されている自筆証書遺言は遺言書情報証明書の交付を受けられます。検認を経た自筆証書遺言は、検認の調書（家事事件手続法211条）を含む家庭裁判所の事件記録の謄写等を請求できます（同法47条1項。当事者以外は利害関係の疎明と家庭裁判所の許可が必要。記録の保存期間を経過していることもあります）。必要書類一覧に「検認調書の謄写」を加えています。</div>` : ''}</td></tr>`;
     });
@@ -1980,6 +1981,8 @@
     if ($('#kosekiIc')) $('#kosekiIc').onchange = e => { state.view.kosekiIc = e.target.checked; save(); renderKoseki(); };
     $$('.ks').forEach(s => s.onchange = () => { K(s.dataset.k).status = s.value; save(); renderKoseki(); });
     $$('.km').forEach(s => s.onchange = () => { K(s.dataset.k).memo = s.value; save(); });
+    // 法定相続情報番号：アプリでは使わないメモ。相続登記では、一覧図の写しに代えて法定相続情報番号（11桁）を提供することで、相続を証する情報（一覧図に住所が記載されていれば住所を証する情報も）の提供に代えられる（不動産登記規則37条の3）
+    $$('.kicno').forEach(s => s.onchange = () => { K(s.dataset.k).icNo = zen2han(s.value).trim().slice(0, 40); s.value = K(s.dataset.k).icNo; save(); });
     $$('.kc-era, .kc-y, .kc-n').forEach(s => s.onchange = () => { const k = K(s.dataset.k); const c = k.caseNo = k.caseNo || { era: '令和', y: '', n: '' }; if (s.classList.contains('kc-era')) c.era = s.value; else { c[s.classList.contains('kc-y') ? 'y' : 'n'] = s.classList.contains('kc-y') ? caseNum(s.value) : caseNum(s.value).replace(/元/g, ''); s.value = c[s.classList.contains('kc-y') ? 'y' : 'n']; } save(); });
     $$('.kp-kind').forEach(s => s.onchange = () => { const x = part(s); if (x) x.kind = s.value; save(); });
     $$('.kp-text').forEach(s => s.onchange = () => { const x = part(s); if (x) x.text = s.value; save(); });
@@ -3137,7 +3140,7 @@
     const s2 = JSON.parse(JSON.stringify(state));
     const map = new Map();
     s2.persons.forEach((p, i) => { map.set(p.id, '人物' + (i + 1)); p.name = '人物' + (i + 1); ['kana', 'zip', 'tel', 'honseki', 'address', 'toukiAddress', 'honsekiHist', 'note'].forEach(k => { if (p[k]) p[k] = ''; }); if (p.ward) Object.assign(p.ward, { name: p.ward.name ? '（成年後見人等）' : '', kana: '', zip: '', tel: '', address: '', repName: '' }); if (p.repName) p.repName = ''; });
-    Object.values(s2.koseki || {}).forEach(k => { if (k.memo) k.memo = ''; delete k.caseNo; (k.parts || []).forEach(x => { x.text = ''; x.memo = ''; }); });
+    Object.values(s2.koseki || {}).forEach(k => { if (k.memo) k.memo = ''; delete k.caseNo; delete k.icNo; (k.parts || []).forEach(x => { x.text = ''; x.memo = ''; }); });
     Object.values(s2.adjust || {}).forEach(a => { (a.items || []).forEach(x => { x.memo = ''; }); a.notes = (a.notes || []).map(() => '（注記）'); });
     s2.doc = { author: '', created: '' };
     if (s2.ichiran) { s2.ichiran.authorAddr = ''; if (s2.ichiran.mo) ['agentTel', 'lgName', 'lgAddr', 'lgTel', 'fudosanText', 'purposeOther'].forEach(k => { if (s2.ichiran.mo[k]) s2.ichiran.mo[k] = ''; }); }
@@ -3189,7 +3192,7 @@
     const so = obj(src.opts), byDec = {};
     Object.entries(obj(so.illegitByDec)).forEach(([k, v]) => { const m = dk(k); if (m) byDec[m] = pick(v, ['equal', 'half'], 'equal'); });
     const koseki = {};
-    Object.entries(obj(src.koseki)).slice(0, 2000).forEach(([k, v]) => { const vv = obj(v); const e = { status: pick(vv.status, Object.keys(KS_ALL), 'todo'), memo: str(vv.memo, 300) }; const parts = arr(vv.parts).slice(0, 30).map(x => { const o = obj(x); return { kind: pick(o.kind, Object.keys(KK), 'other'), text: str(o.text, 300), status: pick(o.status, Object.keys(KS), 'todo'), memo: str(o.memo, 300) }; }); if (parts.length) e.parts = parts; if (vv.caseNo && isHoukiKey(String(k))) { const c = obj(vv.caseNo); e.caseNo = { era: pick(c.era, CASE_ERAS, '令和'), y: caseNum(str(c.y, 6)).slice(0, 3), n: caseNum(str(c.n, 20)).replace(/元/g, '').slice(0, 8) }; } koseki[str(k, 200)] = e; });
+    Object.entries(obj(src.koseki)).slice(0, 2000).forEach(([k, v]) => { const vv = obj(v); const e = { status: pick(vv.status, Object.keys(KS_ALL), 'todo'), memo: str(vv.memo, 300) }; const parts = arr(vv.parts).slice(0, 30).map(x => { const o = obj(x); return { kind: pick(o.kind, Object.keys(KK), 'other'), text: str(o.text, 300), status: pick(o.status, Object.keys(KS), 'todo'), memo: str(o.memo, 300) }; }); if (parts.length) e.parts = parts; if (vv.icNo && /:iccopy$/.test(String(k))) e.icNo = str(vv.icNo, 40); if (vv.caseNo && isHoukiKey(String(k))) { const c = obj(vv.caseNo); e.caseNo = { era: pick(c.era, CASE_ERAS, '令和'), y: caseNum(str(c.y, 6)).slice(0, 3), n: caseNum(str(c.n, 20)).replace(/元/g, '').slice(0, 8) }; } koseki[str(k, 200)] = e; });
     const adjust = {};
     Object.entries(obj(src.adjust)).forEach(([k, v]) => {
       const m = dk(k); if (!m) return; const vv = obj(v);
