@@ -1587,7 +1587,7 @@
     const io = state.ichiran;
     if (!io.mo || typeof io.mo !== 'object') io.mo = {};
     const m = io.mo;
-    for (const [k, v] of Object.entries({ on: false, re: false, no: '', date: '', purposes: [], purposeOther: '', copies: '', delivery: '', fudosan: '', fudosanText: '', kinds: [], kyoku: '', shikyoku: '', kk: '', sk: '', auto: true, agentRel: '', agentTel: '', lgName: '', lgAddr: '', lgTel: '' })) if (!(k in m)) m[k] = Array.isArray(v) ? [] : v;
+    for (const [k, v] of Object.entries({ on: false, re: false, date: '', purposes: [], purposeOther: '', copies: '', delivery: '', fudosan: '', fudosanText: '', kinds: [], kyoku: '', shikyoku: '', kk: '', sk: '', auto: true, agentRel: '', agentTel: '', lgName: '', lgAddr: '', lgTel: '' })) if (!(k in m)) m[k] = Array.isArray(v) ? [] : v;
     if (!m.copies && io.ininCopies) m.copies = io.ininCopies;
     if (!Array.isArray(m.purposes)) m.purposes = []; if (!Array.isArray(m.kinds)) m.kinds = [];
     return m;
@@ -1640,7 +1640,7 @@
     form.innerHTML = `<div class="grid2">
       <label class="span-all">申出書の種類<select id="mo-re"><option value="" ${m.re ? '' : 'selected'}>法定相続情報一覧図の保管及び交付の申出書（初めての申出）</option><option value="1" ${m.re ? 'selected' : ''}>法定相続情報一覧図の再交付の申出書</option></select></label>
       ${m.re ? `<p class="hint span-all">再交付の申出は、当初の申出をした者が、その申出をした登記所（法定相続情報一覧図が保管されている登記所）にしかできません（不動産登記規則247条7項）。申出人には当初の申出人を選び、下の「申出先登記所の種別」で当初の申出のときの種別を<b>一つだけ</b>選んで、管轄の登記所の候補の中から、<b>法定相続情報一覧図が保管されている登記所</b>（一覧図の写しの認証文に記載された登記所）を選んでください。</p>
-      <label>法定相続情報番号（一覧図の写しに記載されたもの）<input id="mo-no" value="${esc(m.no)}" placeholder="例：0000-00-000000" size="18"></label>` : ''}
+` : ''}
       <label>${m.re ? '再交付申出年月日' : '申出年月日'}（空欄なら「令和　年　月　日」）<input id="mo-date" value="${esc(m.date)}" placeholder="例：令和8年12月10日"></label>
       <label>申出人の連絡先（人物の電話番号）<input value="${esc((P(io.applicant) || {}).tel || '')}" disabled></label>
       <label>代理人<select id="mo-arel"><option value="" ${!m.agentRel ? 'selected' : ''}>${esc(auT === 'self' ? 'なし（申出人本人）' : '一覧図の作成者（委任による代理人）')}</option>${auT !== 'self' ? `<option value="none" ${m.agentRel === 'none' ? 'selected' : ''}>なし（申出人本人が申出をする）</option>` : ''}<option value="houtei" ${m.agentRel === 'houtei' ? 'selected' : ''}>法定代理人（親権者・成年後見人等）</option></select></label>
@@ -1659,7 +1659,6 @@
       const g = q => $(q); const pv = { agentRel: m.agentRel, fudosan: m.fudosan, kyoku: m.kyoku, shikyoku: m.shikyoku, kinds: m.kinds.join() };
       Object.assign(m, { re: g('#mo-re').value === '1', date: g('#mo-date').value.trim(), agentRel: g('#mo-arel').value, purposes: $$('.mo-pu').filter(c => c.checked).map(c => c.value), purposeOther: g('#mo-puo').value.trim(), copies: g('#mo-copies').value.trim(), delivery: g('#mo-deliv').value, kinds: $$('.mo-kd').filter(c => c.checked).map(c => c.value), kyoku: g('#mo-kyoku').value.trim(), shikyoku: g('#mo-shi').value.trim() });
       if (g('#mo-fd')) Object.assign(m, { fudosan: g('#mo-fd').value, fudosanText: g('#mo-fdt').value });
-      if (g('#mo-no')) m.no = g('#mo-no').value.trim();
       // 法務局・支局等の名を手で変えたときは、自動の選択をやめ、様式の「（地方）法務局」「支局・出張所」のまま書く
       if (m.kyoku !== pv.kyoku || m.shikyoku !== pv.shikyoku) Object.assign(m, { kk: '', sk: '', auto: false });
       else if (m.kinds.join() !== pv.kinds) m.auto = true;
@@ -1677,7 +1676,7 @@
     const v = t => `<span class="mo-v">${esc(t || '')}</span>`;
     const cb = on => `<span class="mo-cb">${on ? '☑' : '☐'}</span>`;
     const decAddr = (!est.inkyo && dp.address) ? dp.address : '';
-    const noCell = m.re && m.no ? v(m.no) : '　　　　－　　　　－';
+    const noCell = '　　　　－　　　　－'; // 法定相続情報番号は登記所が記入する欄（申出人は記入しない）
     const html = `<div class="mo-page${m.re ? ' mo-re' : ''}">${m.re ? '' : '<div class="mo-form">別記第１号様式</div>'}
       <div class="mo-title">${m.re ? '法定相続情報一覧図の再交付の申出書' : '法定相続情報一覧図の保管及び交付の申出書'}</div>
       ${m.re ? '' : '<div class="mo-ho">（補完年月日　令和　　年　　月　　日）</div>'}
@@ -1687,9 +1686,9 @@
         <tr><th>申出人の表示</th><td colspan="3">住所　${v(app.address)}<br>氏名　${v(app.name)}<br>連絡先　${v(app.tel || '　　　－　　　－　　　')}<br>被相続人との続柄　（${v(zoku || '　　　　　　　　')}）</td></tr>
         <tr><th>代理人の表示</th><td colspan="3">住所（事務所）　${v(ag ? ag.addr : '')}<br>氏名　${v(ag ? ag.name : '')}<br>連絡先　${v(ag && ag.tel ? ag.tel : '　　　－　　　－　　　')}<br>申出人との関係　　${cb(ag && ag.rel === 'houtei')}法定代理人　　${cb(ag && ag.rel === 'inin')}委任による代理人</td></tr>
         <tr><th>利用目的</th><td colspan="3">${cb(m.purposes.includes('fudosan'))}不動産登記　　${cb(m.purposes.includes('yokin'))}預貯金の払戻し　${cb(m.purposes.includes('sozokuzei'))}相続税の申告<br>${cb(m.purposes.includes('nenkin'))}年金等手続　<span class="mo-small">※年金等手続の給付対象者は、法定相続人に限られません。各手続において一覧図の写し以外で必要となる書類はあらかじめ提出先機関におたずねください。</span><br>${cb(m.purposes.includes('other'))}その他（${v(m.purposes.includes('other') ? m.purposeOther : '　　　　　　　　　　　　　　　　')}）</td></tr>
-        <tr><th>必要な写しの通数・交付方法</th><td colspan="3">${v(m.copies || '　　')}通　（　${cb(m.delivery === 'madoguchi')}窓口で受取　${cb(m.delivery === 'yuso')}郵送　）<br><span class="mo-small">※郵送の場合、送付先は申出人（又は代理人）の表示欄にある住所（事務所）となる。</span></td></tr>
-        ${m.re ? '' : `<tr><th>被相続人名義の不動産の有無</th><td colspan="3"><div class="mo-fd"><div>${cb(m.fudosan === 'yes')}有<br>${cb(m.fudosan === 'no')}無</div><div class="mo-sep"><span class="mo-small">（有の場合、不動産所在事項又は不動産番号を以下に記載する。）</span><br>${esc(m.fudosan === 'yes' ? m.fudosanText : '').replace(/\n/g, '<br>')}</div></div></td></tr>
-        <tr><th>申出先登記所の種別</th><td colspan="3">${cb(m.kinds.includes('honseki'))}被相続人の本籍地　　${cb(m.kinds.includes('jusho'))}被相続人の最後の住所地<br>${cb(m.kinds.includes('app'))}申出人の住所地　　　${cb(m.kinds.includes('fudosan'))}被相続人名義の不動産の所在地</td></tr>`}
+        <tr><th class="mo-wrap">必要な写しの通数・交付方法</th><td colspan="3">${v(m.copies || '　　')}通　（　${cb(m.delivery === 'madoguchi')}窓口で受取　${cb(m.delivery === 'yuso')}郵送　）<br><span class="mo-small">※郵送の場合、送付先は申出人（又は代理人）の表示欄にある住所（事務所）となる。</span></td></tr>
+        ${m.re ? '' : `<tr><th class="mo-wrap">被相続人名義の不動産の有無</th><td colspan="3"><div class="mo-fd"><div>${cb(m.fudosan === 'yes')}有<br>${cb(m.fudosan === 'no')}無</div><div class="mo-sep"><span class="mo-small">（有の場合、不動産所在事項又は不動産番号を以下に記載する。）</span><br>${esc(m.fudosan === 'yes' ? m.fudosanText : '').replace(/\n/g, '<br>')}</div></div></td></tr>
+        <tr><th class="mo-wrap">申出先登記所の種別</th><td colspan="3">${cb(m.kinds.includes('honseki'))}被相続人の本籍地　　${cb(m.kinds.includes('jusho'))}被相続人の最後の住所地<br>${cb(m.kinds.includes('app'))}申出人の住所地　　　${cb(m.kinds.includes('fudosan'))}被相続人名義の不動産の所在地</td></tr>`}
       </table>
       <div class="mo-decl">${m.re ? '　上記通数の法定相続情報一覧図の写しの再交付を申出します。交付を受けた一覧図の写しについては、被相続人の死亡に起因する相続手続及び年金等手続においてのみ使用し、その他の用途には使用しません。３か月以内に一覧図の写しを受け取らない場合は、廃棄して差し支えありません。' : '　上記被相続人の法定相続情報一覧図を別添のとおり提出し、上記通数の一覧図の写しの交付を申出します。交付を受けた一覧図の写しについては、被相続人の死亡に起因する相続手続及び年金等手続においてのみ使用し、その他の用途には使用しません。<br>　申出の日から３か月以内に一覧図の写し及び返却書類を受け取らない場合は、廃棄して差し支えありません。'}
         <div class="mo-to">${m.kk ? v(m.kyoku + m.kk) + (m.shikyoku ? v(m.shikyoku + m.sk) : '') : `${m.kyoku ? v(m.kyoku) : '　　　　　　'}（地方）法務局　${m.shikyoku ? v(m.shikyoku) : '　　　　　　'}支局・出張所`}　　　　宛</div></div>
@@ -1708,7 +1707,6 @@
     if (!m.purposes.length) warn.push('申出書：利用目的を選んでください（同項3号）。');
     if (!m.copies) warn.push('申出書：必要な写しの通数が入力されていません（同項4号）。');
     if (m.re) {
-      if (!m.no) warn.push('申出書（再交付）：法定相続情報番号（一覧図の写しに記載されたもの）が入力されていません。');
       if (m.kinds.length !== 1) warn.push('申出書（再交付）：申出先登記所の種別を一つ選び、法定相続情報一覧図が保管されている登記所を選んでください（不動産登記規則247条7項）。');
       if (!m.kyoku) warn.push('申出書（再交付）：申出先（法定相続情報一覧図が保管されている登記所）を入力してください。');
       warn.push(`申出書（再交付）：再交付の申出ができるのは、当初の申出をした者に限られます（不動産登記規則247条7項）。申出人（${app.name || '未選択'}）が当初の申出人であることを確認してください。`);
@@ -3113,7 +3111,7 @@
     Object.values(s2.koseki || {}).forEach(k => { if (k.memo) k.memo = ''; delete k.caseNo; (k.parts || []).forEach(x => { x.text = ''; x.memo = ''; }); });
     Object.values(s2.adjust || {}).forEach(a => { (a.items || []).forEach(x => { x.memo = ''; }); a.notes = (a.notes || []).map(() => '（注記）'); });
     s2.doc = { author: '', created: '' };
-    if (s2.ichiran) { s2.ichiran.authorAddr = ''; if (s2.ichiran.mo) ['agentTel', 'lgName', 'lgAddr', 'lgTel', 'fudosanText', 'purposeOther', 'no'].forEach(k => { if (s2.ichiran.mo[k]) s2.ichiran.mo[k] = ''; }); }
+    if (s2.ichiran) { s2.ichiran.authorAddr = ''; if (s2.ichiran.mo) ['agentTel', 'lgName', 'lgAddr', 'lgTel', 'fudosanText', 'purposeOther'].forEach(k => { if (s2.ichiran.mo[k]) s2.ichiran.mo[k] = ''; }); }
     if (s2.houki) { ['job', 'relOther', 'knowOther', 'reasonOther'].forEach(k => { s2.houki[k] = ''; }); if (s2.houki.rep) s2.houki.rep.manual = repBlank().manual; }
     if (s2.kennin) { ['place', 'notes', 'sealBy', 'sealOther', 'keepOther'].forEach(k => { s2.kennin[k] = ''; }); s2.kennin.appManual = {}; }
     return s2;
@@ -3127,7 +3125,7 @@
     const s2 = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
     const arr = (v, ok) => Array.isArray(v) ? [...new Set(v.filter(x => ok.includes(x)))] : [];
     const one = (v, ok) => ok.includes(v) ? v : '';
-    return { on: !!m.on, re: !!m.re, no: s2(m.no, 40), date: s2(m.date, 40), purposes: arr(m.purposes, MO_PURPOSE.map(x => x[0])), purposeOther: s2(m.purposeOther, 100), copies: s2(m.copies, 10), delivery: one(m.delivery, ['madoguchi', 'yuso']), fudosan: one(m.fudosan, ['yes', 'no']), fudosanText: s2(m.fudosanText, 2000), kinds: arr(m.kinds, MO_KIND.map(x => x[0])), kyoku: s2(m.kyoku, 40), shikyoku: s2(m.shikyoku, 40), kk: one(m.kk, ['法務局', '地方法務局']), sk: one(m.sk, ['支局', '出張所']), auto: m.auto !== false, agentRel: one(m.agentRel, ['houtei', 'none']), agentTel: s2(m.agentTel, 40), lgName: s2(m.lgName, 100), lgAddr: s2(m.lgAddr, 200), lgTel: s2(m.lgTel, 40) };
+    return { on: !!m.on, re: !!m.re, date: s2(m.date, 40), purposes: arr(m.purposes, MO_PURPOSE.map(x => x[0])), purposeOther: s2(m.purposeOther, 100), copies: s2(m.copies, 10), delivery: one(m.delivery, ['madoguchi', 'yuso']), fudosan: one(m.fudosan, ['yes', 'no']), fudosanText: s2(m.fudosanText, 2000), kinds: arr(m.kinds, MO_KIND.map(x => x[0])), kyoku: s2(m.kyoku, 40), shikyoku: s2(m.shikyoku, 40), kk: one(m.kk, ['法務局', '地方法務局']), sk: one(m.sk, ['支局', '出張所']), auto: m.auto !== false, agentRel: one(m.agentRel, ['houtei', 'none']), agentTel: s2(m.agentTel, 40), lgName: s2(m.lgName, 100), lgAddr: s2(m.lgAddr, 200), lgTel: s2(m.lgTel, 40) };
   }
   function normalizeState(src) {
     const ID = /^[A-Za-z0-9_-]{1,64}$/, ISO = /^\d{4}-\d{2}-\d{2}$/, TIME = /^\d{2}:\d{2}$/;
