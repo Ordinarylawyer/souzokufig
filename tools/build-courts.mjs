@@ -16,7 +16,11 @@ const zipDir = path.join(root, 'site/data/zip');
 const ken = {}; let prefNames = {};
 { const ctx = { window: { __souzokuZip: (pc, d) => { ken[d.p] = d.c; }, __souzokuZipIndex: d => { prefNames = d.p; } } }; vm.createContext(ctx);
   fs.readdirSync(zipDir).filter(f => f.endsWith('.js')).forEach(f => vm.runInContext(fs.readFileSync(path.join(zipDir, f), 'utf8'), ctx)); }
-const unesc = s => s.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, ' ');
+// 文字参照は1回の置換でまとめて戻す（&amp;lt; を < まで二重に戻さない）
+const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", nbsp: ' ' };
+const unesc = s => s.replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (m, k) => ENT[k]);
+// タグは変化がなくなるまで取り除き、残った < > も取り除く（入れ子の形でタグの断片が残らないように）
+const stripTags = h => { let s = h.replace(/<br\s*\/?>/gi, '\n'), prev; do { prev = s; s = s.replace(/<[^<>]*>/g, ''); } while (s !== prev); return s.replace(/[<>]/g, ''); };
 // 表記のゆれ（ケ・ヶ、曾・曽、全角括弧）をそろえる。「球麿村」は管轄区域表の誤記（球磨村）
 const norm = s => s.replace(/ヶ/g, 'ケ').replace(/曾/g, '曽').replace(/球麿/g, '球磨').replace(/瀦/g, '潴').replace(/（/g, '(').replace(/）/g, ')').replace(/[ \t\u3000]+/g, ' ');
 // 地方裁判所及び家庭裁判所支部設置規則の別表（支部→管轄区域を構成する簡易裁判所）。簡易裁判所→家庭裁判所支部の対応で、管轄区域表の支部欄を検算する
@@ -25,7 +29,7 @@ const kisoku = JSON.parse(fs.readFileSync(path.join(root, 'tools/shibu-kisoku.js
 const kisokuSho = JSON.parse(fs.readFileSync(path.join(root, 'tools/shutchosho-kisoku.json'), 'utf8'));
 const kanToSho = {}; Object.entries(kisokuSho.outposts).forEach(([o, ks]) => ks.forEach(k => { kanToSho[norm(k)] = o; }));
 const kanToShibu = {}; Object.entries(kisoku.branches).forEach(([b, ks]) => ks.forEach(k => { kanToShibu[norm(k)] = b; }));
-const text = h => norm(unesc(h.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, ''))).split('\n').map(s => s.trim()).filter(Boolean);
+const text = h => norm(unesc(stripTags(h))).split('\n').map(s => s.trim()).filter(Boolean);
 const famName = s => { const t = (s || '').split(/\s/)[0]; return t.replace('地方・家庭裁判所', '家庭裁判所'); };
 // 区域の説明を市区町村の単位に分ける
 // 返り値：[{ name: 市区町村名（郡名を含む）, part: 一部だけのときの説明 }]
