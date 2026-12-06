@@ -1468,6 +1468,12 @@
     if (st.includes('todo')) return 'todo';
     return st.includes('haiki') ? 'haiki' : 'got';
   }
+  // 相続放棄申述受理証明書の行には、相続放棄の申述事件の事件番号（「令和○年（家）第○号」）を入力できる
+  const isHoukiKey = key => /:houki:/.test(key);
+  const CASE_ERAS = ['令和', '平成', '昭和'];
+  const caseOk = c => !!(c && c.y && c.n);
+  const caseStr = c => caseOk(c) ? `${c.era || '令和'}${c.y}年（家）第${c.n}号` : '';
+  const caseNum = t => zen2han(t).replace(/[^0-9元]/g, '');
   function partsFromHist(pid) {
     return String((P(pid) || {}).honsekiHist || '').split('\n').map(t => t.trim()).filter(Boolean).map(t => ({ kind: guessKind(t), text: t, status: 'todo', memo: '' }));
   }
@@ -1516,7 +1522,7 @@
       }
       if (chain) stat += `<div class="kp-btns"><button type="button" class="kp-add" data-k="${esc(it.key)}">＋ 戸籍を1通追加</button>${p.honsekiHist ? ` <button type="button" class="kp-hist" data-k="${esc(it.key)}">本籍の変遷から取り込む</button>` : ''}</div>`
         + (parts.length ? '' : '<small class="muted">一部の除籍・改製原戸籍だけが廃棄・滅失しているときは、1通ずつ入力して状況を付けてください。</small>');
-      h += `<tr class="st-${esc(st)} cat-${esc(it.cat)}"><td><span class="kcat-tag">${esc(CAT[it.cat])}</span>${it.ic && (it.cat !== 'ichiran' || icDecs.length > 1) ? `<span class="kic-tag">${esc(icLabel(it))}</span>` : ''}${esc(it.title)}${it.court ? '<br><small class="muted">（市区町村ではなく家庭裁判所・判決等）</small>' : ''}${old && st !== 'haiki' ? '<br><small class="hint">古い除籍・改製原戸籍は保存期間の経過により廃棄されている場合があります。</small>' : ''}</td>
+      h += `<tr class="st-${esc(st)} cat-${esc(it.cat)}"><td><span class="kcat-tag">${esc(CAT[it.cat])}</span>${it.ic && (it.cat !== 'ichiran' || icDecs.length > 1) ? `<span class="kic-tag">${esc(icLabel(it))}</span>` : ''}${esc(it.title)}${it.court ? '<br><small class="muted">（市区町村ではなく家庭裁判所・判決等）</small>' : ''}${isHoukiKey(it.key) ? (() => { const c = k.caseNo || {}; return `<div class="kcase">事件番号 <select class="kc-era" data-k="${esc(it.key)}" aria-label="元号">${CASE_ERAS.map(x => `<option ${x === (c.era || '令和') ? 'selected' : ''}>${x}</option>`).join('')}</select><input class="kc-y" data-k="${esc(it.key)}" value="${esc(c.y || '')}" size="3" inputmode="numeric" aria-label="年">年（家）第<input class="kc-n" data-k="${esc(it.key)}" value="${esc(c.n || '')}" size="7" inputmode="numeric" aria-label="番号">号<br><small class="muted">入力すると、遺言書検認申立書の添付書類欄で、この事件で提出済みのはずの戸籍を除き「（その余の）添付書類は、この事件で提出済み」と記載します。</small></div>`; })() : ''}${old && st !== 'haiki' ? '<br><small class="hint">古い除籍・改製原戸籍は保存期間の経過により廃棄されている場合があります。</small>' : ''}</td>
         <td><small>${it.purposes.map(esc).join('<br>')}</small></td>
         <td><small>${it.doc ? '' : (p.honseki ? '本籍 ' + esc(p.honseki) : '') + (p.honsekiHist && !parts.length ? '<br>' + esc(p.honsekiHist).replace(/\n/g, '<br>') : '')}</small></td>
         <td>${stat}
@@ -1531,6 +1537,7 @@
     if ($('#kosekiIc')) $('#kosekiIc').onchange = e => { state.view.kosekiIc = e.target.checked; save(); renderKoseki(); };
     $$('.ks').forEach(s => s.onchange = () => { K(s.dataset.k).status = s.value; save(); renderKoseki(); });
     $$('.km').forEach(s => s.onchange = () => { K(s.dataset.k).memo = s.value; save(); });
+    $$('.kc-era, .kc-y, .kc-n').forEach(s => s.onchange = () => { const k = K(s.dataset.k); const c = k.caseNo = k.caseNo || { era: '令和', y: '', n: '' }; if (s.classList.contains('kc-era')) c.era = s.value; else { c[s.classList.contains('kc-y') ? 'y' : 'n'] = s.classList.contains('kc-y') ? caseNum(s.value) : caseNum(s.value).replace(/元/g, ''); s.value = c[s.classList.contains('kc-y') ? 'y' : 'n']; } save(); });
     $$('.kp-kind').forEach(s => s.onchange = () => { const x = part(s); if (x) x.kind = s.value; save(); });
     $$('.kp-text').forEach(s => s.onchange = () => { const x = part(s); if (x) x.text = s.value; save(); });
     $$('.kp-memo').forEach(s => s.onchange = () => { const x = part(s); if (x) x.memo = s.value; save(); });
@@ -1803,6 +1810,81 @@
     const list = out.filter(o => !k.exclude.includes(o.id)).map(o => Object.assign(o, { label: o.id === k.applicant && o.kind === '相続人' ? '申立人兼相続人' : (o.id === k.applicant ? '申立人兼' + o.kind : o.kind) }));
     return { list, all: out, res };
   }
+  // 相続放棄をした者の、遺言者（被相続人）との関係：配偶者・第1順位（子・代襲者）・第2順位（直系尊属）・第3順位（兄弟姉妹・おいめい）。
+  // via は代襲者のときの被代襲者（本来の相続人）
+  function knRenPos(F, D, x, date) {
+    if (F.spouseAt(D, date) === x) return { order: 0, via: [] };
+    const upTo = (id, hit, depth, path) => { if (depth > 6) return null; for (const p of F.parentsAt(id, date)) { if (hit(p.id)) return path; const r = upTo(p.id, hit, depth + 1, [p.id, ...path]); if (r) return r; } return null; };
+    const d = upTo(x, id => id === D, 0, []); if (d) return { order: 1, via: d };
+    const asc = (id, depth) => depth <= 6 && F.parentsAt(id, date).some(p => p.id === x || asc(p.id, depth + 1));
+    if (asc(D, 0)) return { order: 2, via: [], parent: F.parentsAt(D, date).some(p => p.id === x) };
+    const dps = new Set(F.parentsAt(D, date).map(p => p.id));
+    const isSib = id => id !== D && F.parentsAt(id, date).some(p => dps.has(p.id));
+    if (isSib(x)) return { order: 3, via: [] };
+    const n = upTo(x, isSib, 0, []); if (n !== null) { const sib = F.parentsAt(n[0] || x, date).find(p => isSib(p.id)); return { order: 3, via: sib ? [sib.id, ...n] : n }; }
+    return null;
+  }
+  // 遺言書検認申立書の添付書類。戸籍一覧（法定相続分の確認に必要な戸籍）から作り、
+  // 同じ遺言者（被相続人）についての相続放棄の申述事件の事件番号が入力されていれば、その事件で提出済みのはずの戸籍を除く
+  // （裁判所ウェブサイトの「相続の放棄の申述」の標準的な添付書類〔申述人の順位ごと〕による）
+  function knAttach(res, dec) {
+    const out = { cases: [], used: [], lines: [], none: false, deducted: new Map() };
+    if (!res || res.error) return out;
+    const est = res.estates[0], F = res.F, date = est.T.date;
+    const items = buildKoseki(res, null, null).filter(it => it.cat === 'legal');
+    const byKey = new Map(items.map(it => [it.key, it]));
+    // 遺言者の相続についての相続放棄の申述事件（事件番号が入力されているもの）
+    const houki = items.filter(it => isHoukiKey(it.key) && it.key.split(':')[2] === dec && caseOk((state.koseki[it.key] || {}).caseNo));
+    houki.forEach(it => { const c = caseStr(state.koseki[it.key].caseNo); if (!out.cases.includes(c)) out.cases.push(c); });
+    const ded = out.deducted; // key -> 'full'（全部提出済み）| 'death'（死亡の記載のあるものだけ提出済み）
+    const mark = (key, how) => { if (!byKey.has(key)) return false; if (ded.get(key) !== 'full') ded.set(key, how); return true; };
+    const isDesc = id => { const up = (x, depth) => depth <= 6 && F.parentsAt(x, date).some(p => p.id === dec || up(p.id, depth + 1)); return up(id, 0); };
+    houki.filter(it => it.key.split(':').length === 3).forEach(it => {
+      const pos = knRenPos(F, dec, it.pid, date); if (!pos) return;
+      let hit = false;
+      const viaDeath = () => pos.via.forEach(v => { hit = mark(`${v}:death`, 'full') || hit; hit = mark(`${v}:b2d`, 'death') || hit; });
+      if (pos.order <= 1) { hit = mark(`${dec}:b2d`, 'death') || hit; viaDeath(); }
+      else {
+        hit = mark(`${dec}:b2d`, 'full') || hit;
+        items.forEach(x => { if (/:(b2d|death)$/.test(x.key) && x.pid !== dec && isDesc(x.pid)) hit = mark(x.key, 'full') || hit; });
+        if (pos.order === 3 || !pos.parent) F.parentsAt(dec, date).forEach(pp => { hit = mark(`${pp.id}:death`, 'full') || hit; });
+        if (pos.order === 3) { hit = mark(`${dec}:gp`, 'full') || hit; viaDeath(); }
+      }
+      const c = caseStr(state.koseki[it.key].caseNo); if (hit && !out.used.includes(c)) out.used.push(c);
+    });
+    // 通数：1通ずつ入力していれば（不要・廃棄滅失を除いた）その数、連続した戸籍で未入力なら空欄、その他は1通
+    const ks = key => state.koseki[key] || {};
+    const cnt = key => { const parts = (ks(key).parts || []).filter(x => x.status !== 'na' && x.status !== 'haiki'); return ks(key).parts && ks(key).parts.length ? parts.length : isChain(key) ? '' : 1; };
+    const lineOf = (it, label) => {
+      if (kosekiStatus(ks(it.key)) === 'na') return null;
+      const how = ded.get(it.key);
+      if (how === 'full') return null;
+      let n = cnt(it.key);
+      if (how === 'death') { if (n !== '') { n -= 1; if (n <= 0) return null; } label = label.replace(/（出生から死亡までのもの）$/, '（出生から死亡までのもの。死亡の記載のあるものを除く）').replace(/謄本$/, '謄本（死亡の記載のあるものを除く）'); }
+      return { label, n, key: it.key };
+    };
+    const d = byKey.get(`${dec}:b2d`);
+    const l1 = d ? lineOf(d, '遺言者の戸（除）籍謄本（全部事項証明書）（出生から死亡までのもの）') : null;
+    if (l1) { l1.main = 1; out.lines.push(l1); }
+    const heirs = items.filter(it => /:current$/.test(it.key) && kosekiStatus(ks(it.key)) !== 'na');
+    if (heirs.length) out.lines.push({ label: '相続人全員の戸籍謄本（全部事項証明書）', n: heirs.length, main: 2 });
+    items.forEach(it => {
+      if (it.key === `${dec}:b2d` || /:current$/.test(it.key) || !/:(b2d|b2i|death|gp|haijo)$/.test(it.key)) return;
+      const l = lineOf(it, it.title); if (l) out.lines.push(l);
+    });
+    // 出生から死亡までの戸籍を添付するときは、同じ者の「死亡の記載のある戸籍」はその中にあるので重ねて書かない
+    out.lines = out.lines.filter(l => !(l.key && /:death$/.test(l.key) && out.lines.some(m => m.key === l.key.replace(/:death$/, ':b2d'))));
+    out.none = !out.lines.length;
+    return out;
+  }
+  // 検認タブに出す、添付書類の説明
+  function knAttInfo(dec) {
+    const att = knAttach(compute('legal'), dec);
+    let h = `<b>添付書類</b>（戸籍一覧から作ります）<ul class="kn-attl">${att.lines.map(l => `<li>${esc(l.label)}　${esc(l.n === '' ? '（通数未入力）' : l.n + '通')}</li>`).join('') || '<li>（戸籍一覧から添付する戸籍はありません）</li>'}</ul>`;
+    if (att.used.length) h += `<div>${esc(att.used.join('、'))}で提出済みのはずの戸籍（${esc([...att.deducted].map(([key, how]) => { const it = buildKoseki(compute('legal'), null, null).find(x => x.key === key); return (it ? it.title : key) + (how === 'death' ? 'のうち死亡の記載のあるもの' : ''); }).join('、'))}）を除き、「${esc(att.lines.length ? 'その余の添付書類' : '添付書類')}は、${esc(att.used.join('、'))}で提出済み」と記載します。</div>`;
+    h += `<p class="hint">通数は、戸籍一覧で連続した戸籍を1通ずつ入力していればその数（不要・廃棄滅失を除く）を数えます。同じ書類は1通で足ります（相続人の戸籍が遺言者の戸籍と同じときは、戸籍一覧でその相続人の現在の戸籍を「不要」にすると添付書類から外れます）。相続放棄の申述事件の事件番号を戸籍一覧の相続放棄申述受理証明書の行に入力すると、その事件に添付したはずの戸籍（裁判所ウェブサイトの「相続の放棄の申述」の標準的な添付書類のうち、申述人の順位〔配偶者・子等は被相続人の死亡の記載のある戸籍、直系尊属・兄弟姉妹等は被相続人の出生から死亡までの戸籍等〕に応じたもの）を除いて「提出済み」と記載します。相続放棄の申述も相続が開始した地を管轄する家庭裁判所に申述する（家事事件手続法201条1項）ので、通常は検認と同じ家庭裁判所の事件です。裁判所ウェブサイトの検認の案内には、先行事件で提出済みの書類の扱いの記載はないので（相続の放棄の申述の案内には、先行する相続放棄等の事件で提出済みのものは不要との記載があります）、申立ての際に家庭裁判所に確認してください。</p>`;
+    return h;
+  }
   // 警告（フォームを作り直さずに更新できるよう分けておく）
   function knWarnHtml(k, dp, dd, list, res) {
     const warn = [];
@@ -1859,8 +1941,9 @@
       <label>${k.keep === '4' ? 'その他（具体的に）' : '日付（預かった日・発見した日・保管を始めた日）'}<input id="kn-keepx" value="${esc(k.keep === '4' ? k.keepOther : k.keepDate)}" placeholder="${esc(k.keep === '4' ? '' : '例：令和8年11月20日')}"></label>
       <label class="span-all">場所<input id="kn-place" value="${esc(k.place)}" placeholder="例：申立人の自宅金庫"></label>
       <label class="span-all">特記事項・その他<textarea id="kn-notes" rows="2">${esc(k.notes)}</textarea></label>
-      <label>添付書類：遺言者の戸（除）籍謄本の通数<input id="kn-att1" value="${esc(k.att1)}" size="3" inputmode="numeric"></label>
-      <label>添付書類：相続人全員の戸籍謄本の通数<input id="kn-att2" value="${esc(k.att2)}" size="3" inputmode="numeric"></label>
+      <div class="span-all kn-attinfo">${knAttInfo(dec)}</div>
+      <label>添付書類：遺言者の戸（除）籍謄本の通数（空欄なら戸籍一覧から）<input id="kn-att1" value="${esc(k.att1)}" size="3" inputmode="numeric"></label>
+      <label>添付書類：相続人全員の戸籍謄本の通数（空欄なら戸籍一覧から）<input id="kn-att2" value="${esc(k.att2)}" size="3" inputmode="numeric"></label>
       <label class="chk span-all"><input type="checkbox" id="kn-sign" ${k.signName ? 'checked' : ''}> 申立人の氏名を記名欄に記載する（押印は別途）</label>
     </div>`;
     h += `<h3>相続人等目録</h3><table class="tbl"><thead><tr><th>載せる</th><th>区分</th><th>氏名</th><th>続柄</th><th>住所</th></tr></thead><tbody>`;
@@ -1930,12 +2013,23 @@
     const nList = Math.max(1, Math.ceil(list.length / 6)), total = 2 + nList;
     const zen = n => String(n).replace(/[0-9]/g, c => String.fromCharCode(c.charCodeAt(0) + 0xFEE0));
     const foot = i => `<div class="kn-foot">遺言書検認（${zen(i)}／${zen(total)}）</div>`;
+    // 添付書類（戸籍一覧から。先行する相続放棄の申述事件で提出済みのはずのものを除く）。関連事件番号欄は空欄のまま
+    const att = knAttach(compute('legal'), dec);
+    const nOf = l => l.main === 1 && k.att1 ? k.att1 : l.main === 2 && k.att2 ? k.att2 : (l.n === '' ? '' : String(l.n));
+    let attLines = att.lines.slice();
+    if (!att.used.length) {
+      // 先行事件がないときは、様式の2行（遺言者の戸籍・相続人全員の戸籍）を必ず出し、ほかに必要な戸籍を続ける
+      if (!attLines.some(l => l.main === 1)) attLines.unshift({ label: '遺言者の戸（除）籍謄本（全部事項証明書）（出生から死亡までのもの）', n: '', main: 1 });
+      if (!attLines.some(l => l.main === 2)) attLines.splice(1, 0, { label: '相続人全員の戸籍謄本（全部事項証明書）', n: '', main: 2 });
+    }
+    const attHtml = attLines.map(l => `${esc(l.label)}　${v(nOf(l))}通`).join('<br>')
+      + (att.used.length ? `${attLines.length ? '<br>その余の添付書類は、' : '添付書類は、'}${v(att.used.join('、'))}で提出済み` : '');
     const page1 = `<div class="kn-page">
       <div class="kn-top"><div class="kn-uke"><div class="kn-uke-l">受付印</div><div class="kn-uke-b"><div>収入印紙　　　　円</div><div>予納郵便切手　　　　円</div></div></div>
         <div class="kn-topr"><div class="kn-title">遺 言 書 検 認 申 立 書</div><div class="kn-inshi"><div>（この欄に収入印紙を貼ってください。遺言書１通につき８００円分）</div><div class="kn-r">（貼った印紙に押印しないでください。）</div></div></div></div>
       <table class="kn-t kn-jun"><tr><td class="w1">準口頭</td><td class="w2"></td><td>関連事件番号　平成・令和　　　年（家　　）第　　　　　　　号</td></tr></table>
       <table class="kn-t kn-thick kn-sig"><tr><td class="kn-court"><div class="kn-ct">${ct ? v(ct) : '<span class="kn-sp"></span>家 庭 裁 判 所'}</div><div class="kn-r">御 中</div><div>${esc(dateTxt)}</div></td><td class="kn-sigl">申　立　人<br><span class="kn-brk">又は法定代理人<br>など</span><br>の 記 名 押 印</td><td class="kn-sign">${k.signName ? v(ap.name || '') : ''}<span class="kn-in">印</span></td></tr></table>
-      <table class="kn-t kn-att"><tr><td class="w1">添付書類</td><td>遺言者の戸（除）籍謄本（全部事項証明書）（出生から死亡までのもの）　${v(k.att1)}通<br>相続人全員の戸籍謄本（全部事項証明書）　${v(k.att2)}通</td></tr></table>
+      <table class="kn-t kn-att"><tr><td class="w1">添付書類</td><td class="${esc(attLines.length > 3 ? 'kn-att-sm' : '')}">${attHtml}</td></tr></table>
       <table class="kn-t kn-thick kn-main">
         <tr><th rowspan="4" class="kn-vert">申<br>立<br>人</th><th>本　　籍</th><td colspan="2">${honsekiCell(ap.honseki)}</td></tr>
         <tr><th>住　　所</th><td colspan="2">${addrCell(ap, true)}</td></tr>
@@ -2043,7 +2137,7 @@
     const s2 = JSON.parse(JSON.stringify(state));
     const map = new Map();
     s2.persons.forEach((p, i) => { map.set(p.id, '人物' + (i + 1)); p.name = '人物' + (i + 1); ['kana', 'zip', 'tel', 'honseki', 'address', 'toukiAddress', 'honsekiHist', 'note'].forEach(k => { if (p[k]) p[k] = ''; }); });
-    Object.values(s2.koseki || {}).forEach(k => { if (k.memo) k.memo = ''; (k.parts || []).forEach(x => { x.text = ''; x.memo = ''; }); });
+    Object.values(s2.koseki || {}).forEach(k => { if (k.memo) k.memo = ''; delete k.caseNo; (k.parts || []).forEach(x => { x.text = ''; x.memo = ''; }); });
     Object.values(s2.adjust || {}).forEach(a => { (a.items || []).forEach(x => { x.memo = ''; }); a.notes = (a.notes || []).map(() => '（注記）'); });
     s2.doc = { author: '', created: '' };
     if (s2.ichiran) s2.ichiran.authorAddr = '';
@@ -2086,7 +2180,7 @@
     const so = obj(src.opts), byDec = {};
     Object.entries(obj(so.illegitByDec)).forEach(([k, v]) => { const m = dk(k); if (m) byDec[m] = pick(v, ['equal', 'half'], 'equal'); });
     const koseki = {};
-    Object.entries(obj(src.koseki)).slice(0, 2000).forEach(([k, v]) => { const vv = obj(v); const e = { status: pick(vv.status, Object.keys(KS), 'todo'), memo: str(vv.memo, 300) }; const parts = arr(vv.parts).slice(0, 30).map(x => { const o = obj(x); return { kind: pick(o.kind, Object.keys(KK), 'other'), text: str(o.text, 300), status: pick(o.status, Object.keys(KS), 'todo'), memo: str(o.memo, 300) }; }); if (parts.length) e.parts = parts; koseki[str(k, 200)] = e; });
+    Object.entries(obj(src.koseki)).slice(0, 2000).forEach(([k, v]) => { const vv = obj(v); const e = { status: pick(vv.status, Object.keys(KS), 'todo'), memo: str(vv.memo, 300) }; const parts = arr(vv.parts).slice(0, 30).map(x => { const o = obj(x); return { kind: pick(o.kind, Object.keys(KK), 'other'), text: str(o.text, 300), status: pick(o.status, Object.keys(KS), 'todo'), memo: str(o.memo, 300) }; }); if (parts.length) e.parts = parts; if (vv.caseNo && isHoukiKey(String(k))) { const c = obj(vv.caseNo); e.caseNo = { era: pick(c.era, CASE_ERAS, '令和'), y: caseNum(str(c.y, 6)).slice(0, 3), n: caseNum(str(c.n, 20)).replace(/元/g, '').slice(0, 8) }; } koseki[str(k, 200)] = e; });
     const adjust = {};
     Object.entries(obj(src.adjust)).forEach(([k, v]) => {
       const m = dk(k); if (!m) return; const vv = obj(v);

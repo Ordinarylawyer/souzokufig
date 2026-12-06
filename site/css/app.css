@@ -251,3 +251,8 @@ select.need{outline:2px solid var(--warn);outline-offset:1px}
 .kn-kindv{font-size:8pt;margin-top:1mm}
 .kn-zk{width:34mm}
 .kn-zk span{display:inline-block;margin-right:2mm}
+.kn-att-sm{font-size:8pt;line-height:1.35}
+.kn-attinfo{border:1px solid #ccd;border-radius:4px;padding:6px 8px;background:#f8f9fc}
+.kn-attl{margin:4px 0 4px 1.2em;padding:0}
+.kcase{margin-top:4px;font-size:.92em}.kcase input{margin:0 2px}
+.kn-att-sm .kn-v{font-size:inherit}
