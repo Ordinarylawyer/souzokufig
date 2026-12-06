@@ -22,7 +22,7 @@
 <meta property="og:image:height" content="640">
 <meta property="og:image:alt" content="相続関係説明図等メーカー（souzokufig）：アイコンとアプリ名・機能の説明">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="stylesheet" href="css/app.css?v=7afb973783">
+<link rel="stylesheet" href="css/app.css?v=2148cf4477">
 </head>
 <body>
 <header>
@@ -138,6 +138,11 @@
         <button id="ic-ininprint">委任状を印刷・PDF</button>
       </span>
     </div>
+    <div class="row">
+      <label class="chk"><input type="checkbox" id="ic-mo"> 申出書（法定相続情報一覧図の保管及び交付の申出書）を作る</label>
+      <button id="ic-moprint" hidden>申出書を印刷・PDF</button>
+    </div>
+    <div id="ic-moform" hidden></div>
     <p class="hint" id="ic-ininhint">委任状は、法務局「主な法定相続情報一覧図の様式及び記載例」（https://houmukyoku.moj.go.jp/homu/page7_000015.html）掲載の委任状の様式を加工して作成します（公共データ利用規約（第1.0版））。委任者（申出人）の住所は入力値から記載し、氏名は既定では空欄にします（自署する場合など）。</p>
     <div id="ichiranNotes"></div>
   </div>
@@ -145,6 +150,8 @@
   <div id="ichiranPrint"></div>
   <div id="ininBox" class="noprint"></div>
   <div id="ininPrint"></div>
+  <div id="moBox" class="noprint"></div>
+  <div id="moPrint"></div>
 </section>
 <section class="pane" id="pane-koseki" hidden>
   <div class="panel noprint"><div class="row between"><h2>必要な戸籍等の一覧（確認用）</h2><button id="kosekiPrint">印刷</button></div>
@@ -211,6 +218,6 @@
   <div class="dlg-f"><button id="edlg-del" class="danger">削除</button><button id="edlg-cancel">キャンセル</button><button id="edlg-ok" class="pri">保存</button></div></form></dialog>
 <input type="file" id="hdrFile" accept=".json,application/json" hidden>
 <script src="js/engine/souzoku.js?v=3953f8ebc6"></script>
-<script src="js/app/main.js?v=3e86ee16a2"></script>
+<script src="js/app/main.js?v=c4c7a46e51"></script>
 </body>
 </html>
