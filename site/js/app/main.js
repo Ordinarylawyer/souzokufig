@@ -2244,7 +2244,16 @@
   // 申述人 pid が被相続人 dec の相続を放棄したとき、最終的な取得割合が増える者（法定相続分・具体的事情のどちらかで。新たに相続人となる者を含む）
   function renounceGain(pid, dec, via) {
     const gain = new Set(); if (!pid || !dec || !deathEv(dec)) return gain;
-    if (viaList(via).length > 1) { gain.multi = true; return gain; } // 三重以上の再転相続は計算に反映できない
+    if (viaList(via).length > 1) {
+      // 三重以上の再転相続は計算エンジンに反映できないので、二重の再転相続と同じ考え方（再転相続人の一部が放棄したときは、
+      // その分は同じ者の地位を承継した他の再転相続人に帰属し、全員が放棄したときは一つ前の段階の他の承継者に帰属する）でたどる
+      gain.multi = true;
+      const chain = viaList(via), heirsOfP = v => { const st = evClone(e => e.decedent === v); return heirsOf(st, v, E.makeFacts(st, {})); };
+      let cur = pid;
+      for (let i = chain.length - 1; i >= 0 && !gain.size; i--) { heirsOfP(chain[i]).filter(h => h !== cur && !deadOn(h, today())).forEach(h => gain.add(h)); cur = chain[i]; }
+      if (!gain.size) { const st = evClone(e => e.decedent === dec); heirsOf(st, dec, E.makeFacts(st, {})).filter(h => h !== chain[0] && !deadOn(h, today())).forEach(h => gain.add(h)); }
+      return gain;
+    }
     const base = JSON.parse(JSON.stringify(state));
     base.events = base.events.filter(e => !(e.type === 'houki' && e.person === pid && e.decedent === dec && (e.via || '') === (via || '')));
     const ren = JSON.parse(JSON.stringify(base)); ren.events.push(Object.assign({ id: 'tmp-houki', type: 'houki', date: deathEv(dec).date, person: pid, decedent: dec }, via ? { via } : {}));
@@ -2265,7 +2274,7 @@
       let res; try { res = compute('legal'); } catch (e) { res = null; }
       const heirs = res && !res.error ? res.estates[0].heirs.map(h => h.id) : [];
       const dec = E.baseId(state.rootId), gain = renounceGain(pid, dec, via);
-      if (gain.multi) w.push('三重以上の再転相続による放棄は取得割合の計算に反映できないので、法定代理人との利益相反（民法826条・860条）は個別に確認してください。');
+      if (gain.multi) w.push(`三重以上の再転相続による放棄は取得割合の計算エンジンに反映できないので、二重の再転相続と同じ考え方（放棄した分は、同じ者の地位を承継した他の再転相続人に帰属し、その全員が放棄したときは一つ前の段階の他の承継者に帰属する）で、放棄によって取得が増える者（${[...gain].map(nm).join('・') || 'なし'}）を求めています。利益相反（民法826条・860条）の判断に当たっては、帰属先を確認してください。`);
       // 利益相反は行為の外形で判断する（最判昭和42年4月18日民集21巻3号671頁）。申述人の放棄で取得割合が増える（又は相続人となる）者が代理するとき
       r.reps.filter(x => x.id && gain.has(x.id) && !heirs.includes(x.id)).forEach(x => w.push(`${who}が相続を放棄すると、法定代理人の${x.name}の取得割合が増え、又は${x.name}が（次順位の）相続人となります。このような相続の放棄の代理は、行為の外形からみて${x.name}と${who}との利益が相反するので（民法826条1項・860条。利益相反に当たるかどうかは行為の外形で客観的に判断する：最判昭和42年4月18日民集21巻3号671頁）、特別代理人の選任が必要です。`));
       r.reps.filter(x => x.id && gain.has(x.id)).forEach(x => { const others = [...gain].filter(h => h !== pid && h !== x.id && ((parentCands(h, iso).some(c => c.id === x.id) && (ageOn(birthEv(h)?.date || '', iso) ?? 99) < 18) || ((P(h) || {}).ward && P(h).ward.rep === x.id))); if (others.length) w.push(`${x.name}が法定代理人として代理する他の者（${others.map(nm).join('・')}）の取得割合も、${who}の放棄によって増えます。一方のための特別代理人の選任が必要となります（民法826条2項・860条）。`); });
