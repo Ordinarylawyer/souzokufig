@@ -447,6 +447,26 @@
 
   // ===== 事象ダイアログ =====
   let edlg = null;
+  // 相続放棄の候補。放棄の入力を除いて計算し直し、放棄しようとする者 x が相続人となる（又は再転相続人となる）相続だけを候補にする
+  function evClone(dropHouki) { const st = JSON.parse(JSON.stringify(state)); st.events = st.events.filter(e => !(e.type === 'houki' && dropHouki(e))); return st; }
+  function heirsOf(st, D, F) { try { return E.computeEstate(st, D, { today: today(), baseDate: today(), illegit2001: st.opts.illegit2001, illegit2001ByDec: st.opts.illegitByDec || {} }, F).heirs.map(h => h.id); } catch (e) { return []; } }
+  // x が放棄できる相続の被相続人（x 自身は除く。死亡した者で、x が相続人となるもの）
+  function houkiDecCands(x) {
+    const st = evClone(e => e.person === x), F = E.makeFacts(st, {});
+    return state.persons.filter(p => p.id !== x && deathEv(p.id) && !p.third && heirsOf(st, p.id, F).includes(x)).map(p => p.id);
+  }
+  // 被相続人 D の相続を放棄できる者（D の相続人。放棄を入力済みの者を含む）
+  function houkiPersonCands(D) {
+    const st = evClone(e => e.decedent === D), F = E.makeFacts(st, {});
+    return heirsOf(st, D, F).filter(id => id !== D);
+  }
+  // 再転相続：D の相続人 V が D の相続について承認・放棄をしないで死亡したとき、V の相続人 x は D の相続を放棄できる（民法916条）。
+  // 候補は、D の相続人で D より後に死亡した者のうち、x がその相続人となるもの
+  function houkiViaCands(x, D) {
+    if (!x || !D || !deathEv(D)) return [];
+    const st = evClone(e => e.person === x), F = E.makeFacts(st, {}), dd = deathEv(D).date;
+    return heirsOf(st, D, F).filter(v => v !== x && v !== D && deathEv(v) && (deathEv(v).date || '') > dd && heirsOf(st, v, F).includes(x));
+  }
   function openEvent(id, presetPerson, presetType, presetDec) {
     const e = id ? state.events.find(x => x.id === id) : { type: presetType || 'marriage', date: '', decedent: presetDec };
     edlg = { id };
@@ -455,21 +475,44 @@
     $('#edlg-body').innerHTML = `<label>種別<select id="g-type" ${id ? 'disabled' : ''}>${types.map(t => `<option value="${esc(t)}" ${t === e.type ? 'selected' : ''}>${esc(EV_LABEL[t])}</option>`).join('')}</select></label>
       <label>年月日<input id="g-date" value="${esc(e.date ? wa(e.date) : '')}" placeholder="例 平成2年3月1日"></label><small class="hint" id="h-gdate"></small>
       <div id="g-fields"></div>`;
+    // 人物のカードの「＋事象」から開いたときは、その人物の事象として当事者を固定する（立場が複数あり得る種別は立場を選ぶ）
+    const fixed = !id && presetPerson ? presetPerson : '';
     const draw = () => {
       const t = $('#g-type').value, pp = presetPerson || '';
       let h = '';
-      const sel = (lab, idn, v) => `<label>${esc(lab)}<select id="${esc(idn)}">${personOptions(v, true)}</select></label>`;
-      if (t === 'marriage' || t === 'divorce') h = sel('当事者1', 'g-a', e.a || pp) + sel('当事者2', 'g-b', e.b);
-      else if (t === 'ninchi') h = sel('認知した親', 'g-parent', e.parent || pp) + sel('子', 'g-child', e.child);
-      else if (t === 'adoption' || t === 'rien') h = sel('養子', 'g-child', e.child) + sel('養親1', 'g-p1', (e.parents || [])[0] || pp) + sel('養親2（夫婦共同縁組の場合）', 'g-p2', (e.parents || [])[1]) + (t === 'adoption' ? `<label class="chk"><input type="checkbox" id="g-special" ${e.special ? 'checked' : ''}> 特別養子縁組（実方との親族関係終了・817条の9）</label>` : '') + '<small class="hint">離縁後に再び縁組した場合（出戻り）は、縁組・離縁・縁組の順に事象を登録してください。</small>';
-      else if (t === 'houki') h = sel('放棄した者', 'g-person', e.person || pp) + sel('被相続人（どの相続を放棄したか）', 'g-dec', e.decedent || state.rootId)
-        + `<label>放棄した立場<select id="g-via"><option value="">本人として（被相続人の相続人として）</option>${state.persons.map(q => `<option value="${esc(q.id)}" ${q.id === e.via ? 'selected' : ''}>${esc(q.name)}の相続人（再転相続人）として</option>`).join('')}</select></label><small class="hint">再転相続：被相続人の相続人が、その相続について承認・放棄をしないで死亡したときは、その者の相続人（再転相続人）が被相続人の相続を放棄できます（民法916条）。この場合は「〇〇の相続人として」を選び、〇〇には死亡した相続人を選んでください。</small>`;
-      else if (t === 'shikkaku') h = sel('対象者', 'g-person', e.person || pp) + sel('被相続人', 'g-dec', e.decedent || state.rootId) + `<label>区分<select id="g-kind"><option ${e.kind === '欠格' ? 'selected' : ''}>欠格</option><option ${e.kind === '廃除' ? 'selected' : ''}>廃除</option></select></label><small class="hint">日付は、欠格は欠格事由が生じた日、廃除は審判が確定した日（遺言による廃除も同じ）を入力します。廃除できるのは遺留分を有する推定相続人（子・配偶者・直系尊属とその代襲者）に限られ、兄弟姉妹の廃除は考慮しません。</small>`;
-      else if (t === 'inkyo') h = sel('隠居した戸主', 'g-person', e.person || pp) + sel('家督相続人（空欄なら第一種法定家督相続人を自動で判定）', 'g-kadoku', e.kadokuHeir) + '<small class="hint">明治民法の隠居（752条〜757条）。隠居の届出の日に家督相続が開始します（964条1号・757条）。応急措置法の施行（昭和22年5月3日）前に限ります。隠居者がその後に死亡したときは、家族の死亡として遺産相続が開始します（992条）。被相続人の選択で「隠居による家督相続」を選べます。</small>';
+      const role = $('#g-role') ? $('#g-role').value : '';
+      const fixedSel = (lab, idn) => `<label>${esc(lab)}<input type="hidden" id="${esc(idn)}" value="${esc(fixed)}"><span class="fixed-p">${esc(nm(fixed))}</span></label>`;
+      const sel0 = (lab, idn, v) => `<label>${esc(lab)}<select id="${esc(idn)}">${personOptions(v, true, fixed || undefined)}</select></label>`;
+      const sel = (lab, idn, v, isSubj) => fixed && isSubj ? fixedSel(lab, idn) : sel0(lab, idn, v);
+      const roleSel = (opts) => fixed ? `<label>${esc(nm(fixed))}の立場<select id="g-role">${opts.map(([v, l]) => `<option value="${esc(v)}" ${v === role ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>` : '';
+      const rl = (opts) => role || opts[0][0];
+      if (t === 'marriage' || t === 'divorce') h = sel('当事者1', 'g-a', e.a || pp, true) + sel('当事者2', 'g-b', e.b);
+      else if (t === 'ninchi') { const ro = [['parent', '認知した親'], ['child', '認知された子']]; const r0 = rl(ro); h = roleSel(ro) + sel('認知した親', 'g-parent', e.parent || (fixed ? '' : pp), r0 === 'parent') + sel('子', 'g-child', e.child, r0 === 'child'); }
+      else if (t === 'adoption' || t === 'rien') { const ro = [['parent', '養親'], ['child', '養子']]; const r0 = rl(ro); h = roleSel(ro) + sel('養子', 'g-child', e.child, r0 === 'child') + sel('養親1', 'g-p1', (e.parents || [])[0] || (fixed ? '' : pp), r0 === 'parent') + sel('養親2（夫婦共同縁組の場合）', 'g-p2', (e.parents || [])[1]) + (t === 'adoption' ? `<label class="chk"><input type="checkbox" id="g-special" ${e.special ? 'checked' : ''}> 特別養子縁組（実方との親族関係終了・817条の9）</label>` : '') + '<small class="hint">離縁後に再び縁組した場合（出戻り）は、縁組・離縁・縁組の順に事象を登録してください。</small>'; }
+      else if (t === 'houki') {
+        // 放棄した者・被相続人・再転相続の候補を、相続関係から絞る（自分の相続は放棄できない）
+        const fixedDec = !id && !fixed && presetDec ? presetDec : '';
+        const xNow = fixed || ($('#g-person') ? $('#g-person').value : (e.person || pp));
+        const dNow = fixedDec || ($('#g-dec') && $('#g-dec').tagName === 'SELECT' ? $('#g-dec').value : (e.decedent || (fixed ? '' : E.baseId(state.rootId || ''))));
+        const opt = (ids, v, empty) => `<option value="">${esc(empty)}</option>` + ids.map(q => `<option value="${esc(q)}" ${q === v ? 'selected' : ''}>${esc(nm(q))}</option>`).join('');
+        const pIds = dNow ? houkiPersonCands(dNow) : state.persons.filter(q => !q.third).map(q => q.id);
+        if (xNow && !pIds.includes(xNow) && !fixed) pIds.unshift(xNow);
+        const dIds = xNow ? houkiDecCands(xNow) : state.persons.filter(q => deathEv(q.id) && !q.third).map(q => q.id);
+        if (dNow && !dIds.includes(dNow) && e.decedent === dNow) dIds.unshift(dNow);
+        const vIds = houkiViaCands(xNow, dNow);
+        h = (fixed ? fixedSel('放棄した者', 'g-person') : `<label>放棄した者<select id="g-person">${opt(pIds, xNow, dNow ? '（被相続人の相続人から選択）' : '（選択）')}</select></label>`)
+          + (fixedDec ? `<label>被相続人（どの相続を放棄したか）<input type="hidden" id="g-dec" value="${esc(fixedDec)}"><span class="fixed-p">${esc(nm(fixedDec))}</span></label>` : `<label>被相続人（どの相続を放棄したか）<select id="g-dec">${opt(dIds, dNow, xNow ? (dIds.length ? '（選択）' : '（放棄できる相続が見当たりません）') : '（選択）')}</select></label>`)
+          + `<label>放棄した立場<select id="g-via"><option value="">本人として（被相続人の相続人として）</option>${vIds.map(q => `<option value="${esc(q)}" ${q === e.via ? 'selected' : ''}>${esc(nm(q))}の相続人（再転相続人）として</option>`).join('')}</select></label>`
+          + `<small class="hint">候補は入力されている相続関係から絞っています（放棄した者が相続人となる相続だけを被相続人の候補にし、自分の相続は選べません）。再転相続：被相続人の相続人が、その相続について承認・放棄をしないで死亡したときは、その者の相続人（再転相続人）が被相続人の相続を放棄できます（民法916条）。「〇〇の相続人として」の候補は、被相続人の相続人で被相続人より後に死亡し、放棄した者がその相続人となる者です。</small>`;
+      }
+      else if (t === 'shikkaku') h = sel('対象者', 'g-person', e.person || pp, true) + sel0('被相続人', 'g-dec', e.decedent || (fixed ? '' : state.rootId)) + `<label>区分<select id="g-kind"><option ${e.kind === '欠格' ? 'selected' : ''}>欠格</option><option ${e.kind === '廃除' ? 'selected' : ''}>廃除</option></select></label><small class="hint">日付は、欠格は欠格事由が生じた日、廃除は審判が確定した日（遺言による廃除も同じ）を入力します。廃除できるのは遺留分を有する推定相続人（子・配偶者・直系尊属とその代襲者）に限られ、兄弟姉妹の廃除は考慮しません。</small>`;
+      else if (t === 'inkyo') h = sel('隠居した戸主', 'g-person', e.person || pp, true) + sel('家督相続人（空欄なら第一種法定家督相続人を自動で判定）', 'g-kadoku', e.kadokuHeir) + '<small class="hint">明治民法の隠居（752条〜757条）。隠居の届出の日に家督相続が開始します（964条1号・757条）。応急措置法の施行（昭和22年5月3日）前に限ります。隠居者がその後に死亡したときは、家族の死亡として遺産相続が開始します（992条）。被相続人の選択で「隠居による家督相続」を選べます。</small>';
       else h = '<p class="muted">出生・死亡は人物の編集画面で変更してください（日付のみここで変更できます）。</p>';
       $('#g-fields').innerHTML = h;
+      if ($('#g-role')) $('#g-role').onchange = draw;
+      if (t === 'houki') ['#g-person', '#g-dec'].forEach(q => { const el = $(q); if (el && el.tagName === 'SELECT') el.onchange = draw; });
     };
-    $('#g-type').onchange = draw; draw();
+    $('#g-type').onchange = () => { if ($('#g-role')) $('#g-role').remove(); draw(); }; draw();
     const f = () => { const v = $('#g-date').value, r = parseDate(v); $('#h-gdate').textContent = !v ? '' : r ? '→ ' + wa(r) : '日付を読み取れません'; };
     $('#g-date').oninput = f; f();
     $('#edlg-del').hidden = !id;
@@ -490,6 +533,7 @@
     if (t === 'inkyo' && date && date > '1947-05-02') { notify('隠居は応急措置法の施行（昭和22年5月3日）前に限ります'); return false; }
     const need = { marriage: ['a', 'b'], divorce: ['a', 'b'], ninchi: ['parent', 'child'], adoption: ['child'], rien: ['child'], houki: ['person', 'decedent'], shikkaku: ['person', 'decedent'], inkyo: ['person'] }[t] || [];
     if (need.some(k => !f[k]) || ((t === 'adoption' || t === 'rien') && !f.parents.length)) { notify('当事者を選択してください'); return false; }
+    if ((t === 'houki' || t === 'shikkaku') && f.person === f.decedent) { notify('自分自身の相続を被相続人に選ぶことはできません'); return false; }
     if (t === 'houki' && f.via && (f.via === f.person || f.via === f.decedent)) { notify('「〇〇の相続人として」には、放棄した者・被相続人以外の、死亡した相続人を選んでください'); return false; }
     if (e) Object.assign(e, f); else state.events.push(Object.assign({ id: uid('e'), type: t }, f));
     save(); return true;
@@ -525,7 +569,7 @@
       const can = !est.presumptive && !est.inkyo && hasConcrete(est.key);
       h += `<section class="estate"><h3>${i === 0 ? (est.presumptive ? '推定相続人' : '第1次相続') : `第${i + 1}次相続（数次相続）`}　被相続人 ${esc(dec.name)}${est.inkyo ? '（隠居による家督相続）' : ''}</h3>
         <div class="meta">${est.presumptive ? `基準日 ${wa(est.T.date)}（生存中：推定相続人）` : `相続開始 ${wa(est.T.date)}${est.inkyo ? '（隠居の日）' : ''}${est.T.time ? ' ' + esc(est.T.time) : ''}${(() => { const dc = deathEv(est.decId)?.cause; return dc === 'shisso' || dc === 'kinan' ? '（失踪宣告により死亡とみなされた日）' : dc === 'nintei' ? '（認定死亡）' : ''; })()}`}　適用法令：<b>${esc(est.period.name)}</b>　${orderLabel(est.order)}${i > 0 ? `　<span class="muted">（この遺産は第1次の被相続人の遺産の ${est.frac.toJa()}）</span>` : ''}</div>`;
-      if (!est.presumptive) h += `<div class="row noprint"><label>計算方法<select class="res-calc" data-d="${esc(est.key)}"><option value="legal" ${mode === 'legal' ? 'selected' : ''}>法定相続で計算</option>${can ? `<option value="concrete" ${mode === 'concrete' ? 'selected' : ''}>具体的事情を考慮して計算</option>` : ''}</select>${can ? '' : '<small class="muted">（具体的事情の入力なし）</small>'}</label></div>`;
+      if (!est.presumptive) h += `<div class="row noprint"><label>計算方法<select class="res-calc" data-d="${esc(est.key)}" ${can ? '' : 'disabled'}><option value="legal" ${mode === 'legal' ? 'selected' : ''}>法定相続で計算</option>${can ? `<option value="concrete" ${mode === 'concrete' ? 'selected' : ''}>具体的事情を考慮して計算</option>` : ''}</select>${can ? '' : '<small class="muted">（具体的事情の入力なし）</small>'}</label></div>`;
       if (est.illegitRelevant) {
         const v = (state.opts.illegitByDec || {})[est.key] || state.opts.illegit2001 || 'equal';
         h += `<div class="row noprint"><label>この相続の嫡出でない子（平成13年7月1日〜平成25年9月4日開始）<select class="ill-dec" data-dec="${esc(est.key)}"><option value="equal" ${v === 'equal' ? 'selected' : ''}>嫡出子と同等（最大決平25.9.4の趣旨）</option><option value="half" ${v === 'half' ? 'selected' : ''}>2分の1（遺産分割等で確定的となった法律関係がある）</option></select></label></div>`;
@@ -955,7 +999,7 @@
     const ests = res.estates.filter(e => !e.presumptive);
     $('#dg-calc').innerHTML = ests.length ? `<span class="hint">計算方法：</span>` + ests.map(e => {
       const can = !e.inkyo && hasConcrete(e.key), v = e.concrete ? 'concrete' : 'legal';
-      return `<label>${esc(decLabel(e.key))}の相続<select class="dg-calc" data-d="${esc(e.key)}" ${state.diagram.showShare ? '' : 'disabled'}><option value="legal" ${v === 'legal' ? 'selected' : ''}>法定相続で計算</option>${can ? `<option value="concrete" ${v === 'concrete' ? 'selected' : ''}>具体的事情を考慮して計算</option>` : ''}</select>${can ? '' : '<small class="muted">（具体的事情の入力なし）</small>'}</label>`;
+      return `<label>${esc(decLabel(e.key))}の相続<select class="dg-calc" data-d="${esc(e.key)}" ${state.diagram.showShare && can ? '' : 'disabled'}><option value="legal" ${v === 'legal' ? 'selected' : ''}>法定相続で計算</option>${can ? `<option value="concrete" ${v === 'concrete' ? 'selected' : ''}>具体的事情を考慮して計算</option>` : ''}</select>${can ? '' : '<small class="muted">（具体的事情の入力なし）</small>'}</label>`;
     }).join('') : '';
     $$('.dg-calc').forEach(sl => sl.onchange = () => { setCalc(sl.dataset.d, sl.value, ests); save(); renderDiagram(); });
     el.innerHTML = buildDiagram(res, Object.assign({}, state.diagram, { legalRes: res.estates.some(e => e.concrete) ? compute('legal') : null }));

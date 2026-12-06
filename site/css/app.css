@@ -300,3 +300,4 @@ select.need{outline:2px solid var(--warn);outline-offset:1px}
 .kn-sign .kn-v{display:block;padding-right:7mm}
 .kn-sign-sm .kn-v{font-size:9pt;line-height:1.4}
 .hk-addr2{font-size:8.5pt;margin-top:1mm}
+.fixed-p{display:block;padding:4px 0;font-weight:600}
