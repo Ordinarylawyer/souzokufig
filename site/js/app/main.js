@@ -1295,24 +1295,29 @@
     } else { foot.push({ t: '作成者：氏名　' + au.label, x: IPAD, y }); y += 20; }
     }
     const H = y + 20;
-    let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${esc(String(W))} ${esc(String(H))}" width="${esc(String(W))}" height="${esc(String(H))}" font-family="'Noto Serif JP','Yu Mincho','Hiragino Mincho ProN',serif" font-size="12.5">`;
-    s += `<rect width="100%" height="100%" fill="#fff"/>`;
-    s += `<text x="${esc(String(W / 2))}" y="40" font-size="18" font-weight="700" text-anchor="middle">${esc('被相続人　' + (dp.name || '') + '　法定相続情報')}</text>`;
-    if (opt.page) s += `<text x="${esc(String(W - IPAD))}" y="66" font-size="13" text-anchor="end">${esc(opt.page)}</text>`;
+    const svgOpen = (w, h) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${esc(String(w))} ${esc(String(h))}" width="${esc(String(w))}" height="${esc(String(h))}" font-family="'Noto Serif JP','Yu Mincho','Hiragino Mincho ProN',serif" font-size="12.5"><rect width="100%" height="100%" fill="#fff"/>`;
+    const head = (w, page) => `<text x="${esc(String(w / 2))}" y="40" font-size="18" font-weight="700" text-anchor="middle">${esc('被相続人　' + (dp.name || '') + '　法定相続情報')}</text>`
+      + (page ? `<text x="${esc(String(w - IPAD))}" y="66" font-size="13" text-anchor="end">${esc(page)}</text>` : '');
+    let body = '';
     lines.forEach(l => {
-      if (l.dbl) { const o = 1.6; s += l.h ? `<line x1="${l.x1}" y1="${l.y1 - o}" x2="${l.x2}" y2="${l.y2 - o}" stroke="#000"/><line x1="${l.x1}" y1="${l.y1 + o}" x2="${l.x2}" y2="${l.y2 + o}" stroke="#000"/>` : `<line x1="${l.x1 - o}" y1="${l.y1}" x2="${l.x2 - o}" y2="${l.y2}" stroke="#000"/><line x1="${l.x1 + o}" y1="${l.y1}" x2="${l.x2 + o}" y2="${l.y2}" stroke="#000"/>`; return; }
-      s += `<line x1="${l.x1}" y1="${l.y1}" x2="${l.x2}" y2="${l.y2}" stroke="#000" ${l.dash ? 'stroke-dasharray="5 3"' : ''}/>`;
+      if (l.dbl) { const o = 1.6; body += l.h ? `<line x1="${l.x1}" y1="${l.y1 - o}" x2="${l.x2}" y2="${l.y2 - o}" stroke="#000"/><line x1="${l.x1}" y1="${l.y1 + o}" x2="${l.x2}" y2="${l.y2 + o}" stroke="#000"/>` : `<line x1="${l.x1 - o}" y1="${l.y1}" x2="${l.x2 - o}" y2="${l.y2}" stroke="#000"/><line x1="${l.x1 + o}" y1="${l.y1}" x2="${l.x2 + o}" y2="${l.y2}" stroke="#000"/>`; return; }
+      body += `<line x1="${l.x1}" y1="${l.y1}" x2="${l.x2}" y2="${l.y2}" stroke="#000" ${l.dash ? 'stroke-dasharray="5 3"' : ''}/>`;
     });
     nodes.forEach(n => {
-      if (!n.plain) s += `<rect x="${n.x}" y="${n.y - 2}" width="${n.w}" height="${esc(String(bh(n.L)))}" fill="#fff"/>`;
+      if (!n.plain) body += `<rect x="${n.x}" y="${n.y - 2}" width="${n.w}" height="${esc(String(bh(n.L)))}" fill="#fff"/>`;
       n.L.forEach((ln, i) => {
         const st = ln.cls === 'name' ? 'font-size="15" font-weight="700"' : ln.cls === 'head' ? 'font-size="14" font-weight="700"' : ln.cls === 'sub' ? 'font-size="11.5"' : '';
-        s += `<text x="${n.x + 6}" y="${esc(String(n.y + 12 + i * ILH))}" ${st}>${esc(ln.t)}</text>`;
+        body += `<text x="${n.x + 6}" y="${esc(String(n.y + 12 + i * ILH))}" ${st}>${esc(ln.t)}</text>`;
       });
     });
-    foot.forEach(f => { s += `<text x="${esc(String(f.x))}" y="${esc(String(f.y))}" font-size="12">${esc(f.t)}</text>`; });
-    s += '</svg>';
-    return { svg: s, W, H };
+    // 末尾（以下余白・作成日・作成者）：dx・dy だけずらして書く。「以下余白」（right）は右寄せの位置を用紙の幅に合わせる
+    foot[0].right = true;
+    const footTop = maxY + 30 - 16;
+    const footSvg = (dx, dy, w) => foot.map(f => `<text x="${esc(String(f.right ? (w || W) - IPAD - 70 : f.x + dx))}" y="${esc(String(f.y + dy))}" font-size="12">${esc(f.t)}</text>`).join('');
+    const s = svgOpen(W, H) + head(W, opt.page) + body + footSvg(0, 0) + '</svg>';
+    // 複数ページに分けるための形（枠・線・末尾の位置）
+    const geo = { top, maxY, footTop, footH: H - 20 - footTop, boxes: nodes.map(n => ({ x: n.x, y: n.y - 2, w: n.w, h: bh(n.L) })), lines, body, head, footSvg, svgOpen };
+    return { svg: s, W, H, geo };
   }
   // 作成者：申出人が自分で作成するときは、申出人の氏名・住所を転記する
   // 作成者の種別：self＝申出人本人、kin＝相続人（申出人の親族）、pro＝資格者代理人（戸籍法10条の2第3項に掲げる者）
@@ -1330,6 +1335,95 @@
   let ichiranInfo = null;
   // 印刷：A4縦。下から約5cmは登記官の認証文のために空ける（@page の下余白50mm）
   const ICHIRAN_AREA = { w: 180, h: 232 };
+  // ===== 法定相続情報一覧図を等倍で複数ページに分ける（法務局の記載例「法定相続情報一覧図が複数枚にわたる場合」の形） =====
+  // 枠の途中では切らず、枠と枠の間で区切る。区切りをまたぐ線には、前のページの線の端に「（2／3）①へ続く」、
+  // 次のページの線の始まりに「①」と書く。各ページの上に「被相続人　○○　法定相続情報」と「1／3」を書き、
+  // 続くページの下には「以下余白」を書く。作成日・作成者は最後のページに書く。
+  // 横に長いときは列の間で縦に区切り（左から右へ）、縦に長いときは枠の間で横に区切る（上から下へ）
+  const IC_HEAD = 84, IC_TOPM = 24, IC_BOTM = 50, IC_LM = 30, IC_RM = 124;
+  const CIRC = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳';
+  const circ = n => n <= 20 ? CIRC[n - 1] : `(${n})`;
+  function ichiranSplit(o) {
+    const g = o.geo, PW = ICHIRAN_AREA.w / MM, PH = ICHIRAN_AREA.h / MM;
+    const inBox = (v, a, b) => v > a && v < b;
+    // 横の区切り（列の間）：枠の右端の少し右で、どの枠の中でもない位置
+    const xCuts = [...new Set(g.boxes.map(b => b.x + b.w + 4))].filter(x => !g.boxes.some(b => inBox(x, b.x, b.x + b.w))).sort((a, b) => a - b);
+    const bands = []; let x0 = 0;
+    while (true) {
+      const room = PW - (x0 > 0 ? IC_LM : 0);
+      if (o.W - x0 <= room) { bands.push([x0, o.W]); break; }
+      const ok = xCuts.filter(x => x > x0 + 100 && x <= x0 + room - IC_RM);
+      // 一番右の列の間の中では、またぐ線（「①へ続く」を付ける線）が少ない位置を選ぶ
+      const cross = x => g.lines.filter(l => l.y1 === l.y2 && Math.min(l.x1, l.x2) < x && Math.max(l.x1, l.x2) > x).length;
+      let end;
+      if (ok.length) {
+        const r = ok[ok.length - 1], gap = ok.filter(x => !g.boxes.some(b => b.x > x && b.x < r));
+        end = gap.reduce((a, x) => cross(x) < cross(a) ? x : a, r);
+      } else end = x0 + room - IC_RM; // 列の間で区切れないほど広い枠は、やむを得ず途中で切る
+      bands.push([x0, end]); x0 = end;
+    }
+    const yStart = g.top - 8, yEnd = g.maxY + 6;
+    const pages = [];
+    bands.forEach(([bx0, bx1], bi) => {
+      const bb = g.boxes.filter(b => b.x < bx1 && b.x + b.w > bx0);
+      // 配偶者との二重線では区切らない（夫婦の枠を同じページに置く）
+      const keep = bb.map(b => [b.y, b.y + b.h]).concat(g.lines.filter(l => l.dbl && !l.h && l.x1 > bx0 && l.x1 < bx1).map(l => [Math.min(l.y1, l.y2), Math.max(l.y1, l.y2)]));
+      const yCuts = [...new Set(bb.flatMap(b => [b.y - 6, b.y + b.h + 6]))].filter(y => y > yStart && y < yEnd && !keep.some(([a, b]) => inBox(y, a, b))).sort((a, b) => a - b);
+      let y0 = yStart;
+      while (true) {
+        const room = PH - IC_HEAD - (y0 > yStart ? IC_TOPM : 0);
+        if (yEnd - y0 <= room) { pages.push({ band: bi, x0: bx0, x1: bx1, y0, y1: yEnd }); break; }
+        const ok = yCuts.filter(y => y > y0 + 40 && y <= y0 + room - IC_BOTM);
+        const end = ok.length ? ok[ok.length - 1] : y0 + room - IC_BOTM;
+        pages.push({ band: bi, x0: bx0, x1: bx1, y0, y1: end }); y0 = end;
+      }
+    });
+    pages.forEach(pg => { pg.outs = []; pg.ins = []; });
+    let mk = 0;
+    // 縦の線が横の区切りをまたぐとき（同じ列の、上のページから下のページへ）
+    pages.forEach((pg, i) => {
+      const nx = pages[i + 1]; if (!nx || nx.band !== pg.band) return;
+      g.lines.filter(l => l.x1 === l.x2 && l.x1 > pg.x0 && l.x1 < pg.x1 && Math.min(l.y1, l.y2) < pg.y1 && Math.max(l.y1, l.y2) > pg.y1).forEach(l => {
+        const m = ++mk; pg.outs.push({ m, to: i + 1, v: true, x: l.x1 }); nx.ins.push({ m, v: true, x: l.x1 });
+      });
+    });
+    // 横の線が縦の区切り（列の間）をまたぐとき（左のページから右のページへ）
+    bands.slice(0, -1).forEach(([, cx], bi) => {
+      g.lines.filter(l => l.y1 === l.y2 && Math.min(l.x1, l.x2) < cx && Math.max(l.x1, l.x2) > cx).forEach(l => {
+        const y = l.y1, fi = pages.findIndex(p => p.band === bi && y >= p.y0 && y < p.y1), ti = pages.findIndex(p => p.band === bi + 1 && y >= p.y0 && y < p.y1);
+        if (fi < 0 || ti < 0) return;
+        const m = ++mk; pages[fi].outs.push({ m, to: ti, v: false, y }); pages[ti].ins.push({ m, v: false, y });
+      });
+    });
+    // 作成日・作成者：最後のページに入らなければ、もう1ページ
+    const last = pages[pages.length - 1];
+    const usedLast = IC_HEAD + (last.y0 > yStart ? IC_TOPM : 0) + (last.y1 - last.y0);
+    if (usedLast + g.footH + 16 <= PH) last.foot = true; else pages.push({ footOnly: true, outs: [], ins: [], foot: true });
+    return { pages, PW, PH, marks: mk };
+  }
+  // ページの SVG を作る（n：通しのページ番号、N：総ページ数、mOff：「①」等の番号の通しの起点）
+  let icClip = 0;
+  function ichiranPageSvg(o, sp, k, n, N, mOff) {
+    const g = o.geo, pg = sp.pages[k], { PW, PH } = sp;
+    let s = g.svgOpen(PW, PH) + g.head(PW, N > 1 ? `${n}／${N}` : '');
+    if (pg.footOnly) return s + g.footSvg(0, IC_HEAD + 10 - g.footTop, PW) + '</svg>';
+    const top = IC_HEAD + (pg.ins.some(x => x.v) ? IC_TOPM : 0);
+    const dx = (pg.x0 > 0 ? IC_LM : 0) - pg.x0, dy = top - pg.y0;
+    const id = `icc${++icClip}`;
+    s += `<defs><clipPath id="${esc(id)}"><rect x="${esc(String(pg.x0))}" y="${esc(String(pg.y0))}" width="${esc(String(pg.x1 - pg.x0))}" height="${esc(String(pg.y1 - pg.y0))}"/></clipPath></defs>`;
+    s += `<g transform="translate(${esc(String(dx))},${esc(String(dy))})"><g clip-path="url(#${esc(id)})">${g.body}</g></g>`;
+    const txt = (x, y, t, anchor) => `<text x="${esc(String(x))}" y="${esc(String(y))}" font-size="12" text-anchor="${esc(anchor)}">${esc(t)}</text>`;
+    const bottom = pg.y1 + dy;
+    pg.ins.forEach(m => { s += m.v ? txt(m.x + dx - 5, top - 6, circ(m.m + mOff), 'end') : txt(IC_LM - 4, m.y + dy + 4, circ(m.m + mOff), 'end'); });
+    pg.outs.forEach(m => {
+      const label = `（${n - k + m.to}／${N}）${circ(m.m + mOff)}へ続く`;
+      if (m.v) { const x = m.x + dx; s += x > 140 ? txt(x - 5, bottom + 16, label, 'end') : txt(x + 5, bottom + 16, label, 'start'); }
+      else s += txt(pg.x1 + dx + 4, m.y + dy + 4, label, 'start');
+    });
+    if (pg.foot) s += g.footSvg(0, bottom + 30 - g.footTop, PW); // 作成日・作成者は用紙の左端から
+    else s += txt(PW - 26 - 70, Math.min(PH - 8, bottom + 40), '以下余白', 'start');
+    return s + '</svg>';
+  }
   function renderIchiran() {
     const el = $('#ichiranBox'), notes = $('#ichiranNotes'), pr = $('#ichiranPrint');
     const io = state.ichiran;
@@ -1392,13 +1486,27 @@
       const p2 = { est: r2.estates[0], F: r2.F };
       pages = est.inkyo ? [pages[0], p2] : [p2, pages[0]];
     }
-    const outs = pages.map((pg, i) => buildIchiran(pg.est, pg.F, Object.assign({}, io, pages.length > 1 ? { page: `${i + 1}／${pages.length}`, noFoot: i < pages.length - 1 } : {})));
-    const out = outs[outs.length - 1];
-    ichiranInfo = { svg: outs.map(o => o.svg).join('\n'), W: out.W, H: out.H };
-    el.innerHTML = outs.map(o => o.svg).join('<hr class="ic-sep">');
-    const scs = outs.map(o => Math.min(1, ICHIRAN_AREA.w / (o.W * MM), ICHIRAN_AREA.h / (o.H * MM)));
-    pr.innerHTML = outs.map((o, i) => `<div class="ic-page">${o.svg.replace(/width="[^"]*" height="[^"]*"/, `width="${(o.W * MM * scs[i]).toFixed(1)}mm" height="${(o.H * MM * scs[i]).toFixed(1)}mm"`)}</div>`).join('');
-    $('#ic-printinfo').textContent = `印刷：A4縦・${outs.length}ページ（${scs.map(x => Math.round(x * 100) + '%').join('・')}）。下から約5cmは認証文のため空けています。`;
+    $('#ic-split').value = io.split === 'pages' ? 'pages' : 'fit';
+    if (io.split === 'pages') {
+      // 等倍で複数ページ：一覧図ごとに分け、ページ番号・「①」等は全体の通しにする
+      const outs = pages.map((pg, i) => buildIchiran(pg.est, pg.F, Object.assign({}, io, { noFoot: i < pages.length - 1 })));
+      const sps = outs.map(ichiranSplit), N = sps.reduce((a, x) => a + x.pages.length, 0);
+      const svgs = []; let n = 0, mOff = 0;
+      sps.forEach((sp, oi) => { sp.pages.forEach((pg, k) => svgs.push(ichiranPageSvg(outs[oi], sp, k, n + k + 1, N, mOff))); n += sp.pages.length; mOff += sp.marks; });
+      ichiranInfo = { svg: svgs.join('\n'), W: sps[0].PW, H: sps[0].PH };
+      el.innerHTML = svgs.map(x => `<div class="ic-prev">${x}</div>`).join('');
+      // 印刷用は clipPath の id を別にする（画面の図は印刷時に display:none になり、そこにある clipPath は参照できないため）
+      pr.innerHTML = svgs.map(x => `<div class="ic-page">${x.replace(/width="[^"]*" height="[^"]*"/, `width="${ICHIRAN_AREA.w}mm" height="${ICHIRAN_AREA.h}mm"`).replace(/\bicc(\d+)/g, 'iccp$1')}</div>`).join('');
+      $('#ic-printinfo').textContent = `印刷：A4縦・${N}ページ（等倍${N > 1 ? '。枠の間で区切り、続く線に「①へ続く」等を付けます' : ''}）。下から約5cmは認証文のため空けています。`;
+    } else {
+      const outs = pages.map((pg, i) => buildIchiran(pg.est, pg.F, Object.assign({}, io, pages.length > 1 ? { page: `${i + 1}／${pages.length}`, noFoot: i < pages.length - 1 } : {})));
+      const out = outs[outs.length - 1];
+      ichiranInfo = { svg: outs.map(o => o.svg).join('\n'), W: out.W, H: out.H };
+      el.innerHTML = outs.map(o => o.svg).join('<hr class="ic-sep">');
+      const scs = outs.map(o => Math.min(1, ICHIRAN_AREA.w / (o.W * MM), ICHIRAN_AREA.h / (o.H * MM)));
+      pr.innerHTML = outs.map((o, i) => `<div class="ic-page">${o.svg.replace(/width="[^"]*" height="[^"]*"/, `width="${(o.W * MM * scs[i]).toFixed(1)}mm" height="${(o.H * MM * scs[i]).toFixed(1)}mm"`)}</div>`).join('');
+      $('#ic-printinfo').textContent = `印刷：A4縦・${outs.length}ページ（${scs.map(x => Math.round(x * 100) + '%').join('・')}）。下から約5cmは認証文のため空けています。`;
+    }
     // 委任状（法務局の様式による）
     const ininWarn = renderInin(est, res.F).concat(renderMoushide(est, res));
     // 注意点（相続関係説明図との違い）
@@ -2905,8 +3013,8 @@
   $('#dg-print').onclick = doPrint;
   $('#dg-svg').onclick = () => { const svg = $('#diagramBox svg'); if (svg) download(`相続関係説明図_${nm(state.rootId)}.svg`, svg.outerHTML, 'image/svg+xml'); };
   $('#kosekiPrint').onclick = doPrint;
-  ['#ic-dec', '#ic-zoku', '#ic-addr', '#ic-honseki', '#ic-app', '#ic-aaddr', '#ic-atype', '#ic-akin', '#ic-aqual', '#ic-pair', '#ic-inin', '#ic-ininag', '#ic-ininname', '#ic-inincopies'].forEach(s => $(s).onchange = () => {
-    Object.assign(state.ichiran, { pair: $('#ic-pair').checked, dec: $('#ic-dec').value, zoku: $('#ic-zoku').value, addr: $('#ic-addr').checked, honseki: $('#ic-honseki').checked, applicant: $('#ic-app').value,
+  ['#ic-dec', '#ic-zoku', '#ic-addr', '#ic-honseki', '#ic-app', '#ic-aaddr', '#ic-atype', '#ic-akin', '#ic-aqual', '#ic-pair', '#ic-split', '#ic-inin', '#ic-ininag', '#ic-ininname', '#ic-inincopies'].forEach(s => $(s).onchange = () => {
+    Object.assign(state.ichiran, { pair: $('#ic-pair').checked, split: $('#ic-split').value, dec: $('#ic-dec').value, zoku: $('#ic-zoku').value, addr: $('#ic-addr').checked, honseki: $('#ic-honseki').checked, applicant: $('#ic-app').value,
       authorType: $('#ic-atype').value, authorKin: $('#ic-akin').value, authorQual: $('#ic-aqual').value, inin: $('#ic-inin').checked, ininAgent: $('#ic-ininag').checked, ininName: $('#ic-ininname').checked, ininCopies: $('#ic-inincopies').value.slice(0, 10) });
     state.ichiran.selfAuthor = state.ichiran.authorType === 'self';
     if (state.ichiran.authorType === 'pro' && s === '#ic-aaddr') state.ichiran.authorAddr = $('#ic-aaddr').value;
@@ -2993,7 +3101,7 @@
       doc: { author: str(doc.author, 100), created: str(doc.created, 40) },
       kennin: (() => { const sk = obj(src.kennin); return { court: str(sk.court, 100), date: str(sk.date, 40), applicant: sk.applicant === '__manual' ? '__manual' : mid(sk.applicant), qual: pick(sk.qual, ['1', '2'], '1'), count: str(sk.count, 5), seal: pick(sk.seal, ['', '1', '2', '3', '4'], ''), sealBy: str(sk.sealBy, 100), sealOther: str(sk.sealOther, 200), keep: pick(sk.keep, ['', '1', '2', '3', '4'], ''), keepDate: str(sk.keepDate, 40), keepOther: str(sk.keepOther, 200), place: str(sk.place, 200), notes: str(sk.notes, 1000), att1: str(sk.att1, 5), att2: str(sk.att2, 5), signName: sk.signName !== false, appManual: (() => { const m = obj(sk.appManual); return { name: str(m.name, 100), kana: str(m.kana, 100), birth: str(m.birth, 40), tel: str(m.tel, 30), honseki: str(m.honseki, 300), zip: str(m.zip, 10), address: str(m.address, 300) }; })(), extra: (Array.isArray(sk.extra) ? sk.extra : []).map(x => ({ person: mid(obj(x).person), kind: pick(obj(x).kind, ['受遺者', '相続人'], '受遺者') })).filter(x => x.person), exclude: (Array.isArray(sk.exclude) ? sk.exclude : []).map(mid).filter(Boolean), rep: repNorm(sk.rep, obj, str, mid, pick) }; })(),
       houki: (() => { const sh = obj(src.houki); return { applicant: mid(sh.applicant), izou: !!sh.izou, will: str(sh.will, 200), via: String(sh.via || '').split(',').map(mid).filter(Boolean).slice(0, 6).join(','), date: str(sh.date, 40), court: str(sh.court, 100), job: str(sh.job, 100), rel: pick(sh.rel, ['', '1', '2', '3', '4', '5', '6', '7'], ''), relOther: str(sh.relOther, 100), know: str(sh.know, 40), knowAuto: !!sh.knowAuto, knowSelAuto: !!sh.knowSelAuto, knowOtherAuto: !!sh.knowOtherAuto, knowSel: pick(sh.knowSel, ['', '1', '2', '3', '4'], ''), knowOther: str(sh.knowOther, 200), reasons: (Array.isArray(sh.reasons) ? sh.reasons : []).map(String).filter(x => /^[1-6]$/.test(x)), reasonOther: str(sh.reasonOther, 1000), signName: sh.signName !== false, rep: repNorm(sh.rep, obj, str, mid, pick) }; })(),
-      ichiran: { pair: !!si.pair, dec: dk(si.dec), zoku: pick(si.zoku, ['koseki', 'ko'], 'koseki'), addr: si.addr !== false, honseki: si.honseki !== false, applicant: mid(si.applicant), authorAddr: str(si.authorAddr, 200), selfAuthor: !!si.selfAuthor, authorType: pick(si.authorType, ['self', 'kin', 'pro'], si.selfAuthor ? 'self' : 'pro'), authorKin: mid(si.authorKin), authorQual: pick(si.authorQual, QUALS, ''), inin: !!si.inin, ininAgent: si.ininAgent !== false, ininName: !!si.ininName, ininCopies: str(si.ininCopies, 10), mo: normMo(si.mo) },
+      ichiran: { pair: !!si.pair, split: pick(si.split, ['fit', 'pages'], 'fit'), dec: dk(si.dec), zoku: pick(si.zoku, ['koseki', 'ko'], 'koseki'), addr: si.addr !== false, honseki: si.honseki !== false, applicant: mid(si.applicant), authorAddr: str(si.authorAddr, 200), selfAuthor: !!si.selfAuthor, authorType: pick(si.authorType, ['self', 'kin', 'pro'], si.selfAuthor ? 'self' : 'pro'), authorKin: mid(si.authorKin), authorQual: pick(si.authorQual, QUALS, ''), inin: !!si.inin, ininAgent: si.ininAgent !== false, ininName: !!si.ininName, ininCopies: str(si.ininCopies, 10), mo: normMo(si.mo) },
       diagram: { showShare: sd.showShare !== undefined ? sd.showShare !== false : pick(sd.share, ['none', 'legal', 'concrete', 'final'], 'legal') !== 'none', calc: (() => { const c = {}; if (sd.calc && typeof sd.calc === 'object') Object.entries(sd.calc).slice(0, 500).forEach(([k, v]) => { c[k === '*' ? '*' : dk(k)] = pick(v, ['legal', 'concrete'], 'legal'); }); else if (sd.share === 'concrete') c['*'] = 'concrete'; return c; })(), addr: sd.addr !== false, honseki: !!sd.honseki, frame: sd.frame !== false, paper: pick(sd.paper, ['auto', 'a4l', 'a4p', 'a3l', 'a3p'], 'auto'), printMode: pick(sd.printMode, ['fit', 'split'], 'fit') },
     });
   }

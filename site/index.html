@@ -22,7 +22,7 @@
 <meta property="og:image:height" content="640">
 <meta property="og:image:alt" content="相続関係説明図等メーカー（souzokufig）：アイコンとアプリ名・機能の説明">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="stylesheet" href="css/app.css?v=bef0d5e356">
+<link rel="stylesheet" href="css/app.css?v=4e44feae1e">
 </head>
 <body>
 <header>
@@ -125,6 +125,7 @@
       <label id="ic-aqualw" hidden>資格<select id="ic-aqual"></select></label>
       <label>作成者の氏名<input id="ic-author" size="14" placeholder="例：甲野太郎"></label>
       <label>作成者の住所<input id="ic-aaddr" size="24" placeholder="作成者の住所（資格者代理人は事務所）"></label>
+      <label>印刷の形<select id="ic-split"><option value="fit">1ページに縮小</option><option value="pages">等倍で複数ページ（枠の間で区切る）</option></select></label>
       <button id="ic-print" class="pri">印刷・PDF</button>
       <button id="ic-svg">SVG保存</button>
       <span id="ic-printinfo" class="hint"></span>
@@ -218,6 +219,6 @@
   <div class="dlg-f"><button id="edlg-del" class="danger">削除</button><button id="edlg-cancel">キャンセル</button><button id="edlg-ok" class="pri">保存</button></div></form></dialog>
 <input type="file" id="hdrFile" accept=".json,application/json" hidden>
 <script src="js/engine/souzoku.js?v=3953f8ebc6"></script>
-<script src="js/app/main.js?v=86b282f64f"></script>
+<script src="js/app/main.js?v=7c4f1c03c0"></script>
 </body>
 </html>

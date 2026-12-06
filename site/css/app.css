@@ -148,6 +148,8 @@ legend{font-size:12px;color:var(--acc);font-weight:700}
 #ichiranBox{overflow:auto;background:#fff;border:1px solid var(--line);border-radius:6px;padding:8px}
 #ichiranBox svg{max-width:100%;height:auto}
 .ic-sep{border:0;border-top:2px dashed var(--line);margin:14px 0}
+.ic-prev{display:inline-block;margin:0 12px 12px 0;border:1px solid var(--line);box-shadow:0 1px 3px rgba(0,0,0,.12);vertical-align:top}
+.ic-prev svg{display:block;max-width:100%;height:auto}
 select.need{outline:2px solid var(--warn);outline-offset:1px}
 #ichiranNotes .notes{font-size:12.5px;margin:6px 0 0 1.2em;padding:0}
 @page a4l{size:A4 landscape;margin:10mm}
