@@ -360,3 +360,7 @@ select.need,input.need{outline:2px solid var(--warn);outline-offset:1px}
 .koseki .kicrec label{display:flex;flex-direction:column}
 .koseki .kicrec .kicoff{width:16em}
 .mo-rec{background:#f3f7fb;padding:6px 8px;border-radius:4px;line-height:1.7}
+
+/* 構造化データ（microdata）付きのパンくず（「このアプリについて」の欄の先頭） */
+.site-crumbs { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; font-size: 12.5px; opacity: 0.85; }
+.site-crumbs li + li::before { content: "›"; margin-right: 4px; }

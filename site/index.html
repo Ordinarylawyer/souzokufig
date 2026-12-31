@@ -6,7 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>相続関係説明図等メーカー</title>
+<title>相続関係説明図等メーカー ― 相続人の判定・法定相続分・必要書類</title>
 <meta name="description" content="被相続人を起点に、出生・死亡・婚姻・離婚・養子縁組・離縁・認知・相続放棄等の身分事象から相続人を判定し、相続関係説明図・法定相続情報一覧図（申出書・委任状を含む）、遺言書検認申立書・相続放棄申述書の案と、必要書類の一覧を作ります。明治民法・応急措置法以降の改正経過、代襲・数次相続・再転相続、家督相続に対応。ブラウザの中だけで動き、入力した情報をどこにも送りません。">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
@@ -22,7 +22,7 @@
 <meta property="og:image:height" content="640">
 <meta property="og:image:alt" content="相続関係説明図等メーカー（souzokufig）：アイコンとアプリ名・機能の説明">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="stylesheet" href="css/app.css?v=4bc0cbf5b5">
+<link rel="stylesheet" href="css/app.css?v=249a656905">
 </head>
 <body>
 <header>
@@ -198,9 +198,22 @@
   </div>
 </section>
 </main>
-<section class="site-about" aria-labelledby="site-about-h">
+<section class="site-about" aria-labelledby="site-about-h" itemscope itemtype="https://schema.org/WebApplication">
+  <meta itemprop="name" content="相続関係説明図等メーカー">
+  <meta itemprop="url" content="https://ordinarylawyer.github.io/souzokufig/">
+  <meta itemprop="applicationCategory" content="BusinessApplication">
+  <meta itemprop="operatingSystem" content="All">
+  <meta itemprop="inLanguage" content="ja">
+  <meta itemprop="isAccessibleForFree" content="true">
+  <span itemprop="offers" itemscope itemtype="https://schema.org/Offer"><meta itemprop="price" content="0"><meta itemprop="priceCurrency" content="JPY"></span>
+  <nav aria-label="パンくずリスト">
+    <ol class="site-crumbs" itemscope itemtype="https://schema.org/BreadcrumbList">
+      <li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><a itemprop="item" href="https://ordinarylawyer.github.io/" target="_blank" rel="noopener noreferrer"><span itemprop="name">民事実務の Web アプリ</span></a><meta itemprop="position" content="1"></li>
+      <li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><span itemprop="name">相続関係説明図等メーカー</span><meta itemprop="item" content="https://ordinarylawyer.github.io/souzokufig/"><meta itemprop="position" content="2"></li>
+    </ol>
+  </nav>
   <h2 id="site-about-h">このアプリについて</h2>
-  <p>被相続人を起点に、関係者の出生・死亡・婚姻・離婚・認知・養子縁組・離縁・相続放棄・欠格／廃除・隠居を入力すると、相続開始時の法令で相続人を判定し、相続関係説明図・法定相続情報一覧図や、家庭裁判所・法務局に出す書面の案と、必要な書類の一覧を作る Web アプリです。</p>
+  <p itemprop="description">被相続人を起点に、関係者の出生・死亡・婚姻・離婚・認知・養子縁組・離縁・相続放棄・欠格／廃除・隠居を入力すると、相続開始時の法令で相続人を判定し、相続関係説明図・法定相続情報一覧図や、家庭裁判所・法務局に出す書面の案と、必要な書類の一覧を作る Web アプリです。</p>
   <ul>
     <li>明治民法（遺産相続・家督相続）、応急措置法、昭和22年・昭和37年・昭和55年・平成25年改正後の民法に対応します。</li>
     <li>代襲・再代襲、相続放棄・欠格・廃除、数次相続・再転相続（各相続をその開始時の法令で判定し、最終の取得割合を通算）を扱います。未成年者・成年被後見人等の法定代理人も入力できます。</li>
